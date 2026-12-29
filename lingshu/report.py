@@ -288,6 +288,14 @@ def html_report(
     for key, cap in fig_titles:
         if key in figures and Path(figures[key]).exists():
             parts.append(_img_tag(Path(figures[key]), cap))
+    extra_caps = {"reactome": "Reactome 通路富集", "wikipathways": "WikiPathways 通路富集",
+                  "biocarta": "BioCarta 通路富集", "kegg_2021_human": "KEGG 通路富集"}
+    shown = {k for k, _ in fig_titles}
+    for key, path in figures.items():
+        if key in shown or Path(path).suffix.lower() == ".pdf":
+            continue
+        if Path(path).exists():
+            parts.append(_img_tag(Path(path), extra_caps.get(key, f"{key} 富集")))
 
     parts.append("<h2>核心结果表</h2>")
     parts.append("<h3>活性成分</h3>" + _table_html(tables.get("compounds"), 12))
@@ -295,6 +303,13 @@ def html_report(
     parts.append("<h3>枢纽基因</h3>" + _table_html(tables.get("hub_genes"), 10))
     parts.append("<h3>KEGG 通路（前 15）</h3>" + _table_html(tables.get("kegg"), 15))
     parts.append("<h3>MCODE 模块</h3>" + _table_html(tables.get("modules"), 10))
+    core_tbls = {"compounds", "compound_targets", "disease_targets", "shared_targets", "ppi_edges",
+                 "ppi_nodes", "hub_genes", "modules", "ctp_nodes", "ctp_edges", "venn_counts",
+                 "go_bp", "go_cc", "go_mf", "kegg"}
+    for key, df in tables.items():
+        if key in core_tbls or df is None or getattr(df, "empty", True):
+            continue
+        parts.append(f"<h3>{key}（前 15）</h3>" + _table_html(df, 15))
 
     parts.append("<h2>方法学（可直接引用）</h2>")
     parts.append(f"<details open><summary>中文方法段落</summary><pre style='white-space:pre-wrap;font-size:13px'>{methods_md}</pre></details>")

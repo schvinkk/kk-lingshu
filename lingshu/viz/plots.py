@@ -614,3 +614,37 @@ def _center_texts(ax, fig, texts: Sequence, passes: int = 2) -> None:
                 continue
             nx, ny = inv.transform((px + (px - cx), py + (py - cy)))
             t.set_position((nx, ny))
+
+
+def rx_attribute_panels(df: pd.DataFrame, out: str | Path, top: int = 10,
+                        title: str = "高频药物性味归经分布") -> None:
+    """三面板条形图：性味 / 归经 / 功效分类 的频次占比（按出现次数加权）。"""
+    theme.setup_style()
+    if df is None or df.empty:
+        return
+    dims = [("性味", "性味（四气五味）"), ("归经", "归经"), ("功效分类", "功效分类")]
+    dims = [(k, lbl) for k, lbl in dims if (df["dimension"] == k).any()]
+    if not dims:
+        return
+    n = len(dims)
+    fig, axes = plt.subplots(1, n, figsize=(4.4 * n + 0.6, 3.9), squeeze=False)
+    colors = [theme.PALETTE["red"], theme.PALETTE["navy"], theme.PALETTE["green"]]
+    for idx, (key, lbl) in enumerate(dims):
+        ax = axes[0, idx]
+        d = df[df["dimension"] == key].head(top).iloc[::-1]
+        total = d["count"].sum() or 1
+        vals = d["count"].values.astype(float)
+        ax.barh(range(len(d)), vals, color=colors[idx % len(colors)], alpha=0.86, height=0.66)
+        ax.set_yticks(range(len(d)))
+        ax.set_yticklabels(d["value"].tolist(), fontsize=8)
+        ax.set_xlabel("频次（按使用次数加权）", fontsize=8)
+        ax.set_title(lbl, fontsize=10)
+        ax.set_xlim(0, max(vals) * 1.28 if max(vals) > 0 else 1)
+        for i, (v, n_h) in enumerate(zip(vals, d["n_herbs"].values)):
+            ax.text(v + max(vals) * 0.015, i, f"{int(v)}（{int(n_h)}味）", va="center", fontsize=6.6,
+                    color="#555555")
+        ax.grid(axis="x", ls=":", lw=0.5, alpha=0.5)
+        ax.set_axisbelow(True)
+    fig.suptitle(title, fontsize=11, y=1.01)
+    fig.tight_layout()
+    theme.save(fig, out)

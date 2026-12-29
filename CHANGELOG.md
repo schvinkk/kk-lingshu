@@ -2,6 +2,37 @@
 
 本文件记录灵素每个公开版本的变化。版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## v0.4.0 — 2026-12-30
+
+**主题：把"对接跑完"和"处方写完"的最后一公里补齐，并让数据来路更宽。**
+
+### 新增
+
+- **分子对接结果解析 `lingshu np dock-analyze --dir <对接目录>`**（模块 `lingshu/np/dock_results.py`）
+  - 解析 Vina 输出 `*_out.pdbqt`（MODEL 块 + `REMARK VINA RESULT`）与命令行 `*_log.txt`，汇总每对「基因 × 成分」的最优亲和力、构象数与各构象分数 → `analysis/docking_results.csv`
+  - 基于最优构象做**配体–残基接触分析**（只取受体标准氨基酸 ATOM 重原子，自动排除水、缓冲液与共晶配体）：氢键（N/O–N/O ≤ 3.5 Å）、离子/静电（OA/NA/SA–ASP/GLU/LYS/ARG/HIS ≤ 4.0 Å）、卤键（F/Cl/Br/I–N/O ≤ 3.5 Å）、疏水（C/S–C/S ≤ 4.0 Å）、范德华（≤ 4.0 Å）；每个残基按优先级只保留一条主接触
+  - 每个「基因 × 成分」输出**二维相互作用示意图**（配体经主成分投影到平面，残基置于圆周，按相互作用类型着色/虚线，标注距离；png/pdf/svg）
+  - 生成 `analysis/docking_report.md`：亲和力汇总表、判定规则与阈值、注意事项
+- **处方分析：性味归经 + 药对 PMI**
+  - 内置 `lingshu/data/herb_properties_cn.csv`：190 味常用中药的性味、归经、功效分类（覆盖内置 30 首安神方全部 60 味药）；可用 `--herb-properties` 换用自己的表
+  - 统计表 `tables/herb_attributes.csv`（按使用频次加权）与三面板图 `figures/05_herb_attributes`（性味/归经/功效分类）
+  - 药对点互信息 `herb_pmi`（PMI 与归一化 NPMI）→ `tables/herb_pmi.csv`，PMI>0 提示协同用药倾向；报告与方法段落同步
+- **富集库扩展**：`np run/demo --libraries GO_BP,GO_CC,GO_MF,KEGG,Reactome`，新增 Reactome 气泡图 `figures/09_reactome_enrichment` 与 `tables/reactome.csv`；HTML 报告自动展示额外库的图与表
+- **数据导入预设**：`lingshu data import --preset batman|herb|etcm|symmap|tcmsp`，兼容 BATMAN-TCM、HERB、ETCM、SymMap 导出列名；没有独立成分 ID 的表（如 HERB）自动用成分名作 ID
+- 新增文档 `docs/对接结果解析与属性统计.md`
+
+### 修复
+
+- `np dock` 生成的 `run_dock.sh`：obabel 选项顺序修正为 `obabel 输入 -O 输出 -xr -p 7.4`（原写法在 obabel 3.x 报错）；配置里 `out` 统一为 `configs/<GENE>__<CID>_out.pdbqt`，与 `docking_setup.csv` 一致
+- `np dock --run-vina`：本机只有 vina Python 包（无 `vina` 命令行）时自动回退到 `vina` Python API 逐对对接并写出构象（已在 vm 实测 TP53 × 槲皮素 -5.497、木犀草素 -5.727 kcal/mol）
+- `np dock` 文档里 `configs/*_log.pdbqt` 与输出路径说明同步
+
+### 测试
+
+- 新增 `tests/test_v04_features.py` 5 条（对接脚本规则、PDB/pdbqt/日志解析与接触分类、端到端分析出表出图、PMI 数值、性味归经统计）；测试总数 50 条全绿
+
+---
+
 ## v0.3.0 — 2026-12-29
 
 **主题：对标国际标准，把"审稿人会问的"都做成工具能力。**

@@ -356,3 +356,63 @@ def k_core_table(G) -> pd.DataFrame:
         "degree": [int(G.degree(n)) for n in core],
     }).sort_values(["k_core", "degree"], ascending=False).reset_index(drop=True)
     return df
+
+
+def default_properties_path():
+    """内置中药性味归经属性表路径（lingshu/data/herb_properties_cn.csv）。"""
+    from pathlib import Path
+
+    return Path(__file__).resolve().parent.parent / "data" / "herb_properties_cn.csv"
+
+
+def load_herb_properties(path: str | Path | None = None) -> pd.DataFrame:
+    """读取性味归经属性表；path 为空时用内置表，并合并 demo 数据包里已有的 herbs.csv。"""
+    p = Path(path) if path else default_properties_path()
+    if not p.exists():
+        return pd.DataFrame(columns=["herb", "properties", "meridian", "class_cn"])
+    df = pd.read_csv(p, dtype=str)
+    if "herb" not in df.columns and "herb_cn" in df.columns:
+        df = df.rename(columns={"herb_cn": "herb"})
+    if "herb" not in df.columns:
+        return pd.DataFrame(columns=["herb", "properties", "meridian", "class_cn"])
+    df["herb"] = df["herb"].astype(str).str.strip()
+    return df.drop_duplicates("herb").reset_index(drop=True)
+
+
+def herb_pmi(df: pd.DataFrame, top: Optional[int] = None, min_count: int = 1) -> pd.DataFrame:
+    """药对点互信息（PMI）与归一化 PMI（NPMI）。
+
+    PMI(a,b) = log2[ P(a,b) / (P(a)·P(b)) ]，N = 方剂总数；
+    NPMI = PMI / (−log2 P(a,b))，取值 [−1, 1]，便于跨数据集比较。
+    正值表示两药同现频率高于独立假设（协同用药倾向），负值表示相互回避。
+    """
+    import math
+    from collections import Counter
+    from itertools import combinations
+
+    trans = transactions(df)
+    n = len(trans)
+    if n == 0:
+        return pd.DataFrame(columns=["herb_a", "herb_b", "cooccur", "support", "pmi", "npmi"])
+    c1: Counter = Counter()
+    c2: Counter = Counter()
+    for t in trans:
+        items = sorted(t)
+        for h in items:
+            c1[h] += 1
+        for a, b in combinations(items, 2):
+            c2[(a, b)] += 1
+    keep = {h for h, _ in c1.most_common(top)} if top else set(c1)
+    rows = []
+    for (a, b), c in c2.items():
+        if a not in keep or b not in keep or c < min_count:
+            continue
+        p_ab = c / n
+        pmi = math.log2(p_ab / ((c1[a] / n) * (c1[b] / n)))
+        npmi = pmi / (-math.log2(p_ab)) if 0 < p_ab < 1 else 0.0
+        rows.append({"herb_a": a, "herb_b": b, "cooccur": int(c),
+                     "support": round(p_ab, 4), "pmi": round(pmi, 3), "npmi": round(npmi, 3)})
+    out = pd.DataFrame(rows)
+    if not out.empty:
+        out = out.sort_values(["pmi", "cooccur"], ascending=[False, False]).reset_index(drop=True)
+    return out

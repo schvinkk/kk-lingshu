@@ -309,6 +309,14 @@ def run_np(opt: NPOptions) -> Dict:
     if not enr.get("KEGG", pd.DataFrame()).empty:
         plots.enrich_bubble(enr["KEGG"], fig / "06_kegg_enrichment", top=opt.top_pathways)
         figs["kegg"] = fig / "06_kegg_enrichment.png"
+    # 其他通路库（Reactome 等）逐一出气泡图
+    extra_idx = 9
+    for key in ["Reactome", "WikiPathways", "BioCarta", "KEGG_2021_Human"]:
+        if key in enr and key not in ("KEGG",) and not enr[key].empty:
+            plots.enrich_bubble(enr[key], fig / f"{extra_idx:02d}_{key.lower()}_enrichment",
+                                top=opt.top_pathways, title=f"{genesets.CATEGORY_CN.get(key, key)}富集")
+            figs[key.lower()] = fig / f"{extra_idx:02d}_{key.lower()}_enrichment.png"
+            extra_idx += 1
 
     if not ctp_nodes.empty:
         ctpG = _graph_from_ctp(ctp_nodes, ctp_edges)
@@ -363,9 +371,8 @@ def run_np(opt: NPOptions) -> Dict:
         "ctp_edges": ctp_edges,
         "venn_counts": pd.DataFrame([vc]),
     }
-    for key in ("GO_BP", "GO_CC", "GO_MF", "KEGG"):
-        if key in enr:
-            tables[key.lower()] = enr[key]
+    for key in enr:
+        tables[key.lower()] = enr[key]
 
     paths = rp.write_tables(tables, out, excel_name="网络药理学结果.xlsx")
     log(f"表格已写入：{paths['_excel'].name}")
@@ -406,6 +413,8 @@ def run_np(opt: NPOptions) -> Dict:
             "n_modules": len(modules),
             "n_go_sig": int(sum(int(enr[k]["significant"].sum()) for k in enr if k.startswith("GO") and not enr[k].empty)),
             "n_kegg_sig": int(enr["KEGG"]["significant"].sum()) if not enr.get("KEGG", pd.DataFrame()).empty else 0,
+            "n_reactome_sig": int(enr["Reactome"]["significant"].sum()) if not enr.get("Reactome", pd.DataFrame()).empty else 0,
+            "libraries": list(opt.libraries),
             "n_ctp_nodes": len(ctp_nodes),
             "n_ctp_edges": len(ctp_edges),
             "background_size": bg_size,
@@ -476,6 +485,7 @@ def run_rx(
     top: int = 40,
     min_count: int = 3,
     title: str = "中药处方用药规律分析报告",
+    herb_properties: Optional[str | Path] = None,
 ) -> Dict:
     from .rx import core as rxc
 
@@ -503,6 +513,20 @@ def run_rx(
         log(f"k-core 跳过：{exc}")
         cores = pd.DataFrame()
 
+    # 性味归经属性统计 + 药对 PMI
+    try:
+        props = rxc.load_herb_properties(herb_properties)
+        attr_stats = rxc.attribute_stats(df, props)
+    except Exception as exc:
+        log(f"性味归经属性统计跳过：{exc}")
+        attr_stats = pd.DataFrame()
+    n_attr_herbs = int(attr_stats["herbs"].nunique()) if (not attr_stats.empty and "herbs" in attr_stats.columns) else 0
+    try:
+        pmi_df = rxc.herb_pmi(df, top=top, min_count=max(1, min_count))
+    except Exception as exc:
+        log(f"PMI 计算跳过：{exc}")
+        pmi_df = pd.DataFrame()
+
     clusters = pd.DataFrame()
     try:
         Z, herbs = rxc.cluster_herbs(df, top=top)
@@ -526,6 +550,8 @@ def run_rx(
             max_size=520,
         )
     plots.rx_rules_scatter(rules, fig / "03_association_rules", top=30)
+    if not attr_stats.empty:
+        plots.rx_attribute_panels(attr_stats, fig / "05_herb_attributes", title="高频药物性味归经分布")
 
     freq_items = rxc.apriori(rxc.transactions(df), min_support=min_support, max_len=3)
     pairs = freq_items.get(2, pd.DataFrame())
@@ -540,6 +566,8 @@ def run_rx(
         "clusters": clusters,
         "communities": comm,
         "k_core": cores,
+        "herb_attributes": attr_stats,
+        "herb_pmi": pmi_df,
     }
     paths = rp.write_tables(tables, out, excel_name="处方分析结果.xlsx")
 
@@ -549,6 +577,8 @@ def run_rx(
         "03_association_rules": fig / "03_association_rules.png",
         "04_cluster_dendrogram": fig / "04_cluster_dendrogram.png",
     }
+    if not attr_stats.empty:
+        figures["05_herb_attributes"] = fig / "05_herb_attributes.png"
     counts = {
         "n_formulas": int(df["formula_id"].nunique()),
         "n_herbs": int(df["herb"].nunique()),
@@ -559,6 +589,8 @@ def run_rx(
         "n_pairs": int(len(pairs)),
         "n_communities": int(comm.loc[comm["community"] > 0, "community"].nunique()) if not comm.empty else 0,
         "modularity": comm.attrs.get("modularity") if hasattr(comm, "attrs") else None,
+        "n_attr_herbs": n_attr_herbs,
+        "n_pmi_pairs": int(len(pmi_df)),
     }
     ctx = {
         "title": title,
@@ -589,7 +621,11 @@ def run_rx(
         f"在共现网络（边权=共现次数）上进一步做 Louvain 社团发现识别核心药群"
         f"（得到 {counts['n_communities']} 个社团"
         + (f"，模块度 Q = {counts['modularity']:.3f}" if isinstance(counts.get("modularity"), float) else "")
-        + f"）与 k-core 分解识别核心药物层次。\n"
+        + f"）与 k-core 分解识别核心药物层次。\n\n"
+        + (f"依据内置中药性味归经属性表（共匹配 {n_attr_herbs} 味高频药），"
+           f"对性味、归经、功效分类做频次加权统计。\n\n" if n_attr_herbs else "")
+        + (f"采用点互信息 PMI = log2[P(a,b)/(P(a)P(b))] 与归一化 NPMI 度量药对关联强度，"
+           f"共计算 {int(len(pmi_df))} 对（PMI>0 提示协同用药倾向）。\n" if len(pmi_df) else "")
     )
     (out / "methods_zh.md").write_text(methods, "utf-8")
 
@@ -604,10 +640,13 @@ def run_rx(
             "02_cooccurrence_network": "图 2　高频药物共现网络",
             "03_association_rules": "图 3　关联规则分布（气泡=提升度）",
             "04_cluster_dendrogram": "图 4　高频药物聚类树",
+            **({"05_herb_attributes": "图 5　高频药物性味归经分布"} if not attr_stats.empty else {}),
         },
         tables={"herb_frequency": tables["herb_frequency"], "rules": tables["rules"],
                 "frequent_pairs": tables["frequent_pairs"], "communities": tables["communities"],
-                "k_core": tables["k_core"]},
+                "k_core": tables["k_core"],
+                **({"herb_attributes": tables["herb_attributes"]} if not attr_stats.empty else {}),
+                **({"herb_pmi": tables["herb_pmi"]} if len(pmi_df) else {})},
         methods_md=methods,
         out_dir=out,
     )

@@ -17,18 +17,50 @@ from ..datasets import DataPack
 
 # 列名别名（全部转小写、去空格后匹配）
 ALIASES: Dict[str, List[str]] = {
-    "compound_id": ["molid", "mol_id", "mol", "id", "compoundid", "ligandid", "moleculeid"],
-    "name": ["moleculename", "name", "compoundname", "ingredient", "molecule"],
+    "compound_id": ["molid", "mol_id", "mol", "id", "compoundid", "ligandid", "moleculeid",
+                    "drugid", "ingredientid", "herb ingredient id"],
+    "name": ["moleculename", "name", "compoundname", "ingredient", "molecule",
+             "drugname", "ingredientname", "molecule_name", "herb ingredient name"],
     "ob": ["ob(%)", "ob%", "ob", "oralbioavailability", "obvalue"],
     "dl": ["dl", "druglikeness", "drug-likeness"],
     "mw": ["mw", "molecularweight", "molweight"],
     "cid": ["pubchemcid", "cid", "pubchem_id"],
     "smiles": ["smiles", "canonicalsmiles", "isomericsmiles"],
-    "herb": ["herb", "herbname", "herb_cn", "中药", "药材", "herbnamecn"],
-    "gene": ["genename", "gene", "symbol", "genesymbol", "targetname", "gene_name"],
+    "herb": ["herb", "herbname", "herb_cn", "中药", "药材", "herbnamecn", "herb name", "herb_name"],
+    "gene": ["genename", "gene", "symbol", "genesymbol", "targetname", "gene_name",
+             "targetgenesymbol", "targetgenesymbols", "targetsymbol", "gene_symbol",
+             "target gene symbol", "hgnc symbol"],
     "target_name": ["targetname", "proteinname", "target"],
     "score": ["score", "pchembl", "relevance"],
     "disease": ["disease", "diseasename", "indication"],
+}
+
+
+# 数据来源预设：给常见网络药理学数据库导出表的特有列名补充别名
+PRESETS: Dict[str, Dict[str, List[str]]] = {
+    "auto": {},
+    "tcmsp": {},
+    "batman": {
+        "compound_id": ["drugid", "drug_id", "drug key", "drugkey", "drug"],
+        "name": ["drugname", "drug_name"],
+        "gene": ["targetgenesymbol", "target symbol", "targetsymbol", "target symbol"],
+        "score": ["score", "combined score", "comboscore"],
+    },
+    "herb": {
+        "compound_id": ["ingredientid", "ingredient_id", "herb ingredient id"],
+        "name": ["ingredientname", "ingredient_name", "herb ingredient name", "ingredient"],
+        "gene": ["targetgenesymbol", "target gene symbol", "gene_symbol", "target_symbol"],
+    },
+    "etcm": {
+        "compound_id": ["moleculeid", "molecule_id", "mol_id"],
+        "name": ["moleculename", "molecule_name"],
+        "gene": ["genename", "gene_name", "target_name", "gene_symbol"],
+    },
+    "symmap": {
+        "compound_id": ["smid", "sm_id", "ingredient_id"],
+        "name": ["ingredientname", "ingredient", "name"],
+        "gene": ["genesymbol", "gene_symbol", "target"],
+    },
 }
 
 
@@ -36,11 +68,14 @@ def _norm(col: str) -> str:
     return re.sub(r"[\s_\-（）()%]+", "", str(col)).lower()
 
 
-def _map_columns(df: pd.DataFrame) -> Dict[str, str]:
+def _map_columns(df: pd.DataFrame, preset: str = "auto") -> Dict[str, str]:
     """返回 {标准名: 实际列名}。"""
     norm2real = {_norm(c): c for c in df.columns}
     out: Dict[str, str] = {}
-    for std, aliases in ALIASES.items():
+    merged: Dict[str, List[str]] = {k: list(v) for k, v in ALIASES.items()}
+    for std, extra in PRESETS.get(preset, {}).items():
+        merged[std] = extra + merged.get(std, [])
+    for std, aliases in merged.items():
         for a in aliases:
             key = _norm(a)
             if key in norm2real:
@@ -86,6 +121,7 @@ def import_tables(
     source: str = "TCMSP",
     herb: Optional[str] = None,
     default_target_file: Optional[str | Path] = None,
+    preset: str = "auto",
 ) -> DataPack:
     """把若干导出表整理成标准数据包。
 
@@ -95,11 +131,16 @@ def import_tables(
     若某表既含成分又含靶点（宽表），会按长表拆分。
     """
     df = read_tables(paths + ([default_target_file] if default_target_file else []))
-    cols = _map_columns(df)
+    cols = _map_columns(df, preset=preset)
+    id_from_name = False
+    if "compound_id" not in cols and "name" in cols and "gene" in cols:
+        # 如 HERB / 部分 BATMAN-TCM 结果表没有独立成分 ID：用成分名作为 ID
+        cols["compound_id"] = cols["name"]
+        id_from_name = True
     if "compound_id" not in cols:
         raise ValueError(
             f"未识别到成分 ID 列（如 MOL ID）。实际列：{list(df.columns)[:15]}…"
-            "可用 --col 配置，或在 README 的『自定义数据包』一节查看标准列名。"
+            "可用 --preset batman/herb/etcm/symmap，或在 README 的『自定义数据包』一节查看标准列名。"
         )
 
     cid_col = cols["compound_id"]
@@ -153,6 +194,8 @@ def import_tables(
         meta={
             "name": pack_name,
             "source": source,
+            "preset": preset,
+            "compound_id_from_name": id_from_name,
             "files": [Path(p).name for p in paths],
             "license_note": "数据版权归原数据库所有；本工具仅做格式统一与分析，不重新分发数据库内容。",
         },

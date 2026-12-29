@@ -180,28 +180,27 @@ def prep_docking(
     obabel = _which("obabel")
     for rec in receptors:
         g = rec["gene"]
-        rec_pdbqt = docking / f"receptor_{g}.pdbqt"
         script += [
             f"# ---- {g} ----",
-            f"obabel -xr -p 7.4 receptor_{g}.pdb -O receptor_{g}.pdbqt 2>/dev/null || true",
+            # 注意：obabel 的选项要写在输入文件之后，否则 3.x 会报错
+            f"obabel receptor_{g}.pdb -O receptor_{g}.pdbqt -xr -p 7.4 2>/dev/null || true",
         ]
         for lg in ligands:
             cid = lg["cid"]
-            lig_pdbqt = docking / "ligands" / f"{cid}.pdbqt"
             cfg = docking / "configs" / f"{g}__{cid}.txt"
-            out_pdbqt = docking / "configs" / f"{g}__{cid}_out.pdbqt"
+            out_rel = f"configs/{g}__{cid}_out.pdbqt"
             cfg.write_text(
                 VINA_CONFIG.format(
                     receptor_q=f"receptor_{g}.pdbqt",
                     ligand_q=f"ligands/{cid}.pdbqt",
                     cx=rec["cx"], cy=rec["cy"], cz=rec["cz"],
                     sx=rec["sx"], sy=rec["sy"], sz=rec["sz"],
-                    out_q=f"{g}__{cid}_out.pdbqt",
+                    out_q=out_rel,
                 ),
                 "utf-8",
             )
             script += [
-                f"obabel ligands/{cid}.sdf -O ligands/{cid}.pdbqt -p 7.4 --partialcharge gasteiger 2>/dev/null || true",
+                f"obabel ligands/{cid}.sdf -O ligands/{cid}.pdbqt -p 7.4 2>/dev/null || true",
                 f"vina --config configs/{g}__{cid}.txt --log configs/{g}__{cid}_log.txt || true",
             ]
             rows.append({
@@ -213,9 +212,9 @@ def prep_docking(
                 "config": str(cfg.relative_to(docking)),
                 "receptor": rec["receptor"].name,
                 "ligand_sdf": f"ligands/{cid}.sdf",
-                "out_pdbqt": f"{g}__{cid}_out.pdbqt",
+                "out_pdbqt": out_rel,
             })
-    script += ["", 'echo "对接完成，结果在 configs/*_log.txt 与 *_out.pdbqt"']
+    script += ["", 'echo "对接完成，结果在 configs/*_log.txt 与 configs/*_out.pdbqt"']
     sh = docking / "run_dock.sh"
     sh.write_text("\n".join(script) + "\n", "utf-8")
     sh.chmod(0o755)
@@ -226,12 +225,15 @@ def prep_docking(
 
     executed = 0
     if run:
-        if not (vina and obabel):
-            _log("未检测到 vina / obabel，无法实际对接（已生成脚本，装好后在 docking 目录运行 bash run_dock.sh）")
-        else:
+        if vina and obabel:
             proc = subprocess.run(["bash", "run_dock.sh"], cwd=docking, capture_output=True, text=True)
             _log(f"已经调用本地 vina：退出码 {proc.returncode}")
             executed = 1 if proc.returncode == 0 else 0
+        elif obabel:
+            # 没有 Vina 命令行时，回退到 vina Python 包（pip install vina）
+            executed = _run_vina_python(docking, summary)
+        else:
+            _log("未检测到 obabel / vina，无法实际对接（已生成脚本，装好后在 docking 目录运行 bash run_dock.sh）")
 
     return {
         "out": out,
@@ -243,3 +245,51 @@ def prep_docking(
         "obabel_found": bool(obabel),
         "executed": executed,
     }
+
+def _run_vina_python(docking: Path, summary: pd.DataFrame) -> int:
+    """用 vina 的 Python 接口逐对执行对接（命令行不可用时的回退）。"""
+    try:
+        from vina import Vina  # type: ignore
+    except Exception:
+        _log("未检测到 vina 命令行，也未安装 vina Python 包（pip install vina），已生成脚本供稍后运行")
+        return 0
+    obabel = _which("obabel")
+    done = 0
+    for g, grp in summary.groupby("gene", sort=False):
+        rec_pdb = docking / f"receptor_{g}.pdb"
+        rec_pdbqt = docking / f"receptor_{g}.pdbqt"
+        if not rec_pdbqt.exists():
+            r = subprocess.run([obabel, str(rec_pdb), "-O", str(rec_pdbqt), "-xr", "-p", "7.4"],
+                               capture_output=True, text=True)
+            if r.returncode != 0 or not rec_pdbqt.exists():
+                _log(f"  {g}: obabel 受体转换失败：{r.stderr.strip()[:120]}")
+                continue
+        for _, row in grp.iterrows():
+            cid = row["cid"]
+            lig_pdbqt = docking / "ligands" / f"{cid}.pdbqt"
+            if not lig_pdbqt.exists():
+                r = subprocess.run([obabel, str(docking / "ligands" / f"{cid}.sdf"),
+                                    "-O", str(lig_pdbqt), "-p", "7.4"],
+                                   capture_output=True, text=True)
+                if r.returncode != 0 or not lig_pdbqt.exists():
+                    _log(f"  {cid}: obabel 配体转换失败，跳过")
+                    continue
+            try:
+                v = Vina(sf_name="vina", cpu=0, seed=42, verbosity=0)
+                v.set_receptor(str(rec_pdbqt))
+                v.set_ligand_from_file(str(lig_pdbqt))
+                v.compute_vina_maps(
+                    center=[float(row["center_x"]), float(row["center_y"]), float(row["center_z"])],
+                    box_size=[float(row["size_x"]), float(row["size_y"]), float(row["size_z"])],
+                )
+                v.dock(exhaustiveness=16, n_poses=9)
+                out_pdbqt = docking / row["out_pdbqt"]
+                out_pdbqt.parent.mkdir(parents=True, exist_ok=True)
+                v.write_poses(str(out_pdbqt), n_poses=9, overwrite=True)
+                v.write_poses(str(docking / "configs" / f"{g}__{cid}_log.pdbqt"), n_poses=9, overwrite=True)
+                _log(f"  {g} × {cid}：最优 {float(v.optimize()) if False else v.score()[0]:.3f} kcal/mol")
+                done += 1
+            except Exception as e:  # noqa: BLE001
+                _log(f"  {g} × {cid}: 对接失败：{type(e).__name__}: {str(e)[:120]}")
+    _log(f"vina Python 接口完成 {done} 对")
+    return 1 if done else 0

@@ -49,6 +49,7 @@ def cmd_np(args) -> int:
         title=args.title,
         keep_missing=not args.drop_missing,
         verify_enrichr=args.verify_enrichr,
+        libraries=tuple(x.strip() for x in args.libraries.split(",") if x.strip()),
     )
     res = run_np(opt)
     ctx = res["ctx"]
@@ -96,6 +97,7 @@ def cmd_rx(args) -> int:
         top=args.top,
         min_count=args.min_count,
         title=args.title,
+        herb_properties=getattr(args, "herb_properties", None),
     )
     if args.json:
         print(json.dumps({"out": str(args.out), "counts": res["counts"]}, ensure_ascii=False))
@@ -106,6 +108,8 @@ def cmd_rx(args) -> int:
     print(f"药物数      : {c['n_herbs']}    总用药次数: {c['n_records']}")
     print(f"关联规则    : {c['n_rules']} 条（支持度≥{args.min_support:.0%}，置信度≥{args.min_confidence:.0%}）")
     print(f"共现网络    : {c['n_nodes']} 节点 / {c['n_edges']} 边")
+    if c.get("n_attr_herbs"):
+        print(f"性味归经    : 匹配 {c['n_attr_herbs']} 味药（属性表可自定义 --herb-properties）；PMI 药对 {c.get('n_pmi_pairs', 0)} 对")
     print("-" * 52)
     print("高频药物（前 10）:")
     _print_df(res["tables"].get("herb_frequency"), 10)
@@ -197,9 +201,29 @@ def cmd_np_dock(args) -> int:
     print(f"\n{APP_NAME} · 分子对接输入准备完成")
     _print_df(res["summary"], 10)
     print(f"\n对接目录: {res['docking_dir']}\n配置表  : {res['summary_path']}\n脚本    : {res['script']}")
-    if not res["vina_found"]:
+    if res.get("executed"):
+        print("对接已实际执行，下一步可运行： lingshu np dock-analyze --dir " + str(res["out"]))
+    if not res["vina_found"] and not res.get("obabel_found"):
         print("提示：本机未检测到 AutoDock Vina / OpenBabel，已生成输入文件与运行脚本；"
               "装好后进入对接目录执行 bash run_dock.sh")
+    return 0
+
+
+def cmd_np_dock_analyze(args) -> int:
+    from .np.dock_results import analyze_docking
+
+    res = analyze_docking(args.dir, out_dir=args.out, make_figures=not args.no_figures)
+    if args.json:
+        print(json.dumps({"out": str(res["out_dir"]), "pairs": res["n_pairs"], "ok": res["n_ok"],
+                          "results": str(res["results_path"])}, ensure_ascii=False))
+        return 0
+    print(f"\n{APP_NAME} · 分子对接结果分析完成（成功解析 {res['n_ok']}/{res['n_pairs']} 对）")
+    df = res["results"]
+    cols = [c for c in ("gene", "compound", "best_affinity_kcal_mol", "n_poses",
+                        "hbond_residues", "hydrophobic_residues") if c in df.columns]
+    if cols:
+        _print_df(df[cols].head(20), 20)
+    print(f"\n结果表  : {res['results_path']}\n报告    : {res['report_path']}\n图目录  : {res['out_dir'] / 'interactions'}")
     return 0
 
 
@@ -223,6 +247,7 @@ def cmd_data(args) -> int:
             pack_name=args.name,
             source=args.source,
             herb=args.herb,
+            preset=getattr(args, "preset", "auto"),
         )
         print(f"数据包已生成：{args.out}")
         print(f"  成分 {len(pack.compounds)} 个；成分-靶点 {len(pack.compound_targets)} 条")
@@ -301,6 +326,8 @@ def build_parser() -> argparse.ArgumentParser:
                        help="严格丢弃 OB/DL 缺失的成分（默认保留并在表中标记）")
         p.add_argument("--verify-enrichr", action="store_true",
                        help="用 Enrichr 在线服务交叉验证富集结果（写入 tables/enrichr_check.csv）")
+        p.add_argument("--libraries", default="GO_BP,GO_CC,GO_MF,KEGG",
+                       help="富集基因集库，逗号分隔，可选 GO_BP,GO_CC,GO_MF,KEGG,Reactome")
         p.set_defaults(func=cmd_np)
 
     b = np_sub.add_parser("batch", help="批量：一份任务表跑多组药材×疾病，输出对比矩阵")
@@ -340,6 +367,13 @@ def build_parser() -> argparse.ArgumentParser:
     dk.add_argument("--run-vina", action="store_true", help="本机装有 vina/obabel 时直接执行对接")
     dk.set_defaults(func=cmd_np_dock)
 
+    da = np_sub.add_parser("dock-analyze", help="解析对接结果：亲和力汇总 + 残基接触表 + 2D 相互作用图")
+    da.add_argument("--dir", required=True, help="对接目录（含 docking_setup.csv，或它的上级输出目录）")
+    da.add_argument("--out", default=None, help="输出目录（默认 <对接目录>/analysis）")
+    da.add_argument("--no-figures", action="store_true", help="只出表，不画图")
+    da.add_argument("--json", action="store_true")
+    da.set_defaults(func=cmd_np_dock_analyze)
+
     # --- 处方分析 ---
     rx = sub.add_parser("rx", help="中药处方分析（频次/关联规则/聚类/共现网络）")
     rx_sub = rx.add_subparsers(dest="rx_cmd", required=True)
@@ -352,6 +386,8 @@ def build_parser() -> argparse.ArgumentParser:
     r.add_argument("--min-count", type=int, default=3, help="共现网络最小共现次数")
     r.add_argument("--top", type=int, default=40, help="纳入分析的高频药物数")
     r.add_argument("--title", default="中药处方用药规律分析报告")
+    r.add_argument("--herb-properties", default=None,
+                   help="性味归经属性表 CSV（列：herb,properties,meridian,class_cn；默认用内置 190 味常用药表）")
     r.set_defaults(func=cmd_rx)
 
     rd = rx_sub.add_parser("demo", help="用内置 30 首安神方跑一遍")
@@ -362,6 +398,7 @@ def build_parser() -> argparse.ArgumentParser:
     rd.add_argument("--min-count", type=int, default=3)
     rd.add_argument("--top", type=int, default=40)
     rd.add_argument("--title", default="中药处方用药规律分析报告")
+    rd.add_argument("--herb-properties", default=None, help="同 rx run")
     rd.set_defaults(func=cmd_rx_demo)
 
     # --- 本地 Web 界面 ---
@@ -381,6 +418,8 @@ def build_parser() -> argparse.ArgumentParser:
     imp.add_argument("--name", default="imported")
     imp.add_argument("--source", default="TCMSP", help="数据来源标注（TCMSP/ETCM/SymMap/…）")
     imp.add_argument("--herb", default=None, help="若表里没有药名列，可整体标注为某味药")
+    imp.add_argument("--preset", default="auto", choices=["auto", "tcmsp", "batman", "herb", "etcm", "symmap"],
+                     help="导出表来源预设（自动识别失败时指定：batman=BATMAN-TCM、herb=HERB、etcm=ETCM、symmap=SymMap）")
     imp.set_defaults(func=cmd_data)
 
     sub.add_parser("doctor", help="检查网络与依赖").set_defaults(func=cmd_doctor)

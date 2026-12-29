@@ -46,6 +46,7 @@ lingshu --json np run \
 | `--hub-method` | `mcc` | 枢纽基因排序指标：cytoHubba 12 项（mcc/mnc/dmnc/epc/degree/betweenness/bottleneck/closeness/eccentricity/radiality/stress/clustering）或 `consensus`（12 指标排名投票，最稳，推荐论文主图） |
 | `--hub-n` | 10 | 枢纽基因个数 |
 | `--fdr` | 0.05 | BH 校正阈值 |
+| `--libraries` | `GO_BP,GO_CC,GO_MF,KEGG` | 富集基因集库，可加 `Reactome` 等 |
 
 ## 批量分析（多组药材 × 疾病）
 
@@ -62,15 +63,18 @@ lingshu --json rx run --input formulas.csv --out ./rx_out \
   --min-support 0.10 --min-confidence 0.60 --top 40
 lingshu --json rx demo --out ./rx_out        # 没数据时用内置 30 首安神方演示
 ```
+处方产物除频次/规则/聚类/共现/社团/k-core 外，还含 **性味归经统计**（`tables/herb_attributes.csv` + `figures/05_herb_attributes`；内置 190 味属性表，可用 `--herb-properties` 换自定义表）与 **药对 PMI/NPMI**（`tables/herb_pmi.csv`）。
 
 ## 敏感性分析 / 分子对接准备
 
 ```bash
 lingshu --json np sensitivity --pack <包> --herbs 黄芪、丹参 --disease "diabetic nephropathy" --out ./sensitivity
-lingshu --json np dock --run ./out --out ./dock_out --top-genes 5 --top-compounds 5
+lingshu --json np dock --run ./out --out ./dock_out --top-genes 5 --top-compounds 5 --run-vina
+lingshu --json np dock-analyze --dir ./dock_out          # 对接结果：亲和力表 + 残基接触 + 2D 相互作用图 + 报告
 ```
 - `sensitivity` 输出七档阈值扰动的共同靶点/PPI/显著 KEGG 与 Jaccard 重合度（对应 SCM 0061—2021 B3.4.2）
-- `dock` 只生成 Vina 输入与脚本（receptor PDB、配体 SDF、config、run_dock.sh）；**没有装 vina 就不要给结合能数字**
+- `dock` 生成 Vina 输入与脚本（receptor PDB、配体 SDF、config、run_dock.sh）；装好 `obabel`（openbabel-wheel）与 `vina`（pip install vina，兼容 Python API）时加 `--run-vina` 会真实对接；**没有实际对接就不要给结合能数字**
+- `dock-analyze` 读取 `*_out.pdbqt` / `*_log.txt`，输出 `analysis/docking_results.csv`、`analysis/docking_report.md`、`analysis/interactions/<GENE>__<CID>.png|pdf|svg`（接触阈值：氢键 3.5 Å、疏水 4.0 Å、卤键 3.5 Å、离子 4.0 Å、范德华 4.0 Å；自动排除水/共晶配体）
 - 每次 `np run/demo` 会生成 `合规自检.md`，交付时提醒用户看
 
 ## 网页界面（给不想用命令行的用户）
@@ -88,7 +92,7 @@ lingshu ui --port 8765     # 浏览器打开 http://127.0.0.1:8765
 ```bash
 lingshu data import --files ingredients.xlsx targets.xlsx --source TCMSP --out ./my_pack
 ```
-自动识别 `MOL ID / Molecule Name / OB (%) / DL / Gene Name / Herb` 等列名。识别失败时，先 `head` 看列名，把列名改成标准名再导入，**不要**手工编造数据。
+自动识别 `MOL ID / Molecule Name / OB (%) / DL / Gene Name / Herb` 等列名；BATMAN-TCM / HERB / ETCM / SymMap 导出表可加 `--preset batman|herb|etcm|symmap`（无独立成分 ID 的 HERB 表会用成分名作 ID）。识别失败时，先 `head` 看列名，把列名改成标准名再导入，**不要**手工编造数据。
 
 ## 产物（交付给用户时必须说明路径）
 
@@ -101,6 +105,7 @@ lingshu data import --files ingredients.xlsx targets.xlsx --source TCMSP --out .
 - `out/合规自检.md` —— 对照 SCM 0061—2021 逐项核对证据
 - `sensitivity/`：`sensitivity.md`、`tables/sensitivity.csv`、`figures/09_sensitivity.png`
 - `dock_out/docking/`：`docking_setup.csv`、`configs/*.txt`、`run_dock.sh`
+- `dock_out/docking/analysis/`：`docking_results.csv`、`docking_report.md`、`interactions/*.png|pdf|svg`
 - `out/cytoscape/*` —— SIF/节点/边/GraphML，供 Cytoscape 复核
 - `out/run_manifest.json` —— 数据源、参数、版本、时间
 
@@ -117,7 +122,7 @@ lingshu data import --files ingredients.xlsx targets.xlsx --source TCMSP --out .
 ## 常见追问的处理
 
 - "图能不能改颜色/字号" → 改 `lingshu/viz/theme.py` 的 `PALETTE` 和 `setup_style(font_size=)`；或让用户提供目标期刊要求。
-- "能不能加分子对接" → 当前版本不提供，在路线图 v0.3；不要假装能对接。
+- "能不能加分子对接" → `np dock` 准备 + `--run-vina` 对接（需装 vina/obabel）+ `np dock-analyze` 出表出图；未实际跑出结果时不要给结合能数字。
 - "枢纽基因想换别的指标 / 想多指标投票" → `--hub-method degree` / `--hub-method consensus`。
 - "想一次跑很多组" → `np batch`（见上）。
 - "和 XX 软件结果不一样" → 先核对数据版本（TCMSP 年份）、阈值、背景集，再谈算法；参考 `docs/复现与对照.md`（里有 MNC ±1、Stress ×2、EcCentricity 取倒数等已知口径差）。
