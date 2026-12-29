@@ -26,6 +26,7 @@ lingshu/
 ├── report.py          # 表、Excel、manifest、方法学段落、HTML
 ├── pipeline.py        # 串联流程（唯一做 IO 编排的地方；批量 run_np_batch 也在这里）
 ├── ui.py              # 本地网页界面（stdlib http.server，零依赖，页面全内联）
+├── compliance.py      # 对照 SCM 0061—2021 的合规自检（读 manifest + tables 写 合规自检.md）
 └── cli.py             # argparse 入口
 ```
 
@@ -60,6 +61,7 @@ lingshu --json np demo --out /tmp/out   # 机器可读输出
 | 中文图变方块 | 缺 CJK 字体 | 装 `fonts-noto-cjk`，`theme.py` 会自动探测 |
 | 网络图中心标签糊成一团 | 标签未做避让 | 用 `plots._place_labels`（已实现，勿另写一套） |
 | `AttributeError: stress_centrality` | networkx 3.7 移除了该函数 | 用 `np/core.py` 自带的 `_stress_centrality` |
+| RCSB search/data API 返回 503 | 该接口在部分网络不稳定 | 结构列表走 UniProt 的 PDB 交叉引用，坐标走 files.rcsb.org（`sources/pdb.py`） |
 
 ## 提交前检查清单
 

@@ -11,8 +11,8 @@ from lingshu.np import core
 from lingshu.pipeline import _read_gene_file, load_disease_gene_files
 
 
-def test_version_is_v02():
-    assert config.VERSION.startswith("0.2")
+def test_version_at_least_v02():
+    assert tuple(int(x) for x in config.VERSION.split(".")[:2]) >= (0, 2)
 
 
 def test_hub_methods_full_set():

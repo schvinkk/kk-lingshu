@@ -15,7 +15,9 @@ from .pipeline import NPOptions, run_np, run_rx
 
 
 def _herbs(raw: str) -> list:
-    return [h.strip() for h in raw.replace("，", ",").split(",") if h.strip()]
+    for sep in ("，", "、", ";", "；"):
+        raw = raw.replace(sep, ",")
+    return [h.strip() for h in raw.split(",") if h.strip()]
 
 
 def _print_df(df: pd.DataFrame, n: int = 10) -> None:
@@ -143,6 +145,64 @@ def cmd_rx_demo(args) -> int:
     return cmd_rx(args)
 
 
+def cmd_np_sensitivity(args) -> int:
+    from .np.sensitivity import run_sensitivity
+
+    res = run_sensitivity(
+        pack_name=args.pack,
+        herbs=_herbs(args.herbs) if args.herbs else None,
+        disease=args.disease,
+        out=Path(args.out),
+        disease_genes=args.disease_genes,
+        disease_merge=args.disease_merge,
+        ob=args.ob,
+        dl=args.dl,
+        ppi_score=args.ppi_score,
+        hub_method=args.hub_method,
+        hub_n=args.hub_n,
+        fdr=args.fdr,
+    )
+    if args.json:
+        print(json.dumps({"out": str(args.out), "table": str(res["table_path"])}, ensure_ascii=False))
+        return 0
+    print(f"\n{APP_NAME} · 参数敏感性分析")
+    _print_df(res["table"], 20)
+    print(f"\n结果表: {res['table_path']}\n说明: {Path(args.out) / 'sensitivity.md'}")
+    return 0
+
+
+def cmd_np_dock(args) -> int:
+    from .np.dock import prep_docking
+
+    run_dir = Path(args.run) if args.run else None
+    hub_csv = (run_dir / "tables" / "hub_genes.csv") if run_dir else None
+    comp_csv = Path(args.compounds) if args.compounds else None
+    if comp_csv is None and run_dir:
+        cand = run_dir / "tables" / "compounds.csv"
+        comp_csv = cand if cand.exists() else None
+    res = prep_docking(
+        out=Path(args.out),
+        genes=_herbs(args.genes) if args.genes else None,
+        compounds_csv=comp_csv,
+        hub_csv=hub_csv,
+        top_genes=args.top_genes,
+        top_compounds=args.top_compounds,
+        max_resolution=args.max_resolution,
+        run=args.run_vina,
+    )
+    if args.json:
+        print(json.dumps({"out": str(args.out), "pairs": len(res["summary"]),
+                          "setup": str(res["summary_path"])}, ensure_ascii=False))
+        return 0
+    print(f"\n{APP_NAME} · 分子对接输入准备完成")
+    _print_df(res["summary"], 10)
+    print(f"\n对接目录: {res['docking_dir']}\n配置表  : {res['summary_path']}\n脚本    : {res['script']}")
+    if not res["vina_found"]:
+        print("提示：本机未检测到 AutoDock Vina / OpenBabel，已生成输入文件与运行脚本；"
+              "装好后进入对接目录执行 bash run_dock.sh")
+    return 0
+
+
 def cmd_ui(args) -> int:
     from .ui import serve
 
@@ -253,6 +313,32 @@ def build_parser() -> argparse.ArgumentParser:
     b.add_argument("--top-pathways", type=int, default=DEFAULTS.top_pathways)
     b.add_argument("--fdr", type=float, default=DEFAULTS.fdr_alpha)
     b.set_defaults(func=cmd_np_batch)
+
+    sen = np_sub.add_parser("sensitivity", help="参数敏感性分析：换阈值/PPI 置信度，看结论稳不稳")
+    sen.add_argument("--pack", default="demo_huangqi_danshen")
+    sen.add_argument("--herbs", default="")
+    sen.add_argument("--disease", default="diabetic nephropathy")
+    sen.add_argument("--disease-genes", nargs="+", default=None)
+    sen.add_argument("--disease-merge", choices=["union", "intersection"], default="union")
+    sen.add_argument("--out", default="./lingshu_sensitivity")
+    sen.add_argument("--ob", type=float, default=DEFAULTS.ob_cutoff)
+    sen.add_argument("--dl", type=float, default=DEFAULTS.dl_cutoff)
+    sen.add_argument("--ppi-score", type=int, default=DEFAULTS.ppi_score)
+    sen.add_argument("--hub-method", default="mcc")
+    sen.add_argument("--hub-n", type=int, default=DEFAULTS.hub_top_n)
+    sen.add_argument("--fdr", type=float, default=DEFAULTS.fdr_alpha)
+    sen.set_defaults(func=cmd_np_sensitivity)
+
+    dk = np_sub.add_parser("dock", help="分子对接输入准备（UniProt→PDB→Vina 配置，可选调用本机 vina）")
+    dk.add_argument("--run", default=None, help="网络药理学结果目录（读 tables/hub_genes.csv 与 compounds.csv）")
+    dk.add_argument("--genes", default="", help="直接指定基因（逗号分隔），优先于 --run")
+    dk.add_argument("--compounds", default=None, help="成分表 CSV（默认用 --run 目录里的 tables/compounds.csv）")
+    dk.add_argument("--out", default="./lingshu_dock")
+    dk.add_argument("--top-genes", type=int, default=5)
+    dk.add_argument("--top-compounds", type=int, default=5)
+    dk.add_argument("--max-resolution", type=float, default=3.0)
+    dk.add_argument("--run-vina", action="store_true", help="本机装有 vina/obabel 时直接执行对接")
+    dk.set_defaults(func=cmd_np_dock)
 
     # --- 处方分析 ---
     rx = sub.add_parser("rx", help="中药处方分析（频次/关联规则/聚类/共现网络）")

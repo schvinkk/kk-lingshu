@@ -63,6 +63,16 @@ lingshu --json rx run --input formulas.csv --out ./rx_out \
 lingshu --json rx demo --out ./rx_out        # 没数据时用内置 30 首安神方演示
 ```
 
+## 敏感性分析 / 分子对接准备
+
+```bash
+lingshu --json np sensitivity --pack <包> --herbs 黄芪、丹参 --disease "diabetic nephropathy" --out ./sensitivity
+lingshu --json np dock --run ./out --out ./dock_out --top-genes 5 --top-compounds 5
+```
+- `sensitivity` 输出七档阈值扰动的共同靶点/PPI/显著 KEGG 与 Jaccard 重合度（对应 SCM 0061—2021 B3.4.2）
+- `dock` 只生成 Vina 输入与脚本（receptor PDB、配体 SDF、config、run_dock.sh）；**没有装 vina 就不要给结合能数字**
+- 每次 `np run/demo` 会生成 `合规自检.md`，交付时提醒用户看
+
 ## 网页界面（给不想用命令行的用户）
 
 ```bash
@@ -88,6 +98,9 @@ lingshu data import --files ingredients.xlsx targets.xlsx --source TCMSP --out .
 - `out/figures/*.png|pdf|svg` —— 每张图 3 种格式（300 dpi + 矢量）
 - `out/tables/*.csv` —— 全部明细（`ppi_nodes.csv` 含 12 个 cytoHubba 指标；`hub_genes.csv` 含所选指标 + 全部指标列）
 - 批量时：`batch_out/batch_summary.csv` + 每组子目录
+- `out/合规自检.md` —— 对照 SCM 0061—2021 逐项核对证据
+- `sensitivity/`：`sensitivity.md`、`tables/sensitivity.csv`、`figures/09_sensitivity.png`
+- `dock_out/docking/`：`docking_setup.csv`、`configs/*.txt`、`run_dock.sh`
 - `out/cytoscape/*` —— SIF/节点/边/GraphML，供 Cytoscape 复核
 - `out/run_manifest.json` —— 数据源、参数、版本、时间
 

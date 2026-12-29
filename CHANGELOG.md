@@ -2,6 +2,29 @@
 
 本文件记录灵素每个公开版本的变化。版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## v0.3.0 — 2026-12-29
+
+**主题：对标国际标准，把"审稿人会问的"都做成工具能力。**
+
+### 新增
+
+- **参数敏感性分析 `lingshu np sensitivity`**：围绕基线（OB/DL/STRING 置信度）做 6 档扰动，输出每档的成分数、共同靶点、PPI 规模、显著 KEGG 数，以及枢纽基因 TopN、Top5 通路与基线的 Jaccard 重合度；产出 `sensitivity.csv`、`figures/09_sensitivity.png`、`sensitivity.md`、`report.html`。对应《网络药理学评价方法指南》（SCM 0061—2021）B3.4.2 对敏感性分析的要求
+- **分子对接输入准备 `lingshu np dock`**：枢纽基因 → UniProt（人源 reviewed）→ 从 UniProt-PDB 交叉引用挑分辨率好且带小分子配体的结构 → 下载 PDB → 自动识别原配体、取最大单分子拷贝、算 Vina 搜索盒（6 Å 边距、最小 18 Å）→ PubChem 3D SDF 配体 → 生成每对 `vina config` 与 `run_dock.sh`（本机有 vina/obabel 可加 `--run-vina` 直接跑）
+  - 不需要 RCSB Search/Data API（该接口在部分网络环境下 503），只用 UniProt + files.rcsb.org
+  - 排除水、缓冲液、修饰残基（TPO/SEP/MSE…）等伪配体
+- **合规自检 `合规自检.md`**：每次 `np run/demo` 自动生成，对照 SCM 0061—2021 逐项核对本次运行留下的证据（数据来源与检索日期、参数与阈值、背景集、12 项拓扑指标、Cytoscape 文件、输出哈希、运行命令、敏感性分析、对接、实验验证）；并以 `合规自检.md` 收录进 `run_manifest.json` 的哈希清单
+- **处方分析复杂网络增强**：共现网络新增 **Louvain 社团发现**（核心药群，模块度 Q 写入 manifest，<3 味药的碎片并入"未成团"）与 **k-core 分解**；新增 `tables/communities.csv`、`tables/k_core.csv`，报告和方法段落同步
+- 新增文档 `docs/敏感性分析与对接.md`；`docs/处方分析.md` 增社团/k-core 说明；方法学、SKILL、AGENTS、README 同步
+- 新增测试 6 条（Jaccard、合规自检、PDB 解析/盒子、配体筛选、社团与 k-core、对接辅助函数）；测试总数 45 条
+
+### 修复
+
+- `lingshu np dock` 首版依赖 RCSB Search API（503 不可用）→ 改用 UniProt 交叉引用取结构列表、files.rcsb.org 下载坐标
+- PDB 配体识别排除修饰残基，且同代码多拷贝时只取最大单分子，避免搜索盒被撑到 40+ Å
+- `cli._herbs` 与 UI 一致支持中文顿号 `、` 分隔药材
+
+---
+
 ## v0.2.0 — 2026-12-29
 
 **主题：全能。** 把「拓扑指标只到 MCC」「只能一次跑一组」「只能用命令行」这三块短板补齐。

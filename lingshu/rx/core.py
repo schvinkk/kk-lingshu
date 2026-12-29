@@ -300,3 +300,59 @@ def attribute_stats(df: pd.DataFrame, herbs: pd.DataFrame) -> pd.DataFrame:
         .sort_values(["dimension", "count"], ascending=[True, False])
     )
     return out
+
+
+# --------------------------------------------------------------------------- #
+# 复杂网络：社团发现（Louvain）与 k-core
+# --------------------------------------------------------------------------- #
+def communities(G, seed: int = 42, min_size: int = 3) -> pd.DataFrame:
+    """共现网络社团发现（Louvain 模块度优化，权重=共现次数）。
+
+    返回 herb / community / degree；``df.attrs["modularity"]`` 存模块度 Q。
+    等价于中医数据挖掘里"核心药组/药群"的算法化表达（与熵聚类的思路同类，但完全公开可复现）。
+    规模 < ``min_size`` 的社团并入 community=0（"未成团"），避免一堆 1–2 味药的碎片。
+    """
+    import networkx as nx
+
+    if G.number_of_nodes() == 0 or G.number_of_edges() == 0:
+        return pd.DataFrame(columns=["community", "herb", "degree"])
+
+    parts = None
+    try:  # networkx >= 3.0 有 Louvain
+        parts = nx.community.louvain_communities(G, weight="weight", seed=seed)
+    except Exception:
+        parts = None
+    if not parts:
+        parts = nx.community.greedy_modularity_communities(G, weight="weight")
+    parts = sorted([set(p) for p in parts], key=len, reverse=True)
+    rows = []
+    cid = 0
+    for part in parts:
+        if len(part) >= min_size:
+            cid += 1
+            for h in sorted(part):
+                rows.append({"community": cid, "herb": h, "degree": int(G.degree(h))})
+        else:
+            for h in sorted(part):
+                rows.append({"community": 0, "herb": h, "degree": int(G.degree(h))})
+    df = pd.DataFrame(rows).sort_values(["community", "degree"], ascending=[True, False]).reset_index(drop=True)
+    try:
+        df.attrs["modularity"] = float(nx.community.modularity(G, parts, weight="weight"))
+    except Exception:
+        df.attrs["modularity"] = None
+    return df
+
+
+def k_core_table(G) -> pd.DataFrame:
+    """k-core 分解：每个药物的 core 数（核心药组 = 高 core 层）。"""
+    import networkx as nx
+
+    if G.number_of_nodes() == 0:
+        return pd.DataFrame(columns=["herb", "k_core", "degree"])
+    core = nx.core_number(G)
+    df = pd.DataFrame({
+        "herb": list(core.keys()),
+        "k_core": list(core.values()),
+        "degree": [int(G.degree(n)) for n in core],
+    }).sort_values(["k_core", "degree"], ascending=False).reset_index(drop=True)
+    return df

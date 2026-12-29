@@ -25,6 +25,9 @@
 | 处方分析（频次/关联规则/聚类）另开一套 Excel 手工做 | 同一个工具的第二模块，Apriori、共现网络、Jaccard 层次聚类全自动 |
 | 多组对照（拆方、多病种）只能一组组手跑 | `lingshu np batch` 一份任务表跑几十组，自动出对比矩阵 |
 | 不会命令行、装了 Python 不敢敲 | `lingshu ui` 浏览器里点几下就出报告，数据不出本机 |
+| 审稿人问"换个阈值结论还成立吗" | `lingshu np sensitivity` 七档扰动 + 重合度定量表 |
+| 对接前的找结构、定口袋、下配体 3D 构象又慢又容易抄错 | `lingshu np dock` 自动出 UniProt→PDB→Vina 配置与脚本 |
+| 不知道研究符不符合《网络药理学评价方法指南》 | 每次运行自动生成 `合规自检.md`（SCM 0061—2021 逐项对照） |
 | AI 助手只能"聊"，不能真的跑分析 | 提供 `--json` 机器接口 + `SKILL.md`，任何支持技能调用的 Agent 可直接调用 |
 
 **它不是"预测平台"，是一台可审计的分析引擎。** 结论仍然是计算预测，必须实验验证——这一点我们写在报告首页，不藏在附录。
@@ -98,9 +101,15 @@ lingshu np batch --spec jobs.csv --out ./batch_out --hub-method consensus
 
 # 4) 网页界面（网络药理学 + 处方分析两个页签）
 lingshu ui --port 8765
+
+# 5) 参数敏感性分析（对应 SCM 0061—2021 B3.4.2）
+lingshu np sensitivity --out ./sensitivity
+
+# 6) 分子对接输入准备（枢纽基因 → UniProt → PDB → Vina 配置/脚本）
+lingshu np dock --run ./out --out ./dock_out
 ```
 
-详细说明见 [docs/批量与界面.md](docs/批量与界面.md)。
+详细说明见 [docs/批量与界面.md](docs/批量与界面.md)；敏感性分析、分子对接准备与合规自检见 [docs/敏感性分析与对接.md](docs/敏感性分析与对接.md)。
 
 跑完打开 `out/report.html`，就是一份可以直接看、可以直接摘的完整报告。
 
@@ -132,6 +141,7 @@ out/
 ├── methods_en.md               # 英文版（投 SCI 用）
 ├── 网络药理学结果.xlsx          # 多 sheet 汇总表
 ├── run_manifest.json           # 数据源 + 参数 + 版本 + 输出清单（可复现的核心）
+├── 合规自检.md                  # 对照 SCM 0061—2021 逐项核对本次运行的证据
 ├── tables/                     # 全部明细 CSV
 │   ├── compounds.csv           # 活性成分（含筛选规则标记）
 │   ├── shared_targets.csv      # 共同靶点（按关联成分数排序）
@@ -254,8 +264,9 @@ lingshu --json np demo --disease "diabetic nephropathy" --out ./out
 
 - [x] v0.1 网络药理学全流程 + 处方分析 + 出版级绘图 + 溯源清单
 - [x] v0.2 cytoHubba 全套 12 项指标 + consensus 投票 + 批量分析 + 多疾病基因文件 + 本地网页界面
-- [ ] v0.3 分子对接：AutoDock Vina 输入自动准备 + 结合能汇总表 + 相互作用 2D 图
-- [ ] v0.3 数据包市场：ETCM / SymMap / HERB / BATMAN-TCM 官方导出适配器
+- [x] v0.3 参数敏感性分析 + 分子对接输入准备（UniProt→PDB→Vina）+ SCM 0061—2021 合规自检 + 处方社团发现/k-core
+- [ ] v0.4 数据包市场：ETCM / SymMap / HERB / BATMAN-TCM 官方导出适配器
+- [ ] v0.4 对接结果解析：结合能汇总表 + 相互作用 2D 图（需读 Vina 输出）
 - [ ] v0.4 孟德尔随机化 / 单细胞验证模块（把"预测"往"证据"推一步）
 
 各版本变化见 [CHANGELOG.md](CHANGELOG.md)。

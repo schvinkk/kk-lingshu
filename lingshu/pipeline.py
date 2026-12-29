@@ -417,6 +417,15 @@ def run_np(opt: NPOptions) -> Dict:
 
     report_path = rp.html_report(ctx, out, figs, tables, methods_md)
     manifest = rp.write_manifest(ctx, out)
+    # 合规自检（SCM 0061—2021）：写出 合规自检.md，再刷新一次 manifest 让它也被哈希收录
+    try:
+        from .compliance import write_compliance
+
+        comp_path = write_compliance(out)
+        manifest = rp.write_manifest(ctx, out)
+        log(f"合规自检：{comp_path}")
+    except Exception as exc:  # 自检失败不应影响主结果
+        log(f"合规自检跳过：{exc}")
     log(f"报告：{report_path}")
     log(f"清单：{manifest}")
 
@@ -483,6 +492,17 @@ def run_rx(
     rules = rxc.association_rules(df, min_support, min_confidence, min_lift, max_len=3)
     log(f"关联规则：{len(rules)} 条；共现网络 {G.number_of_nodes()} 节点 / {G.number_of_edges()} 边")
 
+    try:
+        comm = rxc.communities(G)
+    except Exception as exc:
+        log(f"社团发现跳过：{exc}")
+        comm = pd.DataFrame()
+    try:
+        cores = rxc.k_core_table(G)
+    except Exception as exc:
+        log(f"k-core 跳过：{exc}")
+        cores = pd.DataFrame()
+
     clusters = pd.DataFrame()
     try:
         Z, herbs = rxc.cluster_herbs(df, top=top)
@@ -518,6 +538,8 @@ def run_rx(
         "frequent_triples": triples,
         "rules": rules,
         "clusters": clusters,
+        "communities": comm,
+        "k_core": cores,
     }
     paths = rp.write_tables(tables, out, excel_name="处方分析结果.xlsx")
 
@@ -535,6 +557,8 @@ def run_rx(
         "n_nodes": int(G.number_of_nodes()),
         "n_edges": int(G.number_of_edges()),
         "n_pairs": int(len(pairs)),
+        "n_communities": int(comm.loc[comm["community"] > 0, "community"].nunique()) if not comm.empty else 0,
+        "modularity": comm.attrs.get("modularity") if hasattr(comm, "attrs") else None,
     }
     ctx = {
         "title": title,
@@ -561,7 +585,11 @@ def run_rx(
         f"提升度 > {min_lift:g}、最大项集长度 3，共获得规则 {counts['n_rules']} 条，"
         f"以提升度评价规则的强弱与方向。\n\n"
         f"以 Jaccard 距离度量药物间共现相似性，采用层次聚类（average linkage）对高频药物聚类，"
-        f"结合中医理论与临床经验归纳潜在药组。\n"
+        f"结合中医理论与临床经验归纳潜在药组。\n\n"
+        f"在共现网络（边权=共现次数）上进一步做 Louvain 社团发现识别核心药群"
+        f"（得到 {counts['n_communities']} 个社团"
+        + (f"，模块度 Q = {counts['modularity']:.3f}" if isinstance(counts.get("modularity"), float) else "")
+        + f"）与 k-core 分解识别核心药物层次。\n"
     )
     (out / "methods_zh.md").write_text(methods, "utf-8")
 
@@ -577,7 +605,9 @@ def run_rx(
             "03_association_rules": "图 3　关联规则分布（气泡=提升度）",
             "04_cluster_dendrogram": "图 4　高频药物聚类树",
         },
-        tables={"herb_frequency": tables["herb_frequency"], "rules": tables["rules"], "frequent_pairs": tables["frequent_pairs"]},
+        tables={"herb_frequency": tables["herb_frequency"], "rules": tables["rules"],
+                "frequent_pairs": tables["frequent_pairs"], "communities": tables["communities"],
+                "k_core": tables["k_core"]},
         methods_md=methods,
         out_dir=out,
     )
