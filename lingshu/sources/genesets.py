@@ -58,6 +58,52 @@ class GeneSetLibrary:
 
 _CACHE: Dict[str, GeneSetLibrary] = {}
 
+# KEGG 通路 ID 映射（Enrichr 的 KEGG_2021_Human 只给通路名、不给 hsa 编号；
+# 论文通常需要 hsa 编号。用 KEGG 官方 REST 的 hsa 通路列表补全，带缓存）
+KEGG_LIST_URL = "https://rest.kegg.jp/list/pathway/hsa"
+_KEGG_IDS: Optional[Dict[str, str]] = None
+
+
+def kegg_id_map(refresh: bool = False) -> Dict[str, str]:
+    """返回 {通路名小写: hsa 编号}；离线且无缓存时返回空字典（不影响富集主结果）。"""
+    global _KEGG_IDS
+    if _KEGG_IDS is not None and not refresh:
+        return _KEGG_IDS
+    out: Dict[str, str] = {}
+    try:
+        text = fetch(KEGG_LIST_URL, source="KEGG", note="KEGG pathway list (hsa) for ID annotation")
+        for line in str(text).splitlines():
+            parts = line.split("\t")
+            if len(parts) < 2:
+                continue
+            pid, name = parts[0].strip(), parts[1].strip()
+            name = re.sub(r"\s*-\s*Homo sapiens \(human\)\s*$", "", name).strip()
+            out[name.lower()] = pid
+    except Exception:
+        out = {}
+    _KEGG_IDS = out
+    return out
+
+
+def _fill_kegg_ids(df: pd.DataFrame) -> pd.DataFrame:
+    if df.empty or "description" not in df.columns:
+        return df
+    kmap = kegg_id_map()
+    if not kmap:
+        return df
+    df = df.copy()
+    ids = []
+    for term, cur in zip(df["description"], df.get("id", [""] * len(df))):
+        cur = "" if pd.isna(cur) else str(cur).strip()
+        if cur:
+            ids.append(cur)
+            continue
+        key = re.sub(r"\s*-\s*Homo sapiens \(human\)\s*$", "", str(term)).strip().lower()
+        ids.append(kmap.get(key, ""))
+    df["id"] = ids
+    return df
+
+
 
 def load_library(key: str) -> GeneSetLibrary:
     """下载并解析一个基因集库（本地缓存，二次运行不再联网）。"""
@@ -158,6 +204,8 @@ def enrich(
         return _empty_frame(library_key)
     df = pd.DataFrame(rows)
     df["p_adjust"] = bh_adjust(df["pvalue"].values)
+    if library_key == "KEGG":
+        df = _fill_kegg_ids(df)
     df = df.sort_values(["p_adjust", "pvalue"]).reset_index(drop=True)
     df["significant"] = df["p_adjust"] <= fdr_alpha
     return df

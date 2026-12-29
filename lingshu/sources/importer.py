@@ -64,6 +64,20 @@ PRESETS: Dict[str, Dict[str, List[str]]] = {
 }
 
 
+GENE_RE = re.compile(r"^[A-Z0-9][A-Z0-9\-\.]*$")
+_PLACEHOLDERS = {"", "NA", "NAN", "NONE", "NULL", "-", "--", "N/A"}
+
+
+def clean_gene(g) -> str:
+    """基因符号标准化：去空白、转大写、剔除占位符（人类基因符号标准为全大写）。"""
+    if g is None or (isinstance(g, float) and g != g):
+        return ""
+    s = str(g).strip().upper()
+    if s in _PLACEHOLDERS:
+        return ""
+    return s
+
+
 def _norm(col: str) -> str:
     return re.sub(r"[\s_\-（）()%]+", "", str(col)).lower()
 
@@ -152,7 +166,11 @@ def import_tables(
     for std in ("ob", "dl", "mw", "cid", "smiles"):
         if std in cols:
             comp[std] = pd.to_numeric(df[cols[std]], errors="coerce") if std in ("ob", "dl", "mw") else df[cols[std]]
-    comp["herb_cn"] = df[cols["herb"]].astype(str) if "herb" in cols else (herb or "未标注")
+    if "herb" in cols:
+        hraw0 = df[cols["herb"]].astype(str).str.strip()
+        comp["herb_cn"] = hraw0.where(~hraw0.str.lower().isin(["nan", "none", "nat", ""]), herb or "未标注")
+    else:
+        comp["herb_cn"] = herb or "未标注"
     comp["source"] = source
     comp = comp.drop_duplicates("compound_id").reset_index(drop=True)
 
@@ -170,18 +188,30 @@ def import_tables(
         if "score" in cols:
             ct["score"] = pd.to_numeric(df[cols["score"]], errors="coerce")
         ct["evidence"] = f"{source} 靶点预测"
+        ct["gene"] = ct["gene"].map(clean_gene)
+        n0 = len(ct)
         ct = ct[ct["gene"].str.len() > 0]
+        ct = ct[ct["gene"].str.match(GENE_RE)]
+        n_bad = n0 - len(ct)
         ct = ct.drop_duplicates(subset=["compound_id", "gene"]).reset_index(drop=True)
     else:
         ct = pd.DataFrame(columns=["compound_id", "gene", "source", "evidence"])
 
-    herbs = pd.DataFrame(
-        {
-            "herb": comp["herb_cn"],
-            "herb_cn": comp["herb_cn"],
-            "source": source,
-        }
-    ).drop_duplicates("herb_cn")
+    # 草药-成分 多对多关系表：同一 MOL ID 可能属于多味药，compounds.csv 只存一份成分，
+    # 归属关系全部记录在 herb_compounds.csv（避免多药共有成分只归到第一味药）
+    if "herb" in cols:
+        hraw = df[cols["herb"]].astype(str).str.strip()
+        hraw = hraw.where(~hraw.str.lower().isin(["nan", "none", "nat", ""]), "")
+        hc = pd.DataFrame({"herb": hraw.values, "compound_id": df[cid_col].astype(str).str.strip().values})
+        hc = hc[hc["herb"].str.len() > 0].drop_duplicates().reset_index(drop=True)
+        combo = hc.groupby("compound_id")["herb"].agg(lambda s: ";".join(sorted(set(s)))).to_dict()
+        comp["herb_cn"] = comp["compound_id"].map(combo).fillna(comp["herb_cn"])
+        herb_list = hc["herb"].drop_duplicates().tolist()
+    else:
+        hc = pd.DataFrame(columns=["herb", "compound_id"])
+        herb_list = comp["herb_cn"].drop_duplicates().tolist()
+
+    herbs = pd.DataFrame({"herb": herb_list, "herb_cn": herb_list, "source": source})
 
     pack = DataPack(
         name=pack_name,
@@ -190,6 +220,7 @@ def import_tables(
             "compounds": comp,
             "compound_targets": ct,
             "disease_targets": pd.DataFrame(columns=["gene", "disease", "score", "source"]),
+            "herb_compounds": hc,
         },
         meta={
             "name": pack_name,

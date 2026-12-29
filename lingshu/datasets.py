@@ -153,7 +153,13 @@ class DataPack:
                 keys |= set(matched["herb_cn"].astype(str))
             if "herb" in matched.columns:
                 keys |= set(matched["herb"].astype(str))
-            if "herb_cn" in comp.columns:
+            hc = self.tables.get("herb_compounds")
+            if hc is not None and not hc.empty and {"herb", "compound_id"}.issubset(hc.columns):
+                # 优先用多对多归属表：同一成分可同时属于多味药
+                keep_herbs = set(herb_df.get("herb", pd.Series(dtype=str)).astype(str)) | keys
+                ok_ids = set(hc.loc[hc["herb"].astype(str).str.strip().isin(keep_herbs), "compound_id"].astype(str))
+                comp = comp[comp["compound_id"].astype(str).isin(ok_ids)]
+            elif "herb_cn" in comp.columns:
                 comp = comp[comp["herb_cn"].astype(str).isin(keys) | comp["herb_cn"].isna()]
             elif "herb" in comp.columns:
                 comp = comp[comp["herb"].astype(str).isin(keys) | comp["herb"].isna()]

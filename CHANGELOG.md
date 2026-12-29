@@ -2,6 +2,25 @@
 
 本文件记录灵素每个公开版本的变化。版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## v0.9.0 — 2026-12-30
+
+**主题：夯实数据基础——数据体检、多药归属、基因名标准化、KEGG 通路编号。**
+
+### 新增
+
+- **数据包体检 `lingshu np check --pack <包> [--herbs 黄芪,丹参] [--ob 30 --dl 0.18] [--json]`**（亦可用 `lingshu data check`）
+  - 只读离线检查：成分数 / OB、DL 缺失 / PubChem CID、SMILES 覆盖 / 阈值通过率；靶点基因是否大写规范、是否混入 UniProt 编号、空值占位符、重复对、孤儿成分 ID、无靶点成分；每味药成分覆盖与无成分药材
+  - 输出 错误（阻断，退出码 1）/ 提示（警告）；对应《网络药理学评价方法指南》关于数据来源与靶点规范的基本要求
+- **KEGG 通路自动补 hsa 编号**：Enrichr 的 KEGG_2021_Human 只给通路名，现用 KEGG 官方 REST `list/pathway/hsa`（带缓存）补全 `id` 列；实测 demo 189 条 KEGG 结果 182 条补上 hsa 编号（离线无缓存时静默跳过，不影响富集）
+
+### 修复（基础数据模型）
+
+- **多药共有成分归属丢失**：`data import` 原先按 compound_id 去重，同一 MOL ID 属于多味药时只保留第一味药 → 新增 `herb_compounds.csv`（药-成分多对多），`compounds.csv` 的 `herb_cn` 合并为 `药A;药B`，`subset_herbs` 优先按归属表筛选；单味药筛选现在能拿到共有成分，并已验证磁盘重新加载后仍正确
+- **导入时基因符号未标准化**：统一去空白、转大写、剔除 NA/None/- 等占位符与不合格式记录（人类基因符号为大写标准）
+- 新增 `tests/test_v09_features.py` 4 条；全套测试 71 条全绿
+
+---
+
 ## v0.8.0 — 2026-12-30
 
 **主题：一键生成中文论文素材包（Word / Markdown / BibTeX）。**

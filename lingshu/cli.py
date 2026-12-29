@@ -28,6 +28,25 @@ def _print_df(df: pd.DataFrame, n: int = 10) -> None:
         print(df.head(n).to_string(index=False))
 
 
+def cmd_np_check(args) -> int:
+    from .datasets import PackError, load_pack
+    from .qc import check_pack, format_qc
+
+    try:
+        pack = load_pack(args.pack)
+        herbs = [h.strip() for h in (args.herbs or "").split(",") if h.strip()] or None
+        res = check_pack(pack, herbs=herbs, ob=args.ob, dl=args.dl)
+    except (PackError, ValueError, FileNotFoundError) as exc:
+        print(f"[错误] {exc}", file=sys.stderr)
+        return 1
+    if args.json:
+        print(json.dumps(res, ensure_ascii=False))
+        return 0 if res["ok"] else 1
+    print("\n" + APP_NAME + " · 数据包体检")
+    print(format_qc(res))
+    return 0 if res["ok"] else 1
+
+
 def cmd_np(args) -> int:
     pack = load_pack(args.pack)
     out = Path(args.out)
@@ -349,7 +368,8 @@ def cmd_data(args) -> int:
             preset=getattr(args, "preset", "auto"),
         )
         print(f"数据包已生成：{args.out}")
-        print(f"  成分 {len(pack.compounds)} 个；成分-靶点 {len(pack.compound_targets)} 条")
+        print(f"  药材 {len(pack.herb_names())} 味；成分 {len(pack.compounds)} 个；成分-靶点 {len(pack.compound_targets)} 条")
+        print(f"  建议下一步：lingshu np check --pack {args.out}   （先做数据体检）")
         return 0
     return 1
 
@@ -438,6 +458,14 @@ def build_parser() -> argparse.ArgumentParser:
         p.add_argument("--libraries", default="GO_BP,GO_CC,GO_MF,KEGG",
                        help="富集基因集库，逗号分隔，可选 GO_BP,GO_CC,GO_MF,KEGG,Reactome")
         p.set_defaults(func=cmd_np)
+
+    ck = np_sub.add_parser("check", help="数据包体检：成分/靶点/覆盖率/阈值通过率质量检查（不联网）")
+    ck.add_argument("--pack", default="demo_huangqi_danshen", help="数据包名或目录")
+    ck.add_argument("--herbs", default="", help="只检查其中若干味药（逗号分隔）")
+    ck.add_argument("--ob", type=float, default=30.0, help="OB 阈值（默认 30）")
+    ck.add_argument("--dl", type=float, default=0.18, help="DL 阈值（默认 0.18）")
+    ck.add_argument("--json", action="store_true")
+    ck.set_defaults(func=cmd_np_check)
 
     b = np_sub.add_parser("batch", help="批量：一份任务表跑多组药材×疾病，输出对比矩阵")
     b.add_argument("--spec", required=True, help="任务表 CSV，列：name, herbs, disease")
@@ -549,6 +577,14 @@ def build_parser() -> argparse.ArgumentParser:
     data = sub.add_parser("data", help="数据包管理")
     data_sub = data.add_subparsers(dest="data_cmd", required=True)
     data_sub.add_parser("list", help="列出内置数据包").set_defaults(func=cmd_data)
+    dck = data_sub.add_parser("check", help="数据包体检（同 np check）")
+    dck.add_argument("--pack", required=True, help="数据包目录")
+    dck.add_argument("--herbs", default="")
+    dck.add_argument("--ob", type=float, default=30.0)
+    dck.add_argument("--dl", type=float, default=0.18)
+    dck.add_argument("--json", action="store_true")
+    dck.set_defaults(func=cmd_np_check)
+
     imp = data_sub.add_parser("import", help="从 TCMSP/ETCM 等导出表生成数据包")
     imp.add_argument("--files", nargs="+", required=True, help="成分表 / 靶点表（csv/xlsx，可多个）")
     imp.add_argument("--out", required=True, help="输出数据包目录")
