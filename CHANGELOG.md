@@ -2,6 +2,25 @@
 
 本文件记录灵素每个公开版本的变化。版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## v0.7.0 — 2026-12-30
+
+**主题：处方挖掘直通网络药理学、对接可调度可续跑、相似度全景图。**
+
+### 新增
+
+- **处方分析 → 网络药理学联动 `lingshu rx to-np`**
+  - 读取 `rx run` 输出目录（高频药、共现边、Louvain 社团），按数据包中实际有成分-靶点数据的药材交集，自动生成 `jobs.csv`：核心药对（共现次数 TopN）、核心药组（社团内可匹配 ≥2 味）、高频药 TopN；未覆盖的处方药会明确提示
+  - 默认直接批量执行 `np batch` 输出到 `<out>/batch`（每任务独立目录：报告、表格、8+ 张图、合规自检、manifest）；`--spec-only` 只生成任务表，`--json` 输出机器可读摘要
+  - 新模块 `lingshu/rx/bridge.py`（`build_rx_np_jobs`）；已用合成 4 味药包实测 7 条任务生成并端到端跑通一组完整网络药理学（GO/KEGG、合规自检、报告齐全）
+- **对接调度增强 `lingshu np dock`**
+  - 新增 `--exhaustiveness`（默认 16）、`--n-poses`（默认 9）写入每个 config（`exhaustiveness = …` / `num_modes = …`）
+  - 新增 `--jobs N`：Python Vina 回退路径多线程并行；`--resume`：续跑跳过已有 `*_out.pdbqt`（实测 2 对先跑 1 对再续跑，日志显示"续跑：跳过已完成的 2 对"）
+  - 实测 /tmp 2×2 对接 `--exhaustiveness 8 --jobs 2 --resume`，配置文件确认为 8
+- **方剂 Jaccard 相似度热图** `figures/07_formula_similarity.png|pdf|svg`：按类方簇排序，簇号标在坐标轴，报告图注同步
+- 新增 `tests/test_v07_features.py` 4 条；测试共 64 条全绿；修正 v0.3 对接配置测试适配新占位符
+
+---
+
 ## v0.6.0 — 2026-12-30
 
 **主题：界面能直接用、方剂能找"类方"、对接能看全景。**

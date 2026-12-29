@@ -107,6 +107,7 @@ def test_dock_helpers():
     sel = dock._select_compounds(comps, top=2)
     assert list(sel["cid"]) == ["3", "1"]        # 去掉无 CID 的，按 n_targets 降序
     cfg = dock.VINA_CONFIG.format(receptor_q="r.pdbqt", ligand_q="l.pdbqt", cx=1, cy=2, cz=3,
-                                  sx=18, sy=18, sz=18, out_q="o.pdbqt")
+                                  sx=18, sy=18, sz=18, out_q="o.pdbqt",
+                               exhaustiveness=16, n_poses=9)
     for key in ("center_x = 1", "size_x = 18", "exhaustiveness = 16", "seed = 42"):
         assert key in cfg

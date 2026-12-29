@@ -648,3 +648,49 @@ def rx_attribute_panels(df: pd.DataFrame, out: str | Path, top: int = 10,
     fig.suptitle(title, fontsize=11, y=1.01)
     fig.tight_layout()
     theme.save(fig, out)
+
+
+def similarity_heatmap(matrix, clusters, out: str | Path,
+                       title: str = "方剂 Jaccard 相似度矩阵（按类方簇排序）") -> None:
+    """方剂×方剂 Jaccard 相似度热图；按类方簇排序，簇号标在坐标轴上。"""
+    theme.setup_style()
+    if matrix is None or matrix.empty:
+        return
+    labels = matrix.attrs.get("labels") or list(matrix.index)
+    fid_to_label = dict(zip(matrix.index, labels))
+    order = list(matrix.index)
+    cluster_map = {}
+    if clusters is not None and not clusters.empty and "cluster" in clusters.columns:
+        cluster_map = dict(zip(clusters["formula_id"], clusters["cluster"]))
+        order = sorted(order, key=lambda f: (cluster_map.get(f, 0), f))
+    mat = matrix.loc[order, order].values.astype(float)
+    n = len(order)
+    fig, ax = plt.subplots(figsize=(max(5.0, 0.34 * n + 1.8), max(4.6, 0.34 * n + 1.6)))
+    im = ax.imshow(mat, cmap="YlOrRd", vmin=0.0, vmax=1.0, aspect="equal")
+    ax.set_xticks(range(n))
+    ax.set_yticks(range(n))
+    tick_labels = [f"{fid_to_label.get(f, f)}" for f in order]
+    if cluster_map:
+        tick_labels = [f"[{cluster_map.get(f, '-')}] {fid_to_label.get(f, f)}" for f in order]
+    ax.set_xticklabels(tick_labels, rotation=90, fontsize=6.2)
+    ax.set_yticklabels(tick_labels, fontsize=6.2)
+    if n <= 22:
+        for i in range(n):
+            for j in range(n):
+                v = mat[i, j]
+                if i != j and v > 0:
+                    ax.text(j, i, f"{v:.2f}", ha="center", va="center", fontsize=5.6,
+                            color="white" if v > 0.6 else "#333333")
+    # 簇分隔线
+    if cluster_map:
+        cl = [cluster_map.get(f, 0) for f in order]
+        for k in range(1, n):
+            if cl[k] != cl[k - 1]:
+                ax.axhline(k - 0.5, color="#3C5488", lw=0.7, ls="-")
+                ax.axvline(k - 0.5, color="#3C5488", lw=0.7, ls="-")
+    ax.set_title(title, fontsize=10.5, pad=10)
+    cb = fig.colorbar(im, ax=ax, fraction=0.045, pad=0.03)
+    cb.set_label("Jaccard 相似度", fontsize=8)
+    cb.ax.tick_params(labelsize=7)
+    fig.tight_layout()
+    theme.save(fig, out)

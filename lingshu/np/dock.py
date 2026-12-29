@@ -44,8 +44,8 @@ size_x = {sx}
 size_y = {sy}
 size_z = {sz}
 
-exhaustiveness = 16
-num_modes = 9
+exhaustiveness = {exhaustiveness}
+num_modes = {n_poses}
 energy_range = 4
 seed = 42
 out = {out_q}
@@ -108,6 +108,10 @@ def prep_docking(
     top_compounds: int = 5,
     max_resolution: float = 3.0,
     run: bool = False,
+    exhaustiveness: int = 16,
+    n_poses: int = 9,
+    resume: bool = False,
+    jobs: int = 1,
 ) -> Dict:
     out = Path(out)
     docking = out / "docking"
@@ -196,6 +200,8 @@ def prep_docking(
                     cx=rec["cx"], cy=rec["cy"], cz=rec["cz"],
                     sx=rec["sx"], sy=rec["sy"], sz=rec["sz"],
                     out_q=out_rel,
+                    exhaustiveness=int(exhaustiveness),
+                    n_poses=int(n_poses),
                 ),
                 "utf-8",
             )
@@ -231,7 +237,8 @@ def prep_docking(
             executed = 1 if proc.returncode == 0 else 0
         elif obabel:
             # 没有 Vina 命令行时，回退到 vina Python 包（pip install vina）
-            executed = _run_vina_python(docking, summary)
+            executed = _run_vina_python(docking, summary, exhaustiveness=exhaustiveness,
+                                        n_poses=n_poses, resume=resume, jobs=jobs)
         else:
             _log("未检测到 obabel / vina，无法实际对接（已生成脚本，装好后在 docking 目录运行 bash run_dock.sh）")
 
@@ -246,15 +253,50 @@ def prep_docking(
         "executed": executed,
     }
 
-def _run_vina_python(docking: Path, summary: pd.DataFrame) -> int:
-    """用 vina 的 Python 接口逐对执行对接（命令行不可用时的回退）。"""
+def _dock_pair_python(args: tuple) -> tuple:
+    """单个「基因 × 配体」对接的 Python Vina 执行单元（供线程池调用）。"""
+    from vina import Vina
+
+    gene, row, docking_str, exhaustiveness, n_poses, seed = args
+    docking = Path(docking_str)
+    cid = str(row["cid"])
+    rec_pdbqt = docking / f"receptor_{gene}.pdbqt"
+    lig_pdbqt = docking / "ligands" / f"{cid}.pdbqt"
+    out_pdbqt = docking / row["out_pdbqt"]
+    if not lig_pdbqt.exists():
+        return (gene, cid, False, None, "配体 pdbqt 不存在")
     try:
-        from vina import Vina  # type: ignore
+        v = Vina(sf_name="vina", cpu=0, seed=int(seed), verbosity=0)
+        v.set_receptor(str(rec_pdbqt))
+        v.set_ligand_from_file(str(lig_pdbqt))
+        v.compute_vina_maps(
+            center=[float(row["center_x"]), float(row["center_y"]), float(row["center_z"])],
+            box_size=[float(row["size_x"]), float(row["size_y"]), float(row["size_z"])],
+        )
+        v.dock(exhaustiveness=int(exhaustiveness), n_poses=int(n_poses))
+        out_pdbqt.parent.mkdir(parents=True, exist_ok=True)
+        v.write_poses(str(out_pdbqt), n_poses=int(n_poses), overwrite=True)
+        # 另存一份与命令行 --log 命名习惯一致的 pdbqt，便于分析脚本/用户查找
+        v.write_poses(str(docking / "configs" / f"{gene}__{cid}_log.pdbqt"),
+                      n_poses=int(n_poses), overwrite=True)
+        best = float(v.score()[0])
+        return (gene, cid, True, best, None)
+    except Exception as e:  # noqa: BLE001
+        return (gene, cid, False, None, f"{type(e).__name__}: {str(e)[:120]}")
+
+
+def _run_vina_python(docking: Path, summary: pd.DataFrame, exhaustiveness: int = 16,
+                     n_poses: int = 9, resume: bool = False, jobs: int = 1) -> int:
+    """用 vina 的 Python 接口逐对执行对接（命令行不可用时的回退；支持续跑与多线程）。"""
+    try:
+        import vina  # noqa: F401
     except Exception:
         _log("未检测到 vina 命令行，也未安装 vina Python 包（pip install vina），已生成脚本供稍后运行")
         return 0
+    from concurrent.futures import ThreadPoolExecutor, as_completed
+
     obabel = _which("obabel")
-    done = 0
+    # 1) 先做受体/配体 pdbqt 转换（一次即可，多线程共享）
     for g, grp in summary.groupby("gene", sort=False):
         rec_pdb = docking / f"receptor_{g}.pdb"
         rec_pdbqt = docking / f"receptor_{g}.pdbqt"
@@ -265,31 +307,43 @@ def _run_vina_python(docking: Path, summary: pd.DataFrame) -> int:
                 _log(f"  {g}: obabel 受体转换失败：{r.stderr.strip()[:120]}")
                 continue
         for _, row in grp.iterrows():
-            cid = row["cid"]
+            cid = str(row["cid"])
             lig_pdbqt = docking / "ligands" / f"{cid}.pdbqt"
             if not lig_pdbqt.exists():
                 r = subprocess.run([obabel, str(docking / "ligands" / f"{cid}.sdf"),
                                     "-O", str(lig_pdbqt), "-p", "7.4"],
                                    capture_output=True, text=True)
                 if r.returncode != 0 or not lig_pdbqt.exists():
-                    _log(f"  {cid}: obabel 配体转换失败，跳过")
-                    continue
-            try:
-                v = Vina(sf_name="vina", cpu=0, seed=42, verbosity=0)
-                v.set_receptor(str(rec_pdbqt))
-                v.set_ligand_from_file(str(lig_pdbqt))
-                v.compute_vina_maps(
-                    center=[float(row["center_x"]), float(row["center_y"]), float(row["center_z"])],
-                    box_size=[float(row["size_x"]), float(row["size_y"]), float(row["size_z"])],
-                )
-                v.dock(exhaustiveness=16, n_poses=9)
-                out_pdbqt = docking / row["out_pdbqt"]
-                out_pdbqt.parent.mkdir(parents=True, exist_ok=True)
-                v.write_poses(str(out_pdbqt), n_poses=9, overwrite=True)
-                v.write_poses(str(docking / "configs" / f"{g}__{cid}_log.pdbqt"), n_poses=9, overwrite=True)
-                _log(f"  {g} × {cid}：最优 {float(v.optimize()) if False else v.score()[0]:.3f} kcal/mol")
+                    _log(f"  {cid}: obabel 配体转换失败")
+
+    # 2) 组装任务（续跑时跳过已有结果）
+    tasks = []
+    skipped = 0
+    for _, row in summary.iterrows():
+        g = str(row["gene"])
+        cid = str(row["cid"])
+        out_pdbqt = docking / str(row["out_pdbqt"])
+        if resume and out_pdbqt.exists() and out_pdbqt.stat().st_size > 0:
+            skipped += 1
+            continue
+        if not (docking / f"receptor_{g}.pdbqt").exists() or not (docking / "ligands" / f"{cid}.pdbqt").exists():
+            continue
+        tasks.append((g, row.to_dict(), str(docking), int(exhaustiveness), int(n_poses), 42))
+    if skipped:
+        _log(f"续跑：跳过已完成的 {skipped} 对")
+    if not tasks:
+        return 1 if skipped else 0
+
+    done = 0
+    workers = max(1, min(int(jobs or 1), len(tasks)))
+    with ThreadPoolExecutor(max_workers=workers) as ex:
+        futs = [ex.submit(_dock_pair_python, t) for t in tasks]
+        for fut in as_completed(futs):
+            gene, cid, ok, best, err = fut.result()
+            if ok:
+                _log(f"  {gene} × {cid}：最优 {best:.3f} kcal/mol")
                 done += 1
-            except Exception as e:  # noqa: BLE001
-                _log(f"  {g} × {cid}: 对接失败：{type(e).__name__}: {str(e)[:120]}")
-    _log(f"vina Python 接口完成 {done} 对")
+            else:
+                _log(f"  {gene} × {cid}: 对接失败：{err}")
+    _log(f"vina Python 接口完成 {done}/{len(tasks)} 对")
     return 1 if done else 0

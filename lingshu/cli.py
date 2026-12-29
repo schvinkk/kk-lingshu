@@ -169,6 +169,43 @@ def cmd_rx_check(args) -> int:
     return 0
 
 
+def cmd_rx_to_np(args) -> int:
+    from .datasets import load_pack
+    from .pipeline import run_np_batch
+    from .rx.bridge import build_rx_np_jobs
+
+    pack = load_pack(args.pack)
+    res = build_rx_np_jobs(
+        args.rx_run, pack.herb_names(), args.disease,
+        top_pairs=args.top_pairs, top_herbs=args.top_herbs, top_communities=args.top_communities,
+    )
+    out = Path(args.out)
+    out.mkdir(parents=True, exist_ok=True)
+    jobs = res["jobs"]
+    jobs_path = out / "jobs.csv"
+    jobs.to_csv(jobs_path, index=False, encoding="utf-8-sig")
+    if args.json and args.spec_only:
+        print(json.dumps({"jobs": str(jobs_path), "n_jobs": len(jobs), "notes": res["notes"]}, ensure_ascii=False))
+        return 0 if len(jobs) else 2
+    print(f"\n{APP_NAME} · 处方 → 网络药理学 任务生成（数据包：{args.pack}）")
+    print(f"处方药 {res['n_rx_herbs']} 味，数据包覆盖 {len(res['matched_herbs'])} 味；生成任务 {len(jobs)} 条")
+    if not jobs.empty:
+        _print_df(jobs, 30)
+    for n in res["notes"]:
+        print("提示：" + n)
+    print(f"任务表: {jobs_path}")
+    if jobs.empty or args.spec_only:
+        if not jobs.empty:
+            print(f"下一步： lingshu np batch --spec {jobs_path} --pack {args.pack} --out {out / 'batch'}")
+        return 0 if not jobs.empty else 2
+    br = run_np_batch(
+        jobs_path, out / "batch", pack_name=args.pack,
+        hub_method=args.hub_method, hub_n=args.hub_n,
+    )
+    print(f"\n批量汇总: {br['summary_path']}\n子目录  : {out / 'batch'}")
+    return 0
+
+
 def cmd_rx_demo(args) -> int:
     from .config import data_file
 
@@ -220,6 +257,10 @@ def cmd_np_dock(args) -> int:
         top_compounds=args.top_compounds,
         max_resolution=args.max_resolution,
         run=args.run_vina,
+        exhaustiveness=getattr(args, "exhaustiveness", 16),
+        n_poses=getattr(args, "n_poses", 9),
+        resume=getattr(args, "resume", False),
+        jobs=getattr(args, "jobs", 1),
     )
     if args.json:
         print(json.dumps({"out": str(args.out), "pairs": len(res["summary"]),
@@ -392,6 +433,10 @@ def build_parser() -> argparse.ArgumentParser:
     dk.add_argument("--top-compounds", type=int, default=5)
     dk.add_argument("--max-resolution", type=float, default=3.0)
     dk.add_argument("--run-vina", action="store_true", help="本机装有 vina/obabel 时直接执行对接")
+    dk.add_argument("--exhaustiveness", type=int, default=16, help="Vina 搜索穷举度（默认 16；越大越精确也越慢）")
+    dk.add_argument("--n-poses", type=int, default=9, help="输出构象数（默认 9）")
+    dk.add_argument("--resume", action="store_true", help="续跑：跳过已有 *_out.pdbqt 的配对")
+    dk.add_argument("--jobs", type=int, default=1, help="并行线程数（Python Vina 回退路径；默认 1）")
     dk.set_defaults(func=cmd_np_dock)
 
     da = np_sub.add_parser("dock-analyze", help="解析对接结果：亲和力汇总 + 残基接触表 + 2D 相互作用图")
@@ -432,6 +477,20 @@ def build_parser() -> argparse.ArgumentParser:
     rd.set_defaults(func=cmd_rx_demo)
 
     # --- 本地 Web 界面 ---
+    tn = rx_sub.add_parser("to-np", help="联动：把处方高频药对/核心药组转成网络药理学批量任务")
+    tn.add_argument("--rx-run", required=True, help="处方分析结果目录（rx run 的 --out）")
+    tn.add_argument("--pack", required=True, help="数据包（内置名或目录；必须含相应药材的成分-靶点数据）")
+    tn.add_argument("--disease", required=True, help="疾病名（Open Targets 英文名）或中文描述")
+    tn.add_argument("--out", default="./lingshu_rx2np", help="输出目录（jobs.csv 与 batch/）")
+    tn.add_argument("--top-pairs", type=int, default=5, help="取前 N 个核心药对（默认 5）")
+    tn.add_argument("--top-communities", type=int, default=3, help="取前 N 个核心药组（默认 3）")
+    tn.add_argument("--top-herbs", type=int, default=5, help="高频药 TopN 合并作一个任务（默认 5）")
+    tn.add_argument("--hub-method", default="mcc", help="枢纽基因指标（同 np run）")
+    tn.add_argument("--hub-n", type=int, default=DEFAULTS.hub_top_n)
+    tn.add_argument("--spec-only", action="store_true", help="只生成 jobs.csv，不立刻跑批量")
+    tn.add_argument("--json", action="store_true")
+    tn.set_defaults(func=cmd_rx_to_np)
+
     rk = rx_sub.add_parser("check", help="处方数据体检：先看解析是否干净（药名/剂量/属性匹配）")
     rk.add_argument("--input", required=True, help="方剂数据（csv/xlsx，长表或宽表）")
     rk.add_argument("--herb-properties", default=None, help="性味归经属性表 CSV（默认内置表）")

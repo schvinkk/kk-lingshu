@@ -73,6 +73,7 @@ lingshu rx check --input formulas.xlsx        # 实践第一步：处方数据�
 lingshu --json np sensitivity --pack <包> --herbs 黄芪、丹参 --disease "diabetic nephropathy" --out ./sensitivity
 lingshu --json np dock --run ./out --out ./dock_out --top-genes 5 --top-compounds 5 --run-vina
 lingshu --json np dock-analyze --dir ./dock_out          # 对接结果：亲和力表 + 残基接触 + 2D 相互作用图 + 报告
+lingshu rx to-np --rx-run ./rx_out --pack <包> --disease "失眠" --out ./rx2np  # 处方药对/核心药组 → 网络药理学批量任务（--spec-only 只出表）
 ```
 - `sensitivity` 输出七档阈值扰动的共同靶点/PPI/显著 KEGG 与 Jaccard 重合度（对应 SCM 0061—2021 B3.4.2）
 - `dock` 生成 Vina 输入与脚本（receptor PDB、配体 SDF、config、run_dock.sh）；装好 `obabel`（openbabel-wheel）与 `vina`（pip install vina，兼容 Python API）时加 `--run-vina` 会真实对接；**没有实际对接就不要给结合能数字**

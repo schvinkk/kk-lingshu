@@ -547,6 +547,8 @@ def run_rx(
         if formula_sim["linkage"] is not None:
             plots.dendrogram(formula_sim["linkage"], formula_sim["labels"], fig / "06_formula_clusters",
                              title="方剂聚类树（Jaccard 相似度，类方识别）")
+        plots.similarity_heatmap(formula_sim["matrix"], formula_sim["clusters"],
+                                 fig / "07_formula_similarity")
     except Exception as exc:
         log(f"方剂相似度聚类跳过：{exc}")
 
@@ -596,6 +598,7 @@ def run_rx(
         figures["05_herb_attributes"] = fig / "05_herb_attributes.png"
     if formula_sim is not None and formula_sim["linkage"] is not None:
         figures["06_formula_clusters"] = fig / "06_formula_clusters.png"
+        figures["07_formula_similarity"] = fig / "07_formula_similarity.png"
     counts = {
         "n_formulas": int(df["formula_id"].nunique()),
         "n_herbs": int(df["herb"].nunique()),
@@ -664,7 +667,8 @@ def run_rx(
             "03_association_rules": "图 3　关联规则分布（气泡=提升度）",
             "04_cluster_dendrogram": "图 4　高频药物聚类树",
             **({"05_herb_attributes": "图 5　高频药物性味归经分布"} if not attr_stats.empty else {}),
-            **({"06_formula_clusters": "图 6　方剂聚类树（类方识别）"} if formula_sim is not None and formula_sim["linkage"] is not None else {}),
+            **({"06_formula_clusters": "图 6　方剂聚类树（类方识别）",
+                "07_formula_similarity": "图 7　方剂 Jaccard 相似度矩阵（按类方簇排序）"} if formula_sim is not None and formula_sim["linkage"] is not None else {}),
         },
         tables={"herb_frequency": tables["herb_frequency"], "rules": tables["rules"],
                 "frequent_pairs": tables["frequent_pairs"], "communities": tables["communities"],
