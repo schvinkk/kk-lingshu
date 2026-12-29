@@ -1,0 +1,15 @@
+﻿compound_id,name,name_cn,herb_cn,herb,ob,dl,mw,cid,smiles,chembl_id,source,evidence
+LS0001,Astragaloside IV,黄芪甲苷,黄芪,Astragalus membranaceus,,,785.0,13943297,C[C@]12CC[C@@]34C[C@@]35CC[C@@H](C([C@@H]5[C@H](C[C@H]4[C@@]1(C[C@@H]([C@@H]2[C@]6(CC[C@H](O6)C(C)(C)O)C)O)C)O[C@H]7[C@@H]([C@H]([C@@H]([C@H](O7)CO)O)O)O)(C)C)O[C@H]8[C@@H]([C@H]([C@@H](CO8)O)O)O,CHEMBL378140,PubChem + ChEMBL,ChEMBL 人源实测活性 pChEMBL ≥ 5
+LS0002,Calycosin,毛蕊异黄酮,黄芪,Astragalus membranaceus,47.75,0.24,284.26,5280448,COC1=C(C=C(C=C1)C2=COC3=C(C2=O)C=CC(=C3)O)O,CHEMBL241608,PubChem + ChEMBL,ChEMBL 人源实测活性 pChEMBL ≥ 5
+LS0003,Formononetin,芒柄花黄素,黄芪,Astragalus membranaceus,69.67,0.21,268.26,5280378,COC1=CC=C(C=C1)C2=COC3=C(C2=O)C=CC(=C3)O,CHEMBL242341,PubChem + ChEMBL,ChEMBL 人源实测活性 pChEMBL ≥ 5
+LS0004,Quercetin,槲皮素,黄芪,Astragalus membranaceus,46.43,0.28,302.23,5280343,C1=CC(=C(C=C1C2=C(C(=O)C3=C(C=C(C=C3O2)O)O)O)O)O,CHEMBL50,PubChem + ChEMBL,ChEMBL 人源实测活性 pChEMBL ≥ 5
+LS0005,Kaempferol,山柰酚,黄芪,Astragalus membranaceus,41.88,0.24,286.24,5280863,C1=CC(=CC=C1C2=C(C(=O)C3=C(C=C(C=C3O2)O)O)O)O,CHEMBL150,PubChem + ChEMBL,ChEMBL 人源实测活性 pChEMBL ≥ 5
+LS0006,Isorhamnetin,异鼠李素,黄芪,Astragalus membranaceus,49.6,0.31,316.26,5281654,COC1=C(C=CC(=C1)C2=C(C(=O)C3=C(C=C(C=C3O2)O)O)O)O,CHEMBL379064,PubChem + ChEMBL,ChEMBL 人源实测活性 pChEMBL ≥ 5
+LS0007,Tanshinone IIA,丹参酮IIA,丹参,Salvia miltiorrhiza,49.68,0.39,294.3,164676,CC1=COC2=C1C(=O)C(=O)C3=C2C=CC4=C3CCCC4(C)C,CHEMBL187266,PubChem + ChEMBL,ChEMBL 人源实测活性 pChEMBL ≥ 5
+LS0008,Cryptotanshinone,隐丹参酮,丹参,Salvia miltiorrhiza,52.34,0.4,296.4,160254,C[C@H]1COC2=C1C(=O)C(=O)C3=C2C=CC4=C3CCCC4(C)C,CHEMBL187460,PubChem + ChEMBL,ChEMBL 人源实测活性 pChEMBL ≥ 5
+LS0009,Tanshinone I,丹参酮I,丹参,Salvia miltiorrhiza,,,276.3,114917,CC1=C2C=CC3=C(C2=CC=C1)C(=O)C(=O)C4=C3OC=C4C,CHEMBL363535,PubChem + ChEMBL,ChEMBL 人源实测活性 pChEMBL ≥ 5
+LS0010,Salvianolic acid B,丹酚酸B,丹参,Salvia miltiorrhiza,,,718.6,6451084,C1=CC(=C(C=C1C[C@H](C(=O)O)OC(=O)/C=C/C2=C3[C@@H]([C@H](OC3=C(C=C2)O)C4=CC(=C(C=C4)O)O)C(=O)O[C@H](CC5=CC(=C(C=C5)O)O)C(=O)O)O)O,CHEMBL39993,PubChem + ChEMBL,ChEMBL 人源实测活性 pChEMBL ≥ 5
+LS0011,Rosmarinic acid,迷迭香酸,丹参,Salvia miltiorrhiza,,,360.3,5281792,C1=CC(=C(C=C1C[C@H](C(=O)O)OC(=O)/C=C/C2=CC(=C(C=C2)O)O)O)O,CHEMBL66966,PubChem + ChEMBL,ChEMBL 人源实测活性 pChEMBL ≥ 5
+LS0012,Danshensu,丹参素,丹参,Salvia miltiorrhiza,,,198.17,11600642,C1=CC(=C(C=C1C[C@H](C(=O)O)O)O)O,CHEMBL3392011,PubChem + ChEMBL,ChEMBL 人源实测活性 pChEMBL ≥ 5
+LS0013,Luteolin,木犀草素,丹参,Salvia miltiorrhiza,36.16,0.25,286.24,5280445,C1=CC(=C(C=C1C2=CC(=O)C3=C(C=C(C=C3O2)O)O)O)O,CHEMBL151,PubChem + ChEMBL,ChEMBL 人源实测活性 pChEMBL ≥ 5
+LS0014,beta-Sitosterol,β-谷甾醇,丹参,Salvia miltiorrhiza,36.91,0.75,414.7,222284,CC[C@H](CC[C@@H](C)[C@H]1CC[C@@H]2[C@@]1(CC[C@H]3[C@H]2CC=C4[C@@]3(CC[C@@H](C4)O)C)C)C(C)C,CHEMBL221542,PubChem + ChEMBL,ChEMBL 人源实测活性 pChEMBL ≥ 5

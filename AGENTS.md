@@ -1,0 +1,67 @@
+# AGENTS.md
+
+给在本仓库里工作的编码 Agent（Claude Code / Codex / Cursor / 豆包等）的说明。
+
+## 这个仓库是什么
+
+灵素（Lingshu）是一个 Python 包 + CLI，做两件事：
+
+1. 中药网络药理学（`lingshu np`）：成分筛选 → 靶点 → 疾病靶点 → 交集 → PPI 拓扑 → 富集 → 图/表/方法学
+2. 中药处方分析（`lingshu rx`）：频次 → 共现网络 → Apriori 关联规则 → Jaccard 聚类
+
+代码规模小、无框架依赖，`pyproject.toml` 即可安装。**不要引入 Django/FastAPI 之类的服务框架**，这个工具是 CLI 优先。
+
+## 目录约定
+
+```
+lingshu/
+├── config.py          # 常量、默认参数（改阈值请只改这里）
+├── cache.py           # 带磁盘缓存/限速/重试的 HTTP 层 + 来源台账 PROV
+├── datasets.py        # DataPack：herbs / compounds / compound_targets / disease_targets
+├── sources/           # 每个数据源一个模块，只负责"取数 + 归一化"
+├── np/core.py         # 网络药理学算法（纯函数，输入 DataFrame/Graph，输出 DataFrame）
+├── rx/core.py         # 处方分析算法（同上）
+├── viz/theme.py       # 字体、配色、保存（png/pdf/svg）
+├── viz/plots.py       # 每种图一个函数
+├── report.py          # 表、Excel、manifest、方法学段落、HTML
+├── pipeline.py        # 串联流程（唯一做 IO 编排的地方）
+└── cli.py             # argparse 入口
+```
+
+## 改动规则（重要）
+
+1. **算法层（`np/core.py`、`rx/core.py`）保持纯函数**：不读文件、不发网络请求、不 print。这样才可测、可复用、可被 AI 调用。
+2. **任何统计量都要有出处**：新增指标时，在 `docs/方法学.md` 写公式 + 引用，并加一条对拍测试（`tests/`）。
+3. **不要为了"和某软件一样"去逆向私有实现**。口径一致（阈值、背景集、定义）比数值巧合重要；差异写进 `docs/复现与对照.md`。
+4. **数据源适配器不得绕过登录墙**。取不到就如实报错并给替代方案（例如提示用 `data import`）。
+5. **绘图函数必须同时输出 png/pdf/svg**，用 `theme.save()`；不要直接在函数里 `plt.savefig`。
+6. **中文优先**：面向用户的文案、图注、报告用中文；代码注释可用中文；变量名、API 用英文。
+7. **改动后必须跑**：`python -m pytest tests -q`，以及一次端到端 `lingshu np demo --out /tmp/x` 与 `lingshu rx run --input lingshu/data/formulas_insomnia.csv --out /tmp/y`。
+
+## 常用命令
+
+```bash
+pip install -e ".[dev]"          # 开发安装
+python -m pytest tests -q        # 全部测试（离线，不访问网络）
+lingshu doctor                   # 数据源体检
+lingshu np demo --out /tmp/out   # 端到端（需联网，或用缓存）
+lingshu --json np demo --out /tmp/out   # 机器可读输出
+```
+
+## 环境坑（踩过的）
+
+| 现象 | 原因 | 处理 |
+| --- | --- | --- |
+| PubChem 全部失败 | `requests` 已自动解压 gzip，代码又手动 `gzip.decompress` | 直接用 `resp.content`，不要设 `Accept-Encoding` |
+| Open Targets 只拿到 200 条 | `page.index` 是**页码**不是 offset | 按页递增 |
+| MCC 数值出现 1e26 且大量并列 | 原始阶乘溢出 | 用 log10 + `lgamma` 累加，另给 `mcc_raw` |
+| 中文图变方块 | 缺 CJK 字体 | 装 `fonts-noto-cjk`，`theme.py` 会自动探测 |
+| 网络图中心标签糊成一团 | 标签未做避让 | 用 `plots._place_labels`（已实现，勿另写一套） |
+
+## 提交前检查清单
+
+- [ ] `pytest` 全绿
+- [ ] `lingshu doctor` 里至少 STRING / Open Targets / Enrichr 可用（或说明网络受限）
+- [ ] 新增/修改的图已肉眼确认不糊、不裁切
+- [ ] `docs/` 里对应的公式/参数/差异已同步
+- [ ] `run_manifest.json` 里的字段没有破坏旧格式（向后兼容）

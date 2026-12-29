@@ -1,0 +1,12 @@
+{
+  "name": "demo_huangqi_danshen",
+  "display_name": "黄芪-丹参 示例数据包",
+  "description": "用于快速验证流程的最小真实数据集：成分来自 PubChem，靶点来自 ChEMBL 人源实测活性。",
+  "n_herbs": 2,
+  "n_compounds": 14,
+  "n_pairs": 302,
+  "built_at": "2026-12-29T22:39:41",
+  "source": "PubChem + ChEMBL",
+  "license_note": "ChEMBL 数据遵循 CC BY-SA 3.0（EMBL-EBI）；PubChem 为公开数据。仅用于科研与教学。",
+  "caveat": "OB/DL 仅在公开 TCMSP 报道值时填写，缺失者保留并在分析中标记；完整 TCMSP 复现请用 data import。"
+}

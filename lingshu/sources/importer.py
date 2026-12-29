@@ -1,0 +1,163 @@
+"""通用表格导入：把 TCMSP / ETCM / SymMap / 自建 Excel 统一成数据包。
+
+真实科研里，成分-靶点表往往来自不同数据库的导出文件，列名五花八门。
+本模块用**列名别名匹配**做兼容，并强制记录来源，避免"数据来路不明"。
+"""
+
+from __future__ import annotations
+
+import json
+import re
+from pathlib import Path
+from typing import Dict, List, Optional
+
+import pandas as pd
+
+from ..datasets import DataPack
+
+# 列名别名（全部转小写、去空格后匹配）
+ALIASES: Dict[str, List[str]] = {
+    "compound_id": ["molid", "mol_id", "mol", "id", "compoundid", "ligandid", "moleculeid"],
+    "name": ["moleculename", "name", "compoundname", "ingredient", "molecule"],
+    "ob": ["ob(%)", "ob%", "ob", "oralbioavailability", "obvalue"],
+    "dl": ["dl", "druglikeness", "drug-likeness"],
+    "mw": ["mw", "molecularweight", "molweight"],
+    "cid": ["pubchemcid", "cid", "pubchem_id"],
+    "smiles": ["smiles", "canonicalsmiles", "isomericsmiles"],
+    "herb": ["herb", "herbname", "herb_cn", "中药", "药材", "herbnamecn"],
+    "gene": ["genename", "gene", "symbol", "genesymbol", "targetname", "gene_name"],
+    "target_name": ["targetname", "proteinname", "target"],
+    "score": ["score", "pchembl", "relevance"],
+    "disease": ["disease", "diseasename", "indication"],
+}
+
+
+def _norm(col: str) -> str:
+    return re.sub(r"[\s_\-（）()%]+", "", str(col)).lower()
+
+
+def _map_columns(df: pd.DataFrame) -> Dict[str, str]:
+    """返回 {标准名: 实际列名}。"""
+    norm2real = {_norm(c): c for c in df.columns}
+    out: Dict[str, str] = {}
+    for std, aliases in ALIASES.items():
+        for a in aliases:
+            key = _norm(a)
+            if key in norm2real:
+                out[std] = norm2real[key]
+                break
+        else:
+            # 允许模糊包含（如 "OB (%)" → "ob(%)"）
+            for key, real in norm2real.items():
+                if any(_norm(a) == key for a in aliases):
+                    out[std] = real
+                    break
+    return out
+
+
+def read_tables(paths: List[str | Path]) -> pd.DataFrame:
+    """读取多个 csv/xlsx（xlsx 全部 sheet），纵向合并。"""
+    frames: List[pd.DataFrame] = []
+    for p in paths:
+        p = Path(p).expanduser()
+        if not p.exists():
+            raise FileNotFoundError(f"找不到文件：{p}")
+        if p.suffix.lower() in (".xlsx", ".xls", ".xlsm"):
+            book = pd.ExcelFile(p)
+            for sheet in book.sheet_names:
+                df = book.parse(sheet)
+                if not df.empty:
+                    df["__sheet"] = sheet
+                    df["__file"] = p.name
+                    frames.append(df)
+        else:
+            df = pd.read_csv(p, sep=None, engine="python")
+            df["__file"] = p.name
+            frames.append(df)
+    if not frames:
+        raise ValueError("没有读到任何表格")
+    return pd.concat(frames, ignore_index=True, sort=False)
+
+
+def import_tables(
+    paths: List[str | Path],
+    out_dir: str | Path,
+    pack_name: str = "imported",
+    source: str = "TCMSP",
+    herb: Optional[str] = None,
+    default_target_file: Optional[str | Path] = None,
+) -> DataPack:
+    """把若干导出表整理成标准数据包。
+
+    需要两类表：
+    * 成分表（含 MOL ID / 名称 / OB / DL）
+    * 成分-靶点表（含 MOL ID / Gene Name）
+    若某表既含成分又含靶点（宽表），会按长表拆分。
+    """
+    df = read_tables(paths + ([default_target_file] if default_target_file else []))
+    cols = _map_columns(df)
+    if "compound_id" not in cols:
+        raise ValueError(
+            f"未识别到成分 ID 列（如 MOL ID）。实际列：{list(df.columns)[:15]}…"
+            "可用 --col 配置，或在 README 的『自定义数据包』一节查看标准列名。"
+        )
+
+    cid_col = cols["compound_id"]
+    gene_col = cols.get("gene")
+
+    # 成分主表
+    comp = pd.DataFrame({"compound_id": df[cid_col].astype(str).str.strip()})
+    comp["name"] = df[cols["name"]].astype(str) if "name" in cols else comp["compound_id"]
+    for std in ("ob", "dl", "mw", "cid", "smiles"):
+        if std in cols:
+            comp[std] = pd.to_numeric(df[cols[std]], errors="coerce") if std in ("ob", "dl", "mw") else df[cols[std]]
+    comp["herb_cn"] = df[cols["herb"]].astype(str) if "herb" in cols else (herb or "未标注")
+    comp["source"] = source
+    comp = comp.drop_duplicates("compound_id").reset_index(drop=True)
+
+    # 成分-靶点表
+    if gene_col:
+        ct = pd.DataFrame(
+            {
+                "compound_id": df[cid_col].astype(str).str.strip(),
+                "gene": df[gene_col].astype(str).str.strip(),
+                "source": source,
+            }
+        )
+        if "target_name" in cols:
+            ct["target_name"] = df[cols["target_name"]].astype(str)
+        if "score" in cols:
+            ct["score"] = pd.to_numeric(df[cols["score"]], errors="coerce")
+        ct["evidence"] = f"{source} 靶点预测"
+        ct = ct[ct["gene"].str.len() > 0]
+        ct = ct.drop_duplicates(subset=["compound_id", "gene"]).reset_index(drop=True)
+    else:
+        ct = pd.DataFrame(columns=["compound_id", "gene", "source", "evidence"])
+
+    herbs = pd.DataFrame(
+        {
+            "herb": comp["herb_cn"],
+            "herb_cn": comp["herb_cn"],
+            "source": source,
+        }
+    ).drop_duplicates("herb_cn")
+
+    pack = DataPack(
+        name=pack_name,
+        tables={
+            "herbs": herbs,
+            "compounds": comp,
+            "compound_targets": ct,
+            "disease_targets": pd.DataFrame(columns=["gene", "disease", "score", "source"]),
+        },
+        meta={
+            "name": pack_name,
+            "source": source,
+            "files": [Path(p).name for p in paths],
+            "license_note": "数据版权归原数据库所有；本工具仅做格式统一与分析，不重新分发数据库内容。",
+        },
+    )
+    if ct.empty:
+        raise ValueError("未识别到靶点列（如 Gene Name），无法构建成分-靶点关系。")
+    pack.save(out_dir)
+    return pack

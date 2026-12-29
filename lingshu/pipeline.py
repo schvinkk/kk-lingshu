@@ -1,0 +1,533 @@
+"""端到端流程：一次调用跑完网络药理学全流程，并落地为可发表的产物。"""
+
+from __future__ import annotations
+
+import json
+import sys
+from dataclasses import dataclass, field
+from datetime import date
+from pathlib import Path
+from typing import Dict, List, Optional, Sequence
+
+import pandas as pd
+
+from . import report as rp
+from .config import APP_CN, APP_NAME, DEFAULTS, VERSION
+from .datasets import DataPack
+from .np import core
+from .sources import genesets, opentargets, string
+from .viz import plots
+
+
+def log(msg: str) -> None:
+    print(f"[灵素] {msg}", file=sys.stderr, flush=True)
+
+
+def _read_gene_file(path: str | Path) -> List[str]:
+    p = Path(path).expanduser()
+    text = p.read_text("utf-8", errors="replace")
+    genes = []
+    for line in text.replace("\r", "\n").split("\n"):
+        for g in line.split(","):
+            g = g.strip().upper()
+            if g and g not in ("GENE", "GENE_SYMBOL", "SYMBOL"):
+                genes.append(g)
+    return list(dict.fromkeys(genes))
+
+
+def export_cytoscape(
+    G,
+    out_dir: Path,
+    prefix: str,
+    node_attrs: Optional[pd.DataFrame] = None,
+    edge_attrs: Optional[pd.DataFrame] = None,
+) -> Dict[str, Path]:
+    """导出 Cytoscape 可直接导入的三件套：SIF + 节点属性 + 边属性。"""
+    cdir = out_dir / "cytoscape"
+    cdir.mkdir(parents=True, exist_ok=True)
+    sif = cdir / f"{prefix}.sif"
+    with sif.open("w", encoding="utf-8") as fh:
+        for u, v, d in G.edges(data=True):
+            fh.write(f"{u}\tpp\t{v}\n")
+    paths = {"sif": sif}
+
+    nodes = pd.DataFrame({"node": list(G.nodes())})
+    nodes["degree"] = [G.degree(n) for n in nodes["node"]]
+    if node_attrs is not None and not node_attrs.empty:
+        key = "node" if "node" in node_attrs.columns else node_attrs.columns[0]
+        nodes = nodes.merge(node_attrs, left_on="node", right_on=key, how="left")
+    np_ = cdir / f"{prefix}_nodes.csv"
+    nodes.to_csv(np_, index=False, encoding="utf-8-sig")
+    paths["nodes"] = np_
+
+    edges = pd.DataFrame(
+        [(u, v, d.get("weight", 0), d.get("score", 0)) for u, v, d in G.edges(data=True)],
+        columns=["source", "target", "weight", "score"],
+    )
+    if edge_attrs is not None and not edge_attrs.empty:
+        pass  # 边属性已在 weight/score 中
+    ep = cdir / f"{prefix}_edges.csv"
+    edges.to_csv(ep, index=False, encoding="utf-8-sig")
+    paths["edges"] = ep
+
+    try:
+        import networkx as nx
+
+        gml = cdir / f"{prefix}.graphml"
+        nx.write_graphml(G, gml)
+        paths["graphml"] = gml
+    except Exception as exc:  # pragma: no cover
+        log(f"GraphML 导出跳过：{exc}")
+    return paths
+
+
+@dataclass
+class NPOptions:
+    pack: DataPack
+    herbs: List[str]
+    disease: str
+    out: Path
+    disease_genes: Optional[List[str]] = None
+    disease_source: str = "Open Targets Platform"
+    ob: float = DEFAULTS.ob_cutoff
+    dl: float = DEFAULTS.dl_cutoff
+    ppi_score: int = DEFAULTS.ppi_score
+    top_pathways: int = DEFAULTS.top_pathways
+    hub_n: int = DEFAULTS.hub_top_n
+    disease_max_targets: int = 1200
+    fdr: float = DEFAULTS.fdr_alpha
+    min_targets: int = 1
+    libraries: Sequence[str] = ("GO_BP", "GO_CC", "GO_MF", "KEGG")
+    title: str = "中药网络药理学分析报告"
+    drop_isolated: bool = False
+    keep_missing: bool = True          # OB/DL 缺失成分是否保留
+    verify_enrichr: bool = False       # 是否用 Enrichr 在线服务交叉验证富集结果
+
+
+def run_np(opt: NPOptions) -> Dict:
+    out = Path(opt.out)
+    out.mkdir(parents=True, exist_ok=True)
+    (out / "figures").mkdir(exist_ok=True)
+
+    data = opt.pack
+    if opt.herbs:
+        data = data.subset_herbs(opt.herbs)
+    log(f"数据包：{data.name}（{len(data.compounds)} 个成分，{len(data.compound_targets)} 条成分-靶点）")
+
+    # 1) 成分筛选
+    ct_all = data.compound_targets
+    counts_per_compound = ct_all.groupby("compound_id")["gene"].nunique()
+    comps = core.screen_compounds(
+        data.compounds,
+        opt.ob,
+        opt.dl,
+        min_targets=opt.min_targets,
+        target_counts=counts_per_compound,
+        keep_missing=opt.keep_missing,
+    )
+    if comps.empty:
+        raise SystemExit("筛选后没有活性成分，请放宽 OB/DL 阈值。")
+    log(f"活性成分：{len(comps)} 个（{comps['screen_rule'].iloc[0]}）")
+
+    # 2) 成分靶点
+    ct = core.targets_of_compounds(ct_all, comps["compound_id"])
+    if ct.empty:
+        raise SystemExit("活性成分没有靶点记录，请检查数据包。")
+    target_genes = sorted(ct["gene"].unique())
+    log(f"成分靶点：{len(target_genes)} 个基因")
+
+    # 3) 疾病靶点
+    if opt.disease_genes:
+        dis = pd.DataFrame({"gene": [g.upper() for g in opt.disease_genes], "score": 1.0,
+                            "source": "user file"})
+        dis_name = opt.disease
+        disease_source = "自备基因列表"
+    elif not data.disease_targets.empty:
+        dis = data.disease_targets.copy()
+        dis["gene"] = dis["gene"].astype(str).str.upper()
+        dis_name = opt.disease or (dis.get("disease", pd.Series(["disease"])).iloc[0])
+        disease_source = "数据包"
+    else:
+        log(f"检索疾病靶点：{opt.disease}")
+        hit = opentargets.resolve_disease(opt.disease)
+        if not hit:
+            raise SystemExit(f"Open Targets 无法解析疾病名：{opt.disease}")
+        dis_name = hit["name"]
+        dis = opentargets.disease_targets(
+            hit["id"], size=max(opt.disease_max_targets, 500), max_targets=opt.disease_max_targets
+        )
+        disease_source = f"Open Targets Platform ({hit['id']})"
+        log(f"疾病：{dis_name} → {len(dis)} 个靶点")
+    disease_genes = set(dis["gene"].dropna().astype(str).str.upper())
+
+    # 4) 交集
+    shared_df, shared = core.intersect(ct, disease_genes)
+    if not shared:
+        raise SystemExit("成分靶点与疾病靶点无交集，请检查疾病名或数据包。")
+    log(f"共同靶点：{len(shared)} 个")
+    vc = core.venn_counts(target_genes, disease_genes)
+
+    # 5) PPI
+    log("构建 PPI 网络（STRING）…")
+    edges = string.network(shared, score=opt.ppi_score)
+    G = core.build_ppi(edges, nodes=shared)
+    if opt.drop_isolated:
+        isolates = [n for n in G.nodes() if G.degree(n) == 0]
+        G.remove_nodes_from(isolates)
+    topo = core.topology(G)
+    modules = core.modules_mcode(G) if G.number_of_edges() else []
+    hubs = core.hub_genes(topo, "mcc", opt.hub_n) if not topo.empty else pd.DataFrame()
+    log(f"PPI：{G.number_of_nodes()} 节点 / {G.number_of_edges()} 边；MCODE 模块 {len(modules)} 个")
+
+    # 6) 富集
+    log("富集分析（GO / KEGG，超几何 + BH）…")
+    enr: Dict[str, pd.DataFrame] = {}
+    for key in opt.libraries:
+        enr[key] = genesets.enrich(shared, key, fdr_alpha=opt.fdr)
+        log(f"  {key}: {int(enr[key]['significant'].sum()) if not enr[key].empty else 0} 个显著条目")
+    bg_size = int(enr["KEGG"]["background_size"].iloc[0]) if not enr.get("KEGG", pd.DataFrame()).empty else 0
+    if opt.verify_enrichr:
+        try:
+            chk = genesets.enrichr_live(shared, library="KEGG_2021_Human")
+            if chk is not None and not chk.empty:
+                name_col = "Term" if "Term" in chk.columns else chk.columns[0]
+                p_col = "P-value" if "P-value" in chk.columns else None
+                keep = [c for c in (name_col, p_col, "Overlap") if c]
+                (out / "tables").mkdir(exist_ok=True)
+                chk[keep].to_csv(out / "tables" / "enrichr_check.csv", index=False, encoding="utf-8-sig")
+                log("Enrichr 交叉验证：已写入 tables/enrichr_check.csv")
+        except Exception as exc:  # 在线服务不可达时不应影响主结果
+            log(f"Enrichr 交叉验证跳过：{exc}")
+
+    # 7) C-T-P
+    ctp_nodes, ctp_edges = core.build_ctp(
+        shared_df,
+        enr.get("KEGG", pd.DataFrame()),
+        top_k=opt.top_pathways,
+        compound_names=dict(zip(comps["compound_id"], comps["name"])),
+    )
+
+    # 8) 图
+    figs: Dict[str, Path] = {}
+    fig = out / "figures"
+
+    # 韦恩图集合名用真实药材名（中文优先），而不是数据包 id
+    herb_names = [h for h in (opt.herbs or [])]
+    if not herb_names:
+        hdf = data.herbs
+        name_col = "herb_cn" if "herb_cn" in hdf.columns else "herb"
+        herb_names = [str(x) for x in hdf[name_col].dropna().unique()]
+    herb_label = "、".join(herb_names) or data.name
+    plots.venn(
+        {f"{herb_label} 成分靶点": target_genes, f"{dis_name} 疾病靶点": disease_genes},
+        fig / "01_venn",
+        title="",
+    )
+    figs["venn"] = fig / "01_venn.png"
+
+    ctG = _compound_target_graph(comps, shared_df)
+    plots.network(
+        ctG,
+        fig / "02_ct_network",
+        title="成分-靶点网络",
+        node_type={n: ("compound" if n.startswith("C:") else "target") for n in ctG.nodes()},
+        label_top=60,
+        figsize=(7.6, 6.4),
+    )
+    figs["ct_network"] = fig / "02_ct_network.png"
+
+    if G.number_of_nodes():
+        val = {n: float(topo.set_index("node").loc[n, "mcc"]) for n in G.nodes()} if not topo.empty else None
+        plots.network(
+            G,
+            fig / "03_ppi",
+            title="PPI 网络（颜色=MCC，大小=度）",
+            node_value=val,
+            value_label="MCC",
+            cmap="Reds",
+            label_top=min(50, G.number_of_nodes()),
+            figsize=(7.8, 6.6),
+        )
+        figs["ppi"] = fig / "03_ppi.png"
+        plots.hub_bar(hubs, fig / "04_hub_genes", title="枢纽基因（MCC Top %d）" % opt.hub_n)
+        figs["hub"] = fig / "04_hub_genes.png"
+
+    if any(k.startswith("GO") for k in enr):
+        plots.enrich_bar(enr, fig / "05_go_enrichment", top=DEFAULTS.top_terms)
+        figs["go"] = fig / "05_go_enrichment.png"
+    if not enr.get("KEGG", pd.DataFrame()).empty:
+        plots.enrich_bubble(enr["KEGG"], fig / "06_kegg_enrichment", top=opt.top_pathways)
+        figs["kegg"] = fig / "06_kegg_enrichment.png"
+
+    if not ctp_nodes.empty:
+        ctpG = _graph_from_ctp(ctp_nodes, ctp_edges)
+        plots.network(
+            ctpG,
+            fig / "07_ctp_network",
+            title="成分-靶点-通路网络",
+            node_type=dict(zip(ctp_nodes["id"], ctp_nodes["type"])),
+            label_top=55,
+            figsize=(8.2, 7.0),
+        )
+        figs["ctp"] = fig / "07_ctp_network.png"
+
+    if modules:
+        modG = G.subgraph(modules[0]["nodes"])
+        plots.network(
+            modG,
+            fig / "08_top_module",
+            title=f"MCODE 模块 1（{modules[0]['n_nodes']} 节点，score={modules[0]['score']}）",
+            label_top=40,
+            figsize=(5.6, 5.0),
+        )
+        figs["module"] = fig / "08_top_module.png"
+
+    # 9) 表
+    module_rows = []
+    for m in modules:
+        module_rows.append(
+            {
+                "cluster_id": m["cluster_id"],
+                "n_nodes": m["n_nodes"],
+                "n_edges": m["n_edges"],
+                "density": m["density"],
+                "score": m["score"],
+                "seed": m["seed"],
+                "nodes": "/".join(m["nodes"]),
+            }
+        )
+    tables: Dict[str, pd.DataFrame] = {
+        "compounds": comps,
+        "compound_targets": ct,
+        "disease_targets": dis,
+        "shared_targets": shared_df.groupby("gene")
+        .agg(n_compounds=("compound_id", "nunique"), compounds=("compound_id", lambda s: "/".join(sorted(set(s)))))
+        .reset_index()
+        .sort_values("n_compounds", ascending=False),
+        "ppi_edges": edges,
+        "ppi_nodes": topo,
+        "hub_genes": hubs,
+        "modules": pd.DataFrame(module_rows),
+        "ctp_nodes": ctp_nodes,
+        "ctp_edges": ctp_edges,
+        "venn_counts": pd.DataFrame([vc]),
+    }
+    for key in ("GO_BP", "GO_CC", "GO_MF", "KEGG"):
+        if key in enr:
+            tables[key.lower()] = enr[key]
+
+    paths = rp.write_tables(tables, out, excel_name="网络药理学结果.xlsx")
+    log(f"表格已写入：{paths['_excel'].name}")
+
+    export_cytoscape(G, out, "ppi", node_attrs=topo)
+    if not ctp_nodes.empty:
+        export_cytoscape(_graph_from_ctp(ctp_nodes, ctp_edges), out, "ctp", node_attrs=ctp_nodes)
+
+    # 10) 上下文 + 报告
+    ctx = {
+        "title": opt.title,
+        "command": " ".join(sys.argv),
+        "herbs": opt.herbs or data.herb_names(),
+        "pack_name": data.name,
+        "pack_source": data.meta.get("source", "内置/导入数据包"),
+        "disease": dis_name,
+        "disease_source": disease_source,
+        "retrieved_date": date.today().isoformat(),
+        "params": {
+            "ob": opt.ob,
+            "dl": opt.dl,
+            "ppi_score": opt.ppi_score,
+            "top_pathways": opt.top_pathways,
+            "hub_top_n": opt.hub_n,
+            "disease_max_targets": opt.disease_max_targets,
+            "fdr": opt.fdr,
+        },
+        "counts": {
+            "n_compounds": len(comps),
+            "n_compound_targets": len(ct),
+            "n_target_genes": len(target_genes),
+            "n_disease_targets": len(disease_genes),
+            "n_shared": len(shared),
+            "n_ppi_nodes": G.number_of_nodes(),
+            "n_ppi_edges": G.number_of_edges(),
+            "n_modules": len(modules),
+            "n_go_sig": int(sum(int(enr[k]["significant"].sum()) for k in enr if k.startswith("GO") and not enr[k].empty)),
+            "n_kegg_sig": int(enr["KEGG"]["significant"].sum()) if not enr.get("KEGG", pd.DataFrame()).empty else 0,
+            "n_ctp_nodes": len(ctp_nodes),
+            "n_ctp_edges": len(ctp_edges),
+            "background_size": bg_size,
+        },
+    }
+    methods_md = rp.methods_zh(ctx)
+    (out / "methods_zh.md").write_text(methods_md, "utf-8")
+    (out / "methods_en.md").write_text(rp.methods_en(ctx), "utf-8")
+
+    report_path = rp.html_report(ctx, out, figs, tables, methods_md)
+    manifest = rp.write_manifest(ctx, out)
+    log(f"报告：{report_path}")
+    log(f"清单：{manifest}")
+
+    return {
+        "out": out,
+        "figures": figs,
+        "tables": tables,
+        "ctx": ctx,
+        "report": report_path,
+        "manifest": manifest,
+        "graph": G,
+        "excel": paths["_excel"],
+    }
+
+
+def _compound_target_graph(comps: pd.DataFrame, shared_df: pd.DataFrame):
+    import networkx as nx
+
+    name = dict(zip(comps["compound_id"], comps["name"]))
+    G = nx.Graph()
+    for _, r in shared_df.iterrows():
+        c = f"C:{name.get(r['compound_id'], r['compound_id'])}"
+        G.add_edge(c, r["gene"], weight=1.0)
+    return G
+
+
+def _graph_from_ctp(nodes: pd.DataFrame, edges: pd.DataFrame):
+    import networkx as nx
+
+    G = nx.Graph()
+    for _, r in nodes.iterrows():
+        G.add_node(r["id"], type=r["type"])
+    for _, r in edges.iterrows():
+        if G.has_node(r["source"]) and G.has_node(r["target"]):
+            G.add_edge(r["source"], r["target"], weight=1.0)
+    return G
+
+
+# --------------------------------------------------------------------------- #
+# 处方分析流程
+# --------------------------------------------------------------------------- #
+def run_rx(
+    input_path: str | Path,
+    out: str | Path,
+    min_support: float = 0.10,
+    min_confidence: float = 0.60,
+    min_lift: float = 1.0,
+    top: int = 40,
+    min_count: int = 3,
+    title: str = "中药处方用药规律分析报告",
+) -> Dict:
+    from .rx import core as rxc
+
+    out = Path(out)
+    out.mkdir(parents=True, exist_ok=True)
+    fig = out / "figures"
+    fig.mkdir(exist_ok=True)
+
+    df = rxc.load_formulas(input_path)
+    log(f"读入方剂：{df['formula_id'].nunique()} 首，药物记录 {len(df)} 条")
+
+    freq = rxc.herb_frequency(df)
+    edges, G = rxc.cooccurrence(df, min_count=min_count, top=top)
+    rules = rxc.association_rules(df, min_support, min_confidence, min_lift, max_len=3)
+    log(f"关联规则：{len(rules)} 条；共现网络 {G.number_of_nodes()} 节点 / {G.number_of_edges()} 边")
+
+    clusters = pd.DataFrame()
+    try:
+        Z, herbs = rxc.cluster_herbs(df, top=top)
+        from scipy.cluster.hierarchy import fcluster
+
+        labels = fcluster(Z, t=0.7 * Z[:, 2].max(), criterion="distance")
+        clusters = pd.DataFrame({"herb": herbs, "cluster": labels}).sort_values(["cluster", "herb"])
+        plots.dendrogram(Z, herbs, fig / "04_cluster_dendrogram", title="高频药物聚类树（Jaccard 距离）")
+    except Exception as exc:
+        log(f"聚类跳过：{exc}")
+
+    plots.rx_freq_bar(freq, fig / "01_herb_frequency", top=25)
+    if G.number_of_edges():
+        plots.network(
+            G,
+            fig / "02_cooccurrence_network",
+            title="高频药物共现网络（边宽=共现次数）",
+            label_top=min(50, G.number_of_nodes()),
+            figsize=(7.6, 6.4),
+            min_size=70,
+            max_size=520,
+        )
+    plots.rx_rules_scatter(rules, fig / "03_association_rules", top=30)
+
+    freq_items = rxc.apriori(rxc.transactions(df), min_support=min_support, max_len=3)
+    pairs = freq_items.get(2, pd.DataFrame())
+    triples = freq_items.get(3, pd.DataFrame())
+
+    tables = {
+        "herb_frequency": freq,
+        "cooccurrence_edges": edges,
+        "frequent_pairs": pairs,
+        "frequent_triples": triples,
+        "rules": rules,
+        "clusters": clusters,
+    }
+    paths = rp.write_tables(tables, out, excel_name="处方分析结果.xlsx")
+
+    figures = {
+        "01_herb_frequency": fig / "01_herb_frequency.png",
+        "02_cooccurrence_network": fig / "02_cooccurrence_network.png",
+        "03_association_rules": fig / "03_association_rules.png",
+        "04_cluster_dendrogram": fig / "04_cluster_dendrogram.png",
+    }
+    counts = {
+        "n_formulas": int(df["formula_id"].nunique()),
+        "n_herbs": int(df["herb"].nunique()),
+        "n_records": int(len(df)),
+        "n_rules": int(len(rules)),
+        "n_nodes": int(G.number_of_nodes()),
+        "n_edges": int(G.number_of_edges()),
+        "n_pairs": int(len(pairs)),
+    }
+    ctx = {
+        "title": title,
+        "command": " ".join(sys.argv),
+        "params": {
+            "min_support": min_support,
+            "min_confidence": min_confidence,
+            "min_lift": min_lift,
+            "top": top,
+            "min_count": min_count,
+        },
+        "counts": counts,
+    }
+    top3 = freq.head(3)["herb"].tolist()
+    methods = (
+        f"## 资料与方法\n\n"
+        f"共纳入方剂 {counts['n_formulas']} 首，涉及药物 {counts['n_herbs']} 味，用药记录 {counts['n_records']} 条，"
+        f"平均每首方剂用药 {counts['n_records'] / max(counts['n_formulas'], 1):.1f} 味。"
+        f"使用频次最高的药物为{'、'.join(top3)}。\n\n"
+        f"取使用频次前 {min(top, len(freq))} 味的药物（最低 {int(freq['count'].min())} 次）构建共现网络，"
+        f"边权为两药在同一首方剂中同时出现的次数，保留共现 ≥ {min_count} 次的药对，"
+        f"以度与介数中心性识别核心药物。\n\n"
+        f"采用 Apriori 算法挖掘药物关联规则，最小支持度 {min_support:.0%}、最小置信度 {min_confidence:.0%}、"
+        f"提升度 > {min_lift:g}、最大项集长度 3，共获得规则 {counts['n_rules']} 条，"
+        f"以提升度评价规则的强弱与方向。\n\n"
+        f"以 Jaccard 距离度量药物间共现相似性，采用层次聚类（average linkage）对高频药物聚类，"
+        f"结合中医理论与临床经验归纳潜在药组。\n"
+    )
+    (out / "methods_zh.md").write_text(methods, "utf-8")
+
+    report = rp.html_simple(
+        title=title,
+        subtitle=f"{APP_NAME}（{APP_CN}）v{VERSION} · 生成于 {date.today().isoformat()}",
+        kpis=[("方剂", counts["n_formulas"]), ("药物", counts["n_herbs"]), ("关联规则", counts["n_rules"]),
+              ("共现边", counts["n_edges"])],
+        figures=figures,
+        captions={
+            "01_herb_frequency": "图 1　药物使用频次",
+            "02_cooccurrence_network": "图 2　高频药物共现网络",
+            "03_association_rules": "图 3　关联规则分布（气泡=提升度）",
+            "04_cluster_dendrogram": "图 4　高频药物聚类树",
+        },
+        tables={"herb_frequency": tables["herb_frequency"], "rules": tables["rules"], "frequent_pairs": tables["frequent_pairs"]},
+        methods_md=methods,
+        out_dir=out,
+    )
+    rp.write_manifest(ctx, out)
+    log(f"报告：{report}")
+    return {"out": out, "tables": tables, "counts": counts, "report": report, "excel": paths["_excel"]}

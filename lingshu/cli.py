@@ -1,0 +1,248 @@
+"""命令行入口：lingshu np / rx / data / doctor。"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from pathlib import Path
+
+import pandas as pd
+
+from .config import APP_CN, APP_NAME, DEFAULTS, VERSION
+from .datasets import DataPack, list_builtin_packs, load_pack
+from .pipeline import NPOptions, run_np, run_rx
+
+
+def _herbs(raw: str) -> list:
+    return [h.strip() for h in raw.replace("，", ",").split(",") if h.strip()]
+
+
+def _print_df(df: pd.DataFrame, n: int = 10) -> None:
+    if df is None or df.empty:
+        print("  （无）")
+        return
+    with pd.option_context("display.max_colwidth", 48, "display.width", 150):
+        print(df.head(n).to_string(index=False))
+
+
+def cmd_np(args) -> int:
+    pack = load_pack(args.pack)
+    out = Path(args.out)
+    opt = NPOptions(
+        pack=pack,
+        herbs=_herbs(args.herbs) if args.herbs else [],
+        disease=args.disease,
+        out=out,
+        disease_genes=args.disease_genes,
+        ob=args.ob,
+        dl=args.dl,
+        ppi_score=args.ppi_score,
+        top_pathways=args.top_pathways,
+        hub_n=args.hub_n,
+        disease_max_targets=args.disease_targets,
+        fdr=args.fdr,
+        title=args.title,
+        keep_missing=not args.drop_missing,
+        verify_enrichr=args.verify_enrichr,
+    )
+    res = run_np(opt)
+    ctx = res["ctx"]
+    if args.json:
+        print(json.dumps(
+            {
+                "out": str(out),
+                "report": str(res["report"]),
+                "excel": str(res["excel"]),
+                "counts": ctx["counts"],
+                "disease": ctx["disease"],
+                "figures": {k: str(v) for k, v in res["figures"].items()},
+            },
+            ensure_ascii=False,
+        ))
+        return 0
+
+    c = ctx["counts"]
+    print(f"\n{APP_NAME} · 网络药理学分析完成\n" + "-" * 52)
+    print(f"数据包      : {ctx['pack_name']}")
+    print(f"药材        : {'、'.join(ctx['herbs'])}")
+    print(f"疾病        : {ctx['disease']}（{ctx['disease_source']}）")
+    print(f"活性成分    : {c['n_compounds']}    成分靶点: {c['n_target_genes']}")
+    print(f"疾病靶点    : {c['n_disease_targets']}   共同靶点: {c['n_shared']}")
+    print(f"PPI 网络    : {c['n_ppi_nodes']} 节点 / {c['n_ppi_edges']} 边   MCODE 模块: {c['n_modules']}")
+    print(f"显著 GO/KEGG: {c['n_go_sig']} / {c['n_kegg_sig']}")
+    print("-" * 52)
+    print("枢纽基因（MCC Top 10）:")
+    _print_df(res["tables"].get("hub_genes"), 10)
+    print("\nKEGG 通路（前 10）:")
+    kegg = res["tables"].get("kegg")
+    if kegg is not None and not kegg.empty:
+        _print_df(kegg[["description", "gene_count", "p_adjust", "fold_enrichment"]], 10)
+    print(f"\n结果目录: {out}\nHTML 报告: {res['report']}\nExcel    : {res['excel']}")
+    return 0
+
+
+def cmd_rx(args) -> int:
+    res = run_rx(
+        input_path=args.input,
+        out=Path(args.out),
+        min_support=args.min_support,
+        min_confidence=args.min_confidence,
+        min_lift=args.min_lift,
+        top=args.top,
+        min_count=args.min_count,
+        title=args.title,
+    )
+    if args.json:
+        print(json.dumps({"out": str(args.out), "counts": res["counts"]}, ensure_ascii=False))
+        return 0
+    c = res["counts"]
+    print(f"\n{APP_NAME} · 处方分析完成\n" + "-" * 52)
+    print(f"方剂数      : {c['n_formulas']}")
+    print(f"药物数      : {c['n_herbs']}    总用药次数: {c['n_records']}")
+    print(f"关联规则    : {c['n_rules']} 条（支持度≥{args.min_support:.0%}，置信度≥{args.min_confidence:.0%}）")
+    print(f"共现网络    : {c['n_nodes']} 节点 / {c['n_edges']} 边")
+    print("-" * 52)
+    print("高频药物（前 10）:")
+    _print_df(res["tables"].get("herb_frequency"), 10)
+    if res["tables"].get("rules") is not None and not res["tables"]["rules"].empty:
+        print("\n关联规则（按提升度前 8）:")
+        _print_df(res["tables"]["rules"][["rule", "support", "confidence", "lift"]], 8)
+    print(f"\n结果目录: {args.out}\nHTML 报告: {res['report']}")
+    return 0
+
+
+def cmd_data(args) -> int:
+    if args.data_cmd == "list":
+        print(f"内置数据包：{list_builtin_packs()}")
+        return 0
+    if args.data_cmd == "import":
+        from .sources.importer import import_tables
+
+        pack = import_tables(
+            paths=args.files,
+            out_dir=args.out,
+            pack_name=args.name,
+            source=args.source,
+            herb=args.herb,
+        )
+        print(f"数据包已生成：{args.out}")
+        print(f"  成分 {len(pack.compounds)} 个；成分-靶点 {len(pack.compound_targets)} 条")
+        return 0
+    return 1
+
+
+def cmd_doctor(args) -> int:
+    """体检：检查网络、关键 API 与缓存状态。"""
+    from .cache import cache_dir
+    from .sources import chembl, genesets, opentargets, string
+
+    rows = []
+    checks = [
+        ("STRING", lambda: string.version()),
+        ("Open Targets", lambda: (opentargets.resolve_disease("type 2 diabetes") or {}).get("id", "?")),
+        ("ChEMBL", lambda: (chembl.molecule_by_smiles("C1=CC(=C(C=C1C2=C(C(=O)C3=C(C=C(C=C3O2)O)O)O)O)O") or {}).get(
+            "chembl_id", "?"
+        )),
+        ("GO/KEGG 基因集", lambda: len(genesets.load_library("KEGG").terms)),
+    ]
+    for name, fn in checks:
+        try:
+            rows.append({"组件": name, "状态": "OK", "详情": str(fn())})
+        except Exception as exc:
+            rows.append({"组件": name, "状态": "FAIL", "详情": str(exc)[:80]})
+    df = pd.DataFrame(rows)
+    print(f"{APP_NAME} v{VERSION} 环境体检")
+    _print_df(df, 10)
+    print(f"\n缓存目录：{cache_dir()}")
+    return 0 if (df["状态"] == "OK").all() else 2
+
+
+def build_parser() -> argparse.ArgumentParser:
+    ap = argparse.ArgumentParser(
+        prog="lingshu",
+        description=f"{APP_NAME}（{APP_CN}）— 开源中药网络药理学与处方分析引擎",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog="""常用示例：
+  lingshu np demo --disease "diabetic nephropathy" --out ./out
+  lingshu np run --pack ./my_pack --herbs 黄芪,丹参 --disease "diabetic nephropathy" --out ./out
+  lingshu rx run --input formulas.csv --out ./rx_out
+  lingshu data import --files tcmsp_ingredients.xlsx tcmsp_targets.xlsx --out ./my_pack
+  lingshu doctor""",
+    )
+    ap.add_argument("--version", action="version", version=f"{APP_NAME} {VERSION}")
+    ap.add_argument("--json", action="store_true", help="输出 JSON 摘要（供 AI/脚本调用）")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+
+    # --- 网络药理学 ---
+    np_ = sub.add_parser("np", help="网络药理学分析")
+    np_sub = np_.add_subparsers(dest="np_cmd", required=True)
+    for name, helptext in (("run", "运行完整流程"), ("demo", "用内置示例数据跑一遍")):
+        p = np_sub.add_parser(name, help=helptext)
+        p.add_argument("--pack", default="demo_huangqi_danshen", help="数据包名或目录（默认内置示例包）")
+        p.add_argument("--herbs", default="", help="药材中文名，逗号分隔（默认整包）")
+        p.add_argument("--disease", default="diabetic nephropathy", help="疾病名（Open Targets 可解析）")
+        p.add_argument("--disease-genes", default=None, help="自备疾病基因列表文件（txt/csv），可替代在线检索")
+        p.add_argument("--out", default="./lingshu_out", help="输出目录")
+        p.add_argument("--ob", type=float, default=DEFAULTS.ob_cutoff)
+        p.add_argument("--dl", type=float, default=DEFAULTS.dl_cutoff)
+        p.add_argument("--ppi-score", type=int, default=DEFAULTS.ppi_score, help="STRING 置信度 ×1000（400=0.4）")
+        p.add_argument("--top-pathways", type=int, default=DEFAULTS.top_pathways)
+        p.add_argument("--hub-n", type=int, default=DEFAULTS.hub_top_n)
+        p.add_argument("--disease-targets", type=int, default=1200, help="保留的疾病靶点数（按 Open Targets 评分排序）")
+        p.add_argument("--fdr", type=float, default=DEFAULTS.fdr_alpha)
+        p.add_argument("--title", default="中药网络药理学分析报告")
+        p.add_argument("--drop-missing", action="store_true",
+                       help="严格丢弃 OB/DL 缺失的成分（默认保留并在表中标记）")
+        p.add_argument("--verify-enrichr", action="store_true",
+                       help="用 Enrichr 在线服务交叉验证富集结果（写入 tables/enrichr_check.csv）")
+        p.set_defaults(func=cmd_np)
+
+    # --- 处方分析 ---
+    rx = sub.add_parser("rx", help="中药处方分析（频次/关联规则/聚类/共现网络）")
+    rx_sub = rx.add_subparsers(dest="rx_cmd", required=True)
+    r = rx_sub.add_parser("run", help="运行处方分析")
+    r.add_argument("--input", required=True, help="方剂数据（csv/xlsx，长表或宽表）")
+    r.add_argument("--out", default="./lingshu_rx", help="输出目录")
+    r.add_argument("--min-support", type=float, default=0.10, help="最小支持度（0-1）")
+    r.add_argument("--min-confidence", type=float, default=0.60, help="最小置信度（0-1）")
+    r.add_argument("--min-lift", type=float, default=1.0, help="最小提升度")
+    r.add_argument("--min-count", type=int, default=3, help="共现网络最小共现次数")
+    r.add_argument("--top", type=int, default=40, help="纳入分析的高频药物数")
+    r.add_argument("--title", default="中药处方用药规律分析报告")
+    r.set_defaults(func=cmd_rx)
+
+    # --- 数据 ---
+    data = sub.add_parser("data", help="数据包管理")
+    data_sub = data.add_subparsers(dest="data_cmd", required=True)
+    data_sub.add_parser("list", help="列出内置数据包").set_defaults(func=cmd_data)
+    imp = data_sub.add_parser("import", help="从 TCMSP/ETCM 等导出表生成数据包")
+    imp.add_argument("--files", nargs="+", required=True, help="成分表 / 靶点表（csv/xlsx，可多个）")
+    imp.add_argument("--out", required=True, help="输出数据包目录")
+    imp.add_argument("--name", default="imported")
+    imp.add_argument("--source", default="TCMSP", help="数据来源标注（TCMSP/ETCM/SymMap/…）")
+    imp.add_argument("--herb", default=None, help="若表里没有药名列，可整体标注为某味药")
+    imp.set_defaults(func=cmd_data)
+
+    sub.add_parser("doctor", help="检查网络与依赖").set_defaults(func=cmd_doctor)
+    return ap
+
+
+def main(argv=None) -> int:
+    ap = build_parser()
+    args = ap.parse_args(argv)
+    if not hasattr(args, "func"):
+        ap.print_help()
+        return 1
+    try:
+        return args.func(args)
+    except KeyboardInterrupt:
+        print("\n已中断", file=sys.stderr)
+        return 130
+    except (SystemExit, FileNotFoundError, ValueError) as exc:
+        print(f"\n[错误] {exc}", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

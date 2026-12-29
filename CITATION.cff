@@ -1,0 +1,70 @@
+cff-version: 1.2.0
+message: "如果灵素帮助了你的研究，请在论文中引用本软件与所引用的数据库。"
+title: "Lingshu (灵素): an open-source, reproducible engine for TCM network pharmacology and prescription analysis"
+abstract: >
+  灵素是一个面向中药学研究的开源分析引擎，覆盖两大模块：
+  (1) 中药网络药理学：活性成分筛选、成分-靶点映射、疾病靶点检索、交集分析、
+  PPI 网络拓扑与枢纽基因识别（MCC/MNC/EPC/MCODE）、GO/KEGG 富集（超几何 + BH）、
+  成分-靶点-通路网络，并输出出版级图、表、方法学段落与可复现溯源清单；
+  (2) 中药处方分析：药物频次、共现网络、Apriori 关联规则、Jaccard 层次聚类。
+  所有数据来自公开、免密钥接口，不绕过任何登录墙，不重新分发第三方数据库内容。
+type: software
+license: MIT
+version: "0.1.0"
+date-released: "2026-12-29"
+url: "https://github.com/schvinkk/lingshu"
+repository-code: "https://github.com/schvinkk/lingshu"
+keywords:
+  - 中药
+  - 网络药理学
+  - traditional chinese medicine
+  - network pharmacology
+  - prescription analysis
+  - reproducibility
+  - bioinformatics
+authors:
+  - name: "Lingshu contributors"
+    website: "https://github.com/schvinkk"
+references:
+  - type: article
+    title: "Network pharmacology: the next paradigm in drug discovery"
+    authors:
+      - family-names: Hopkins
+        given-names: Andrew L.
+    journal: "Nature Chemical Biology"
+    year: 2008
+    doi: "10.1038/nchembio.118"
+  - type: article
+    title: "TCMSP: a database of systems pharmacology for drug discovery from herbal medicines"
+    authors:
+      - family-names: Ru
+        given-names: Jialong
+    journal: "Journal of Cheminformatics"
+    year: 2014
+    doi: "10.1186/1758-2946-6-13"
+  - type: article
+    title: "The STRING database in 2023: protein-protein association networks and functional enrichment analyses for any sequenced genome of interest"
+    authors:
+      - family-names: Szklarczyk
+        given-names: Damian
+    journal: "Nucleic Acids Research"
+    year: 2023
+    doi: "10.1093/nar/gkac1000"
+  - type: article
+    title: "An automated method for finding molecular complexes in large protein interaction networks"
+    authors:
+      - family-names: Bader
+        given-names: Gary D.
+      - family-names: Hogue
+        given-names: Christopher W. V.
+    journal: "BMC Bioinformatics"
+    year: 2003
+    doi: "10.1186/1471-2105-4-2"
+  - type: article
+    title: "cytoHubba: identifying hub objects and sub-networks from complex interactome"
+    authors:
+      - family-names: Chin
+        given-names: Chia-Hsien
+    journal: "BMC Systems Biology"
+    year: 2014
+    doi: "10.1186/1752-0509-8-S4-S11"

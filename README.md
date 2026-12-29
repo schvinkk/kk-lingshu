@@ -1,0 +1,245 @@
+# 灵素 Lingshu
+
+**开源的中药网络药理学 + 中药处方分析引擎 —— 为 AI 而生，为论文而做。**
+
+<p align="center">
+  <b>一条命令，从"某某药对治某某病"到可投稿的图、表、方法学段落和可复现的溯源清单。</b>
+</p>
+
+> 名字取自《灵枢》《素问》。目标很朴素：让中药学专业的学生和老师，不用再为了几张网络图去装 Cytoscape 插件、对着十几个网站复制粘贴、最后还不知道自己算的 p 值是用哪个背景集算出来的。
+
+---
+
+## 为什么又造一个轮子
+
+做网络药理学的人几乎都经历过这套流程：TCMSP 查成分 → 按 OB≥30%、DL≥0.18 筛 → 复制 SMILES 到 SwissTargetPrediction → GeneCards 查疾病靶点 → 交集 → STRING → Cytoscape 装 CytoHubba/MCODE → Metascape/DAVID 富集 → R 画气泡图 → 手写方法学。
+
+问题不在"能不能做"，而在**做完之后说不清、复不了、换个人做结果就不一样**：
+
+| 常见痛点 | 灵素的解法 |
+| --- | --- |
+| 数据来自十几个网站，版本和抓取日期没记录，审稿人一问就卡住 | 每次运行自动生成 `run_manifest.json`：数据源 URL、抓取时间、参数、软件版本全记录 |
+| p 值不知道用的哪个背景集，换个工具数就变了 | 富集分析由本工具**自己算**（超几何 + BH），背景集显式声明、可导出、可重算 |
+| 拓扑指标、枢纽基因靠插件点鼠标，无法批量、无法复现 | MCC/MNC/EPC/Degree/Betweenness/Closeness 与 MCODE 全部代码实现，公式与参数写在文档里 |
+| 图要一张张调，中文还乱码 | 300 dpi PNG + 可编辑 PDF/SVG，中文字体自动适配，配色色盲友好 |
+| 处方分析（频次/关联规则/聚类）另开一套 Excel 手工做 | 同一个工具的第二模块，Apriori、共现网络、Jaccard 层次聚类全自动 |
+| AI 助手只能"聊"，不能真的跑分析 | 提供 `--json` 机器接口 + `SKILL.md`，任何支持技能调用的 Agent 可直接调用 |
+
+**它不是"预测平台"，是一台可审计的分析引擎。** 结论仍然是计算预测，必须实验验证——这一点我们写在报告首页，不藏在附录。
+
+---
+
+## 两个模块
+
+### 1. 网络药理学（`lingshu np`）
+
+```
+药材/复方 ──► 活性成分筛选(OB/DL)
+          ──► 成分靶点(数据包 / ChEMBL 实测活性)
+          ──► 疾病靶点(Open Targets / GeneCards 导出 / 自备列表)
+          ──► 交集（韦恩图）
+          ──► PPI 网络(STRING) + 6 种拓扑指标 + 枢纽基因 + MCODE 模块
+          ──► GO / KEGG 富集（超几何 + BH，背景集显式）
+          ──► 成分-靶点-通路(C-T-P)网络
+          ──► 图 + 表 + 方法学段落 + HTML 报告 + 溯源清单
+          ──► Cytoscape 三件套导出（SIF / 节点属性 / 边属性 / GraphML）
+```
+
+### 2. 中药处方分析（`lingshu rx`）
+
+```
+方剂数据 ──► 药物频次与频率
+        ──► 高频药物共现网络（度/介数中心性）
+        ──► 药对、角药（频繁项集）
+        ──► Apriori 关联规则（支持度/置信度/提升度）
+        ──► Jaccard 距离 + 层次聚类（药组发现）
+        ──► 频次图 / 网络图 / 规则气泡图 / 聚类树 + Excel + 报告
+```
+
+---
+
+## 快速开始
+
+```bash
+git clone https://github.com/schvinkk/lingshu.git
+cd lingshu
+pip install -e .
+
+# 体检：确认 STRING / ChEMBL / Open Targets / 基因集库是否可达
+lingshu doctor
+
+# 用内置示例数据跑一遍完整网络药理学流程（黄芪-丹参 / 糖尿病肾病）
+lingshu np demo --disease "diabetic nephropathy" --out ./out
+
+# 处方分析（内置 30 首安神类经典方）
+lingshu rx run --input lingshu/data/formulas_insomnia.csv --out ./rx_out
+```
+
+跑完打开 `out/report.html`，就是一份可以直接看、可以直接摘的完整报告。
+
+### 用自己的数据
+
+```bash
+# 方式一：导入 TCMSP / ETCM / SymMap 的导出表（列名自动识别）
+lingshu data import \
+  --files tcmsp_ingredients.xlsx tcmsp_targets.xlsx \
+  --source TCMSP --out ./my_pack
+
+lingshu np run --pack ./my_pack --herbs 黄芪,丹参 \
+  --disease "diabetic nephropathy" --out ./out
+
+# 方式二：直接指定自备的疾病靶点列表（GeneCards 导出、课题组旧数据都行）
+lingshu np run --pack ./my_pack --herbs 黄芪 \
+  --disease "diabetic nephropathy" --disease-genes ./disease_genes.txt --out ./out
+```
+
+---
+
+## 输出长什么样
+
+```
+out/
+├── report.html                 # 单文件报告（图内嵌，可直接发人）
+├── methods_zh.md               # 中文方法学段落（数字已填好，可直接进论文）
+├── methods_en.md               # 英文版（投 SCI 用）
+├── 网络药理学结果.xlsx          # 多 sheet 汇总表
+├── run_manifest.json           # 数据源 + 参数 + 版本 + 输出清单（可复现的核心）
+├── tables/                     # 全部明细 CSV
+│   ├── compounds.csv           # 活性成分（含筛选规则标记）
+│   ├── shared_targets.csv      # 共同靶点（按关联成分数排序）
+│   ├── ppi_nodes.csv           # 拓扑指标（degree/betweenness/MCC/…）
+│   ├── hub_genes.csv           # 枢纽基因
+│   ├── modules.csv             # MCODE 模块
+│   ├── go_bp.csv / go_cc.csv / go_mf.csv / kegg.csv
+│   └── ctp_nodes.csv / ctp_edges.csv
+├── figures/                    # 每张图 3 种格式：png(300dpi)/pdf(可编辑)/svg
+│   ├── 01_venn.png
+│   ├── 02_ct_network.png       # 成分-靶点网络
+│   ├── 03_ppi.png              # PPI 网络（颜色=MCC，大小=度）
+│   ├── 04_hub_genes.png
+│   ├── 05_go_enrichment.png
+│   ├── 06_kegg_enrichment.png
+│   ├── 07_ctp_network.png
+│   └── 08_top_module.png
+└── cytoscape/                  # 想在 Cytoscape 里继续调，直接导入
+    ├── ppi.sif
+    ├── ppi_nodes.csv
+    ├── ppi_edges.csv
+    └── ppi.graphml
+```
+
+---
+
+## 数据源与证据等级
+
+灵素**不打包、不再分发**任何数据库的内容，只做实时查询与格式统一。所有来源都是公开可访问的：
+
+| 用途 | 数据源 | 访问方式 | 说明 |
+| --- | --- | --- | --- |
+| 成分-靶点（与文献同源） | **TCMSP** | 用户导出表 → `data import` | TCMSP 需注册登录，本工具不绕过登录，尊重其服务条款 |
+| 成分-靶点（实测证据） | **ChEMBL** | REST API，免密钥 | pChEMBL ≥ 5 ≈ IC50/Ki ≤ 10 μM，人源实测活性 |
+| 成分身份/结构 | **PubChem** | PUG-REST，免密钥 | CID、SMILES、分子量、XLogP |
+| 疾病靶点 | **Open Targets** | GraphQL API，免密钥 | EFO/MONDO 标准疾病条目 + 综合关联评分 |
+| 疾病靶点（备选） | GeneCards / OMIM / TTD / DisGeNET | 用户导出 → `--disease-genes` | 避免依赖需要授权的接口 |
+| PPI | **STRING** | REST API，免密钥 | 置信度阈值可调（默认 0.4 = medium） |
+| 功能富集 | **GO 2023 / KEGG 2021 / Reactome 2022** | Enrichr 基因集库 + 本地超几何 | 统计量由本工具计算，背景集显式 |
+| 分子对接（规划中） | AutoDock Vina / PDB | 本地 | 只生成输入文件与打分汇总，不代替人判断 |
+
+**证据等级说明**：TCMSP 的靶点是"预测靶点"，ChEMBL 的是"实测活性"。两者不能混着说。`compounds.csv` 里 `evidence` 列会写明每个成分靶点的来源，论文方法学段落也会自动区分。
+
+---
+
+## 关于"和商业软件/网站结果一模一样"
+
+需要把话说清楚，这对科研很重要：
+
+- **方法学口径是一致的**：OB ≥ 30%、DL ≥ 0.18、STRING 0.4 中等置信度、degree/betweenness 阈值、MCC 取 Top 10、超几何 + BH q ≤ 0.05——这些是本工具默认值，也是绝大多数中文网络药理学论文的实际做法，均可在命令行改。
+- **数据同源才能数字相同**：如果你要复现某篇论文的数字，请用**同一版本的 TCMSP 导出表**通过 `data import` 导入。TCMSP 每年会更新，靶点数量本身就会变，任何工具都无法"跨版本一致"。
+- **第三方插件的实现细节不公开**：Cytoscape 的 MCODE/CytoHubba 插件未完全公开源码，同一网络在不同版本可能出不同模块。我们把公式和参数全部写进 [docs/方法学.md](docs/方法学.md)，并导出 Cytoscape 三件套，你可以在插件里复核我们的结果，也可以用我们的结果复核别人的。
+- **可复现优先于"看起来一样"**：审稿人真正会问的是"你的 p 值怎么算的、背景集是什么、MCC 怎么定义的"。这三个问题，灵素能给出逐行可查的答案。
+
+---
+
+## 可复现性
+
+每次运行写出 `run_manifest.json`：
+
+```json
+{
+  "tool": "Lingshu (灵素)",
+  "version": "0.1.0",
+  "generated_at": "2026-12-29T22:40:11+08:00",
+  "params": {"ob": 30.0, "dl": 0.18, "ppi_score": 400, "hub_top_n": 10, "fdr": 0.05},
+  "data_sources": [
+    {"source": "STRING", "url": "https://string-db.org/api/tsv/network", "retrieved_at": "2026-12-29 22:40:05+0800"},
+    {"source": "Open Targets", "url": "https://api.platform.opentargets.org/api/v4/graphql", "retrieved_at": "..."}
+  ],
+  "counts": {"n_compounds": 14, "n_shared": 187, "n_ppi_nodes": 180}
+}
+```
+
+- 抓取结果全部落盘缓存（`~/.lingshu/cache`），断网可复跑：`LINGSHU_OFFLINE=1 lingshu np run ...`
+- 网络布局随机种子固定为 42 → 同一数据重跑，图逐像素一致
+- 换机器：把 `~/.lingshu` 一起拷走即可
+
+---
+
+## 给 AI 用
+
+```bash
+lingshu --json np demo --disease "diabetic nephropathy" --out ./out
+# → {"out": "...", "report": "...", "counts": {...}, "figures": {...}}
+```
+
+仓库根目录的 [`SKILL.md`](SKILL.md) 是给 Agent 的技能说明（何时调用、参数、产物位置、禁止事项）。把它放进支持技能调用的环境（Claude Code / 豆包 / 自建 Agent），助手就能真的跑分析，而不是给你讲流程。
+
+---
+
+## 方法学与引用
+
+详细公式、参数、出处见 [docs/方法学.md](docs/方法学.md)。核心参考：
+
+- Hopkins AL. *Network pharmacology: the next paradigm in drug discovery.* Nat Chem Biol, 2008.
+- Ru J, et al. *TCMSP: a database of systems pharmacology for drug discovery from herbal medicines.* J Cheminform, 2014.
+- Szklarczyk D, et al. *The STRING database in 2023.* Nucleic Acids Res, 2023.
+- Ochoa D, et al. *The next-generation Open Targets Platform: reimagined, redesigned, rebuilt.* Nucleic Acids Res, 2023.
+- Mendez D, et al. *ChEMBL: towards direct deposition of bioassay data.* Nucleic Acids Res, 2019.
+- Bader GD, Hogue CW. *An automated method for finding molecular complexes in large protein interaction networks.* BMC Bioinformatics, 2003.（MCODE）
+- Chin CH, et al. *cytoHubba: identifying hub objects and sub-networks from complex interactome.* BMC Syst Biol, 2014.
+- Kanehisa M, Goto S. *KEGG: kyoto encyclopedia of genes and genomes.* Nucleic Acids Res, 2000.
+- Benjamini Y, Hochberg Y. *Controlling the false discovery rate.* JRSS-B, 1995.
+
+引用本工具：
+
+```bibtex
+@software{lingshu2026,
+  title  = {Lingshu: an open-source, reproducible engine for TCM network pharmacology and prescription analysis},
+  author = {Lingshu contributors},
+  year   = {2026},
+  url    = {https://github.com/schvinkk/lingshu}
+}
+```
+
+---
+
+## 路线图
+
+- [x] v0.1 网络药理学全流程 + 处方分析 + 出版级绘图 + 溯源清单
+- [ ] v0.2 分子对接：AutoDock Vina 输入自动准备 + 结合能汇总表 + 相互作用 2D 图
+- [ ] v0.2 批量分析：多首方剂/多疾病一键批跑，生成对比矩阵
+- [ ] v0.3 数据包市场：ETCM / SymMap / HERB / BATMAN-TCM 官方导出适配器
+- [ ] v0.3 孟德尔随机化 / 单细胞验证模块（把"预测"往"证据"推一步）
+
+---
+
+## 参与
+
+- 发现数据源改版、接口不可用 → 开 Issue，附 `lingshu doctor` 输出
+- 有自己课题组的 TCMSP 导出表想做成数据包 → 欢迎 PR 到 `lingshu/data/`
+- 想加算法（新的拓扑指标、新的富集库）→ 先开 Issue 讨论公式，再写代码
+
+## 许可证与免责
+
+代码 MIT。数据版权归原数据库所有，本项目仅提供访问与分析能力，不重新分发数据库内容，商业使用前请自行确认各数据库条款。
+
+**本工具输出为计算预测结果，不构成临床用药建议，也不能替代实验验证。** 用于论文时请如实写明数据来源、版本与参数（`methods_zh.md` 已替你写好）。
