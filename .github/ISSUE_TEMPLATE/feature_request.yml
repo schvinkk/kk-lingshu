@@ -1,0 +1,17 @@
+name: 功能建议
+description: 想加新的算法 / 数据源 / 图表
+labels: [enhancement]
+body:
+  - type: textarea
+    id: scene
+    attributes:
+      label: 你在做什么研究、卡在哪
+    validations:
+      required: true
+  - type: textarea
+    id: want
+    attributes:
+      label: 希望灵素怎么帮你
+      description: 最好给出参考论文 / 软件里的做法或公式
+    validations:
+      required: true
