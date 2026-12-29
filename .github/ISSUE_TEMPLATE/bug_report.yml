@@ -1,0 +1,32 @@
+name: 问题反馈 / 数据源不可用
+description: 报 bug、数据源改版、结果异常
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        感谢反馈！请尽量附上 `lingshu doctor` 的输出和 `run_manifest.json` 里的版本信息。
+  - type: input
+    id: version
+    attributes:
+      label: 灵素版本
+      description: `lingshu --version` 的输出
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: 发生了什么
+      description: 你运行了什么命令？期望什么？实际什么？
+    validations:
+      required: true
+  - type: textarea
+    id: doctor
+    attributes:
+      label: lingshu doctor 输出
+      render: text
+  - type: textarea
+    id: extra
+    attributes:
+      label: 其他信息
+      description: 操作系统、Python 版本、错误堆栈、截图等
