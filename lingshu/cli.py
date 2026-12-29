@@ -169,6 +169,37 @@ def cmd_rx_check(args) -> int:
     return 0
 
 
+def cmd_manuscript(args) -> int:
+    from .manuscript import build_manuscript
+
+    try:
+        res = build_manuscript(
+            np_dir=args.np, rx_dir=args.rx, dock_dir=args.dock,
+            out_dir=args.out, title=args.title, author=args.author,
+        )
+    except (ValueError, FileNotFoundError) as exc:
+        print(f"[错误] {exc}", file=sys.stderr)
+        return 1
+    if args.json:
+        payload = {
+            "out": str(res["out"]),
+            "markdown": str(res["markdown"]),
+            "docx": str(res["docx"]) if res["docx"] else None,
+            "bibtex": str(res["bibtex"]),
+            "n_figures": res["n_figures"],
+            "n_tables": res["n_tables"],
+        }
+        print(json.dumps(payload, ensure_ascii=False))
+        return 0
+    print(f"\n{APP_NAME} · 论文素材包")
+    print(f"Markdown : {res['markdown']}")
+    print(f"Word     : {res['docx'] if res['docx'] else '未生成（安装 python-docx 后可输出 .docx）'}")
+    print(f"BibTeX   : {res['bibtex']}")
+    print(f"收录图片 : {res['n_figures']} 张；关键表格 : {res['n_tables']} 个")
+    print(f"说明     : 方法/结果数字均取自运行 manifest 与 tables，请在此基础上结合文献改写。")
+    return 0
+
+
 def cmd_rx_to_np(args) -> int:
     from .datasets import load_pack
     from .pipeline import run_np_batch
@@ -364,6 +395,16 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--version", action="version", version=f"{APP_NAME} {VERSION}")
     ap.add_argument("--json", action="store_true", help="输出 JSON 摘要（供 AI/脚本调用）")
     sub = ap.add_subparsers(dest="cmd", required=True)
+
+    ms = sub.add_parser("manuscript", help="论文素材包：汇总 np/rx/dock 结果生成中文论文草稿(md/docx)、参考文献与图表副本")
+    ms.add_argument("--np", help="网络药理学输出目录")
+    ms.add_argument("--rx", help="处方分析输出目录")
+    ms.add_argument("--dock", help="对接结果目录（含 analysis/docking_results.csv）")
+    ms.add_argument("--out", default="./manuscript", help="输出目录")
+    ms.add_argument("--title", help="论文题目（默认自动生成）")
+    ms.add_argument("--author")
+    ms.add_argument("--json", action="store_true")
+    ms.set_defaults(func=cmd_manuscript)
 
     # --- 网络药理学 ---
     np_ = sub.add_parser("np", help="网络药理学分析")

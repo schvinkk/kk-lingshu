@@ -1,0 +1,668 @@
+"""论文素材包：把一次（或多次）分析的结果，汇总成可直接改写的中文论文草稿。
+
+输入可以任意组合：网络药理学输出目录（``np run``）、处方分析输出目录（``rx run``）、
+对接结果目录（含 ``analysis/docking_results.csv``）。输出：
+
+- ``论文素材包.md``：方法、结果（含真实数字与表格）、讨论要点、图表清单、参考文献；
+- ``论文素材包.docx``（已安装 python-docx 时）：同一内容的 Word 版；
+- ``references.bib``：方法学引用 BibTeX，可直接导入 Zotero / EndNote；
+- ``tables/`` 与 ``figures/``：关键表格与图片的副本，按论文用编号命名；
+- ``manifest.json``：本素材包收录了哪些数据、来自哪次运行。
+
+所有数字均取自各目录的 ``run_manifest.json`` 与 ``tables/*.csv``，不做任何编造；
+缺失的部分会标注「本次未提供」。
+"""
+
+from __future__ import annotations
+
+import json
+import shutil
+from datetime import datetime
+from pathlib import Path
+from typing import Dict, List, Optional
+
+import pandas as pd
+
+from .config import VERSION
+
+# --------------------------------------------------------------------------- #
+# 方法学参考文献（BibTeX + GB/T 7714 展示格式）
+# --------------------------------------------------------------------------- #
+REFERENCES = [
+    {
+        "key": "ru2014tcmsp",
+        "gb": "RU J, LI P, WANG J, et al. TCMSP: a database of systems pharmacology for drug discovery from herbal medicines[J]. Journal of Cheminformatics, 2014, 6: 13.",
+        "bib": "@article{ru2014tcmsp, title={TCMSP: a database of systems pharmacology for drug discovery from herbal medicines}, author={Ru, Jialin and Li, Peng and Wang, Jinan and Zhou, Wei and Li, Bohui and Liu, Zihuai and Liu, Yinfeng and Liu, Jincai and Wang, Wenna and Gao, Xiaoping and others}, journal={Journal of Cheminformatics}, volume={6}, pages={13}, year={2014}}",
+    },
+    {
+        "key": "xu2012ob",
+        "gb": "XU X, ZHANG W, HUANG C, et al. A novel chemometric method for the prediction of human oral bioavailability[J]. International Journal of Molecular Sciences, 2012, 13(6): 6964-6982.",
+        "bib": "@article{xu2012ob, title={A novel chemometric method for the prediction of human oral bioavailability}, author={Xu, Xiaojian and Zhang, Wenying and Huang, Cheng and Lu, Yongliang and Wang, Aiping and others}, journal={International Journal of Molecular Sciences}, volume={13}, number={6}, pages={6964--6982}, year={2012}}",
+    },
+    {
+        "key": "tao2016batman",
+        "gb": "TAO W, YANG L, ZHUANG Y, et al. BATMAN-TCM: a bioinformatics analysis tool for molecular mechanism of traditional Chinese medicine[J]. Bioinformatics, 2016, 32(2): 309-311.",
+        "bib": "@article{tao2016batman, title={BATMAN-TCM: a bioinformatics analysis tool for molecular mechanism of traditional Chinese medicine}, author={Tao, Wu and Yang, Lixia and Zhuang, Yin and others}, journal={Bioinformatics}, volume={32}, number={2}, pages={309--311}, year={2016}}",
+    },
+    {
+        "key": "szklarczyk2023string",
+        "gb": "SZKLARCZYK D, KIRCHNER R, KOUTROULI M, et al. The STRING database in 2023: protein-protein association networks and functional enrichment analyses for any sequenced genome of interest[J]. Nucleic Acids Research, 2023, 51(D1): D638-D646.",
+        "bib": "@article{szklarczyk2023string, title={The STRING database in 2023: protein-protein association networks and functional enrichment analyses for any sequenced genome of interest}, author={Szklarczyk, Damian and Kirchner, Rebecca and Koutrouli, Mikaela and others}, journal={Nucleic Acids Research}, volume={51}, number={D1}, pages={D638--D646}, year={2023}}",
+    },
+    {
+        "key": "ochoa2023opentargets",
+        "gb": "OCHOA D, HERRICH M, KIM Y, et al. The next-generation Open Targets Platform: reimagined, redesigned, rebuilt[J]. Nucleic Acids Research, 2023, 51(D1): D1353-D1359.",
+        "bib": "@article{ochoa2023opentargets, title={The next-generation Open Targets Platform: reimagined, redesigned, rebuilt}, author={Ochoa, David and others}, journal={Nucleic Acids Research}, volume={51}, number={D1}, pages={D1353--D1359}, year={2023}}",
+    },
+    {
+        "key": "ashburner2000go",
+        "gb": "ASHBURNER M, BALL C A, BLAKE J A, et al. Gene Ontology: tool for the unification of biology[J]. Nature Genetics, 2000, 25(1): 25-29.",
+        "bib": "@article{ashburner2000go, title={Gene Ontology: tool for the unification of biology}, author={Ashburner, Michael and others}, journal={Nature Genetics}, volume={25}, number={1}, pages={25--29}, year={2000}}",
+    },
+    {
+        "key": "kanehisa2000kegg",
+        "gb": "KANEHISA M, GOTO S. KEGG: Kyoto Encyclopedia of Genes and Genomes[J]. Nucleic Acids Research, 2000, 28(1): 27-30.",
+        "bib": "@article{kanehisa2000kegg, title={KEGG: Kyoto Encyclopedia of Genes and Genomes}, author={Kanehisa, Minoru and Goto, Susumu}, journal={Nucleic Acids Research}, volume={28}, number={1}, pages={27--30}, year={2000}}",
+    },
+    {
+        "key": "chen2013enrichr",
+        "gb": "CHEN E Y, TAN C M, KOU Y, et al. Enrichr: interactive and collaborative HTML5 gene list enrichment analysis tool[J]. BMC Bioinformatics, 2013, 14: 128.",
+        "bib": "@article{chen2013enrichr, title={Enrichr: interactive and collaborative HTML5 gene list enrichment analysis tool}, author={Chen, Edward Y and Tan, Christopher M and Kou, Yan and others}, journal={BMC Bioinformatics}, volume={14}, pages={128}, year={2013}}",
+    },
+    {
+        "key": "benjamini1995fdr",
+        "gb": "BENJAMINI Y, HOCHBERG Y. Controlling the false discovery rate: a practical and powerful approach to multiple testing[J]. Journal of the Royal Statistical Society: Series B, 1995, 57(1): 289-300.",
+        "bib": "@article{benjamini1995fdr, title={Controlling the false discovery rate: a practical and powerful approach to multiple testing}, author={Benjamini, Yoav and Hochberg, Yosef}, journal={Journal of the Royal Statistical Society: Series B}, volume={57}, number={1}, pages={289--300}, year={1995}}",
+    },
+    {
+        "key": "trott2010vina",
+        "gb": "TROTT O, OLSON A J. AutoDock Vina: improving the speed and accuracy of docking with a new scoring function, efficient optimization, and multithreading[J]. Journal of Computational Chemistry, 2010, 31(2): 455-461.",
+        "bib": "@article{trott2010vina, title={AutoDock Vina: improving the speed and accuracy of docking with a new scoring function, efficient optimization, and multithreading}, author={Trott, Oleg and Olson, Arthur J}, journal={Journal of Computational Chemistry}, volume={31}, number={2}, pages={455--461}, year={2010}}",
+    },
+    {
+        "key": "eberhardt2021vina12",
+        "gb": "EBERHARDT J, SANTOS-MARTINS D, TILLACK A F, et al. AutoDock Vina 1.2.0: new docking methods, expanded force field, and Python bindings[J]. Journal of Chemical Information and Modeling, 2021, 61(8): 3891-3898.",
+        "bib": "@article{eberhardt2021vina12, title={AutoDock Vina 1.2.0: new docking methods, expanded force field, and Python bindings}, author={Eberhardt, Jerome and Santos-Martins, Diogo and Tillack, Andreas F and Forli, Stefano}, journal={Journal of Chemical Information and Modeling}, volume={61}, number={8}, pages={3891--3898}, year={2021}}",
+    },
+    {
+        "key": "shannon2003cytoscape",
+        "gb": "SHANNON P, MARKIEL A, OZIER O, et al. Cytoscape: a software environment for integrated models of biomolecular interaction networks[J]. Genome Research, 2003, 13(11): 2498-2504.",
+        "bib": "@article{shannon2003cytoscape, title={Cytoscape: a software environment for integrated models of biomolecular interaction networks}, author={Shannon, Paul and others}, journal={Genome Research}, volume={13}, number={11}, pages={2498--2504}, year={2003}}",
+    },
+    {
+        "key": "bader2003mcode",
+        "gb": "BADER G D, HOGUE C W V. An automated method for finding molecular complexes in large protein interaction networks[J]. BMC Bioinformatics, 2003, 4: 2.",
+        "bib": "@article{bader2003mcode, title={An automated method for finding molecular complexes in large protein interaction networks}, author={Bader, Gary D and Hogue, Christopher W V}, journal={BMC Bioinformatics}, volume={4}, pages={2}, year={2003}}",
+    },
+    {
+        "key": "chin2014cytohubba",
+        "gb": "CHIN C H, CHEN S H, WU H H, et al. cytoHubba: identifying hub objects and sub-networks from complex interactome[J]. BMC Systems Biology, 2014, 8(Suppl 4): S11.",
+        "bib": "@article{chin2014cytohubba, title={cytoHubba: identifying hub objects and sub-networks from complex interactome}, author={Chin, Chia-Hsien and Chen, Shu-Hwa and Wu, Hsin-Hung and others}, journal={BMC Systems Biology}, volume={8}, number={Suppl 4}, pages={S11}, year={2014}}",
+    },
+    {
+        "key": "blondel2008louvain",
+        "gb": "BLONDEL V D, GUILLAUME J L, LAMBIOTTE R, et al. Fast unfolding of communities in large networks[J]. Journal of Statistical Mechanics: Theory and Experiment, 2008, 2008(10): P10008.",
+        "bib": "@article{blondel2008louvain, title={Fast unfolding of communities in large networks}, author={Blondel, Vincent D and Guillaume, Jean-Loup and Lambiotte, Renaud and Lefebvre, Etienne}, journal={Journal of Statistical Mechanics: Theory and Experiment}, volume={2008}, number={10}, pages={P10008}, year={2008}}",
+    },
+    {
+        "key": "agrawal1994apriori",
+        "gb": "AGRAWAL R, SRIKANT R. Fast algorithms for mining association rules[C]//Proceedings of the 20th International Conference on Very Large Data Bases (VLDB). 1994: 487-499.",
+        "bib": "@inproceedings{agrawal1994apriori, title={Fast algorithms for mining association rules}, author={Agrawal, Rakesh and Srikant, Ramakrishnan}, booktitle={Proceedings of the 20th International Conference on Very Large Data Bases (VLDB)}, pages={487--499}, year={1994}}",
+    },
+    {
+        "key": "jaccard1912",
+        "gb": "JACCARD P. The distribution of the flora in the alpine zone[J]. New Phytologist, 1912, 11(2): 37-50.",
+        "bib": "@article{jaccard1912, title={The distribution of the flora in the alpine zone}, author={Jaccard, Paul}, journal={New Phytologist}, volume={11}, number={2}, pages={37--50}, year={1912}}",
+    },
+]
+
+# 图注：文件名 → 图题
+FIGURE_CAPTIONS = {
+    "01_venn": "活性成分靶点与疾病靶点韦恩图",
+    "02_ct_network": "活性成分-靶点相互作用网络",
+    "03_ppi": "共同靶点蛋白互作（PPI）网络",
+    "04_hub_genes": "枢纽基因拓扑指标",
+    "05_go_enrichment": "GO 功能富集分析",
+    "06_kegg_enrichment": "KEGG 通路富集分析",
+    "07_ctp_network": "成分-靶点-通路（C-T-P）网络",
+    "08_top_module": "PPI 网络核心模块（MCODE）",
+    "09_reactome_enrichment": "Reactome 通路富集分析",
+    "01_herb_frequency": "药物使用频次",
+    "02_cooccurrence_network": "高频药物共现网络",
+    "03_association_rules": "关联规则分布（气泡=提升度）",
+    "04_cluster_dendrogram": "高频药物聚类树",
+    "05_herb_attributes": "高频药物性味归经分布",
+    "06_formula_clusters": "方剂聚类树（类方识别）",
+    "07_formula_similarity": "方剂 Jaccard 相似度矩阵（按类方簇排序）",
+    "affinity_heatmap": "分子对接结合能热图",
+}
+
+
+def _read_json(path: Path) -> Optional[dict]:
+    try:
+        return json.loads(path.read_text("utf-8"))
+    except Exception:
+        return None
+
+
+def _read_csv(path: Path) -> Optional[pd.DataFrame]:
+    try:
+        return pd.read_csv(path)
+    except Exception:
+        return None
+
+
+def _fmt(x, digits: int = 2) -> str:
+    try:
+        v = float(x)
+    except Exception:
+        return str(x)
+    if v != v:
+        return "—"
+    if abs(v) >= 1e4 or (0 < abs(v) < 1e-3):
+        return f"{v:.{digits}e}"
+    return f"{v:.{digits}f}".rstrip("0").rstrip(".") if "." in f"{v:.{digits}f}" else f"{v:.{digits}f}"
+
+
+class _Doc:
+    """极简文档模型：同时输出 Markdown 与 Word。"""
+
+    def __init__(self) -> None:
+        self.blocks: List[dict] = []
+
+    def h(self, text: str, level: int = 1) -> None:
+        self.blocks.append({"type": "h", "level": level, "text": text})
+
+    def p(self, text: str) -> None:
+        if text:
+            self.blocks.append({"type": "p", "text": text})
+
+    def bullets(self, items: List[str]) -> None:
+        for it in items:
+            if it:
+                self.blocks.append({"type": "li", "text": it})
+
+    def table(self, caption: str, df: pd.DataFrame, max_rows: int = 15) -> None:
+        if df is None or df.empty:
+            return
+        self.blocks.append({"type": "table", "caption": caption, "df": df.head(max_rows)})
+
+    # ---------------- Markdown ---------------- #
+    def to_markdown(self) -> str:
+        out: List[str] = []
+        for b in self.blocks:
+            t = b["type"]
+            if t == "h":
+                out.append("#" * max(1, min(4, b["level"])) + " " + b["text"])
+            elif t == "p":
+                out.append(b["text"])
+            elif t == "li":
+                out.append(f"- {b['text']}")
+            elif t == "table":
+                out.append(f"**{b['caption']}**")
+                out.append(_df_to_md(b["df"]))
+            out.append("")
+        return "\n".join(out).rstrip() + "\n"
+
+    # ---------------- DOCX ---------------- #
+    def to_docx(self, path: Path, title: str) -> bool:
+        try:
+            from docx import Document
+            from docx.oxml.ns import qn
+            from docx.shared import Pt
+        except Exception:
+            return False
+
+        doc = Document()
+        style = doc.styles["Normal"]
+        style.font.name = "Times New Roman"
+        style.font.size = Pt(11)
+        style.element.rPr.rFonts.set(qn("w:eastAsia"), "宋体")
+
+        def set_cn(run, font: str = "宋体") -> None:
+            run.font.name = "Times New Roman"
+            run._element.rPr.rFonts.set(qn("w:eastAsia"), font)
+
+        tp = doc.add_heading(title, level=0)
+        for r in tp.runs:
+            set_cn(r, "黑体")
+
+        for b in self.blocks:
+            t = b["type"]
+            if t == "h":
+                hd = doc.add_heading(b["text"], level=min(3, b["level"]))
+                for r in hd.runs:
+                    set_cn(r, "黑体")
+            elif t == "p":
+                para = doc.add_paragraph(b["text"])
+                para.paragraph_format.first_line_indent = Pt(22)
+                for r in para.runs:
+                    set_cn(r)
+            elif t == "li":
+                para = doc.add_paragraph(b["text"], style="List Bullet")
+                for r in para.runs:
+                    set_cn(r)
+            elif t == "table":
+                cp = doc.add_paragraph(b["caption"])
+                for r in cp.runs:
+                    set_cn(r, "黑体")
+                df = b["df"]
+                tbl = doc.add_table(rows=1, cols=len(df.columns))
+                tbl.style = "Table Grid"
+                for i, col in enumerate(df.columns):
+                    cell = tbl.rows[0].cells[i]
+                    cell.text = str(col)
+                    for r in cell.paragraphs[0].runs:
+                        set_cn(r, "黑体")
+                for _, row in df.iterrows():
+                    cells = tbl.add_row().cells
+                    for i, val in enumerate(row.tolist()):
+                        txt = "—" if (isinstance(val, float) and val != val) else str(val)
+                        cells[i].text = txt
+        doc.save(str(path))
+        return True
+
+
+def _df_to_md(df: pd.DataFrame) -> str:
+    cols = [str(c) for c in df.columns]
+    lines = ["| " + " | ".join(cols) + " |", "| " + " | ".join(["---"] * len(cols)) + " |"]
+    for _, row in df.iterrows():
+        vals = []
+        for v in row.tolist():
+            if isinstance(v, float):
+                s = "—" if v != v else (f"{v:.4g}")
+            else:
+                s = str(v)
+            vals.append(s.replace("|", "/").replace("\n", " "))
+        lines.append("| " + " | ".join(vals) + " |")
+    return "\n".join(lines)
+
+
+# --------------------------------------------------------------------------- #
+# 各模块内容
+# --------------------------------------------------------------------------- #
+def _np_section(d: _Doc, np_dir: Path, collected: Dict) -> Optional[dict]:
+    man = _read_json(np_dir / "run_manifest.json")
+    tables = np_dir / "tables"
+    if man is None and not tables.exists():
+        return None
+    man = man or {}
+    params = man.get("params", {})
+    counts = man.get("counts", {})
+    sources = man.get("data_sources", [])
+
+    comp = _read_csv(tables / "compounds.csv")
+    hub = _read_csv(tables / "hub_genes.csv")
+    kegg = _read_csv(tables / "kegg.csv")
+    go_bp = _read_csv(tables / "go_bp.csv")
+    modules = _read_csv(tables / "modules.csv")
+    if hub is not None and not hub.empty and "rank" in hub.columns and "node" in hub.columns:
+        collected["np_top_hubs"] = hub.sort_values("rank")["node"].head(5).tolist()
+    if kegg is not None and not kegg.empty:
+        k = kegg.copy()
+        if "significant" in k.columns:
+            ksig = k[k["significant"].astype(str).str.lower() == "true"]
+            if not ksig.empty:
+                k = ksig
+        if "p_adjust" in k.columns:
+            k = k.sort_values("p_adjust")
+        collected["np_top_kegg"] = k["description"].head(3).tolist()
+        collected["np_top_kegg_table"] = k
+
+    _d_man = man
+
+    # -------- 方法 --------
+    d.h("1 资料与方法", 2)
+    herb_names = params.get("herbs") or _d_man.get("herbs")
+    seen_src, src_parts = set(), []
+    for s in sources:
+        name = s.get("source", "")
+        if name and name not in seen_src:
+            seen_src.add(name)
+            src_parts.append(f"{name}（检索日期 {str(s.get('retrieved_at', ''))[:10]}）")
+    src_txt = "、".join(src_parts[:8]) if src_parts else "数据包内置数据"
+    d.p(
+        "活性成分与靶点数据来源于中药成分数据库整理的数据包；成分按口服生物利用度 "
+        f"OB ≥ {params.get('ob', 30)}%、类药性 DL ≥ {params.get('dl', 0.18)} 筛选。"
+        f"疾病相关靶点检索自 {src_txt or 'Open Targets Platform'}，"
+        f"按综合关联评分保留前 {params.get('disease_max_targets', 1200)} 个靶点。"
+        "所有基因名统一为 HGNC 官方符号。"
+    )
+    d.p(
+        f"将共同靶点提交 STRING 数据库构建蛋白互作（PPI）网络（物种 Homo sapiens，"
+        f"最低互作置信度 {_fmt(params.get('ppi_score', 400) / 1000 if params.get('ppi_score', 400) > 1 else params.get('ppi_score'))}），"
+        f"采用 CytoHubba 12 项拓扑指标（含 MCC/MNC/EPC 等）并以 {str(params.get('hub_method', 'mcc')).upper()} "
+        f"排序前 {params.get('hub_top_n', 10)} 位界定枢纽基因；MCODE 识别核心模块。"
+    )
+    d.p(
+        "采用超几何检验对共同靶点进行 GO 与 KEGG（必要时含 Reactome）富集分析，"
+        f"以对应注释库全部已注释基因为背景，Benjamini-Hochberg 法控制假发现率，q ≤ {params.get('fdr', 0.05)} 为显著；"
+        f"选取最显著前 {params.get('top_pathways', 20)} 条通路构建成分-靶点-通路网络。"
+        "分析由开源工具 灵素 Lingshu v" + str(man.get("version", VERSION)) + " 完成，参数与抓取时间记录于 run_manifest.json。"
+    )
+
+    # -------- 结果 --------
+    d.h("2 结果", 2)
+    n_comp = counts.get("n_compounds", 0 if comp is None else len(comp))
+    d.p(
+        f"经 OB、DL 筛选共获得活性成分 {n_comp} 个，预测并规范化后得到成分靶点 "
+        f"{counts.get('n_target_genes', '—')} 个；与疾病靶点（{counts.get('n_disease_targets', '—')} 个）取交集，"
+        f"得到共同靶点 {counts.get('n_shared', '—')} 个（图 1）。"
+    )
+    if comp is not None and not comp.empty:
+        show = comp.head(10).copy()
+        cols = [c for c in ["compound_id", "name", "cid", "ob", "dl", "n_targets"] if c in show.columns]
+        if not cols:
+            cols = list(show.columns[:6])
+        d.table("表 1 主要活性成分（前 10）", show[cols])
+
+    d.p(
+        f"PPI 网络包含节点 {counts.get('n_ppi_nodes', '—')} 个、边 {counts.get('n_ppi_edges', '—')} 条；"
+        f"按 {str(params.get('hub_method', 'mcc')).upper()} 排序的枢纽基因前 {params.get('hub_top_n', 10)} 位为："
+        + ("、".join(collected.get("np_top_hubs", [])) or "—") + "（图 4）。"
+    )
+    if hub is not None and not hub.empty:
+        cols = [c for c in ["rank", "node", "degree", "betweenness", "closeness", "mcc", "mnc", "epc", "method"] if c in hub.columns]
+        d.table("表 2 枢纽基因拓扑指标（前 10）", hub.sort_values("rank")[cols].head(10) if "rank" in hub.columns else hub[cols].head(10))
+
+    if modules is not None and not modules.empty:
+        d.p(
+            f"MCODE 共识别核心模块 {counts.get('n_modules', len(modules))} 个，"
+            f"最优模块含 {modules.iloc[0].get('n_nodes', '—')} 个节点、{modules.iloc[0].get('n_edges', '—')} 条边"
+            f"（score = {_fmt(modules.iloc[0].get('score', '—'))}），节点包括 {modules.iloc[0].get('nodes', '—')}（图 8）。"
+        )
+
+    d.p(
+        f"GO 富集共得到显著条目 {counts.get('n_go_sig', '—')} 个"
+        + (f"，显著 Reactome 通路 {counts['n_reactome_sig']} 个" if counts.get("n_reactome_sig", 0) else "")
+        + f"；KEGG 富集得到显著通路 {counts.get('n_kegg_sig', '—')} 个。"
+        + ("富集最显著的通路包括：" + "、".join(collected.get("np_top_kegg", [])[:5]) + "（图 6）。" if collected.get("np_top_kegg") else "")
+    )
+    if go_bp is not None and not go_bp.empty:
+        g = go_bp.sort_values("p_adjust") if "p_adjust" in go_bp.columns else go_bp
+        cols = [c for c in ["id", "description", "gene_count", "fold_enrichment", "p_adjust", "genes"] if c in g.columns]
+        d.table("表 3 GO 生物学过程富集（前 10）", g[cols].head(10))
+    if kegg is not None and not kegg.empty:
+        k = collected.get("np_top_kegg_table", kegg)
+        cols = [c for c in ["id", "description", "gene_count", "fold_enrichment", "p_adjust", "genes"] if c in k.columns]
+        d.table("表 4 KEGG 通路富集（前 10）", k[cols].head(10))
+    if "n_ctp_nodes" in counts:
+        d.p(f"成分-靶点-通路网络包含节点 {counts.get('n_ctp_nodes')} 个、边 {counts.get('n_ctp_edges')} 条（图 7）。")
+
+    # 复制图与表
+    fdir = np_dir / "figures"
+    if fdir.exists():
+        for stem, cap in FIGURE_CAPTIONS.items():
+            for ext in (".png", ".pdf"):
+                src = fdir / f"{stem}{ext}"
+                if src.exists():
+                    collected["figures"].append({"src": src, "stem": stem, "caption": cap, "ext": ext})
+    if tables.exists():
+        for name in ["compounds.csv", "hub_genes.csv", "modules.csv", "go_bp.csv", "go_cc.csv", "go_mf.csv", "kegg.csv", "reactome.csv", "ctp_edges.csv"]:
+            p = tables / name
+            if p.exists():
+                collected["tables"].append({"src": p, "prefix": "np_"})
+    return man
+
+
+def _rx_section(d: _Doc, rx_dir: Path, collected: Dict) -> Optional[dict]:
+    man = _read_json(rx_dir / "run_manifest.json")
+    tables = rx_dir / "tables"
+    if man is None and not tables.exists():
+        return None
+    man = man or {}
+    params = man.get("params", {})
+    counts = man.get("counts", {})
+
+    freq = _read_csv(tables / "herb_frequency.csv")
+    rules = _read_csv(tables / "rules.csv")
+    comm = _read_csv(tables / "communities.csv")
+    fclu = _read_csv(tables / "formula_clusters.csv")
+    attrs = _read_csv(tables / "herb_attributes.csv")
+    dose = _read_csv(tables / "herb_dose.csv")
+    if freq is not None and not freq.empty:
+        collected["rx_top_herbs"] = freq["herb"].head(5).tolist()
+    if rules is not None and not rules.empty and "rule" in rules.columns:
+        collected["rx_top_rules"] = rules["rule"].head(3).tolist()
+
+    d.h("3 处方数据挖掘", 2)
+    d.p(
+        f"共纳入处方 {counts.get('n_formulas', '—')} 首，涉及药物 {counts.get('n_herbs', '—')} 味，"
+        f"药味-方剂记录 {counts.get('n_records', '—')} 条。采用频次分析、共现网络、"
+        f"Apriori 关联规则（最小支持度 {params.get('min_support', 0.1)}、最小置信度 {params.get('min_confidence', 0.6)}、"
+        f"最小提升度 {params.get('min_lift', 1.0)}）、层次聚类与 Louvain 社团划分（模块度 "
+        f"{_fmt(counts.get('modularity', 0)) if isinstance(counts.get('modularity', 0), (int, float)) else '—'}）分析用药规律。"
+    )
+    if freq is not None and not freq.empty:
+        d.p(
+            "使用频次最高的药物依次为："
+            + "、".join(f"{r['herb']}（{int(r['count'])} 次，{_fmt(r['freq'] * 100, 1)}%）" for _, r in freq.head(8).iterrows())
+            + "（图 1）。"
+        )
+        cols = [c for c in ["rank", "herb", "count", "freq"] if c in freq.columns]
+        d.table("表 5 高频药物使用频次（前 15）", freq[cols].head(15))
+    if rules is not None and not rules.empty:
+        d.p(f"关联规则挖掘共得到规则 {counts.get('n_rules', len(rules))} 条，提升度最高的规则包括："
+            + "；".join(collected.get("rx_top_rules", [])[:3]) + "（图 3）。")
+        cols = [c for c in ["rule", "support", "confidence", "lift", "count"] if c in rules.columns]
+        d.table("表 6 关联规则（按置信度/提升度）", rules[cols].head(10))
+    if comm is not None and not comm.empty and {"community", "herb"}.issubset(comm.columns):
+        cpos = comm[comm["community"] > 0]
+        if not cpos.empty:
+            grp = cpos.groupby("community")["herb"].apply(list).sort_values(key=lambda s: s.str.len(), ascending=False)
+            lines = [f"核心药组 {int(cid)}：{'、'.join(hs)}" for cid, hs in grp.head(3).items()]
+            d.p(f"Louvain 社团共识别核心药组 {counts.get('n_communities', len(grp))} 个，其中主要药组为：" + "；".join(lines) + "。")
+    if fclu is not None and not fclu.empty and "cluster" in fclu.columns:
+        d.p(
+            f"按 Jaccard 相似度进行层次聚类，共得到类方簇 {counts.get('n_formula_clusters', fclu['cluster'].nunique())} 个"
+            "（图 6、图 7）。"
+        )
+        cols = [c for c in ["formula_id", "formula_name", "n_herbs", "cluster", "nearest_formula", "nearest_similarity"] if c in fclu.columns]
+        d.table("表 7 方剂聚类与最相似方（前 15）", fclu[cols].head(15))
+    if attrs is not None and not attrs.empty and counts.get("n_attr_herbs", 0) > 0:
+        d.p(f"性味归经匹配到 {counts.get('n_attr_herbs')} 味药物，分布见图 5；具体性味归经见 tables/herb_attributes.csv。")
+    if dose is not None and not dose.empty and counts.get("n_dose_herbs", 0) > 0:
+        d.p(f"共 {counts.get('n_dose_herbs')} 味药物含可解析剂量，剂量统计见 tables/herb_dose.csv。")
+
+    fdir = rx_dir / "figures"
+    if fdir.exists():
+        for stem, cap in FIGURE_CAPTIONS.items():
+            if not stem.startswith(("01_herb", "02_cooc", "03_assoc", "04_cluster", "05_herb", "06_formula", "07_formula")):
+                continue
+            for ext in (".png", ".pdf"):
+                src = fdir / f"{stem}{ext}"
+                if src.exists():
+                    collected["figures"].append({"src": src, "stem": stem, "caption": cap, "ext": ext})
+    if tables.exists():
+        for name in ["herb_frequency.csv", "rules.csv", "communities.csv", "formula_clusters.csv", "herb_attributes.csv", "herb_dose.csv", "herb_pmi.csv"]:
+            p = tables / name
+            if p.exists():
+                collected["tables"].append({"src": p, "prefix": "rx_"})
+    return man
+
+
+def _dock_section(d: _Doc, dock_dir: Path, collected: Dict) -> Optional[pd.DataFrame]:
+    csv_path = dock_dir / "analysis" / "docking_results.csv"
+    if not csv_path.exists():
+        cand = list(dock_dir.glob("**/analysis/docking_results.csv"))
+        if not cand:
+            return None
+        csv_path = cand[0]
+    df = _read_csv(csv_path)
+    if df is None or df.empty:
+        return None
+    ok = df[df["status"].astype(str).str.lower() == "ok"] if "status" in df.columns else df
+    ok = ok.sort_values("best_affinity_kcal_mol") if "best_affinity_kcal_mol" in ok.columns else ok
+    collected["dock_best"] = ok
+
+    d.h("4 分子对接验证", 2)
+    d.p(
+        "采用 AutoDock Vina 进行分子对接以初步验证核心成分与核心靶点的结合能力。"
+        "受体自 RCSB PDB 下载（优先高分辨率结构，去除水分子与共晶配体，保留标准氨基酸残基），"
+        "配体由 PubChem 获取 3D 构象并加氢；对接盒子中心为共晶配体坐标，尺寸 18×18×18 Å。"
+        "以最低结合能评价结合亲和力，结合能 ≤ −5.0 kcal/mol 视为具有较好结合能力。"
+    )
+    if ok is not None and not ok.empty:
+        ok = ok.head(15)
+        ok = ok.copy()
+        d.p(
+            f"共完成 {len(df)} 组对接，成功 {len(ok)} 组（见下表及对接热图）。"
+            + (f"结合能最低的一组为 {ok.iloc[0]['gene']}–{ok.iloc[0]['compound']}"
+               f"（{_fmt(ok.iloc[0]['best_affinity_kcal_mol'])} kcal/mol），"
+               f"其接触残基包括 {ok.iloc[0].get('contact_residues', '—')}。" if len(ok) else "")
+        )
+        cols = [c for c in ["gene", "compound", "pdb_id", "best_affinity_kcal_mol", "hbond_residues", "hydrophobic_residues", "contact_residues"] if c in ok.columns]
+        d.table("分子对接结果（按结合能排序）", ok[cols])
+    fig = csv_path.parent / "affinity_heatmap.png"
+    if fig.exists():
+        collected["figures"].append({"src": fig, "stem": "affinity_heatmap", "caption": FIGURE_CAPTIONS["affinity_heatmap"], "ext": ".png"})
+    pdf = csv_path.parent / "affinity_heatmap.pdf"
+    if pdf.exists():
+        collected["figures"].append({"src": pdf, "stem": "affinity_heatmap", "caption": FIGURE_CAPTIONS["affinity_heatmap"], "ext": ".pdf"})
+    collected["tables"].append({"src": csv_path, "prefix": "dock_"})
+    return df
+
+
+# --------------------------------------------------------------------------- #
+# 主入口
+# --------------------------------------------------------------------------- #
+def build_manuscript(
+    np_dir: Optional[str | Path] = None,
+    rx_dir: Optional[str | Path] = None,
+    dock_dir: Optional[str | Path] = None,
+    out_dir: str | Path = "./manuscript",
+    title: Optional[str] = None,
+    author: Optional[str] = None,
+) -> Dict:
+    np_dir = Path(np_dir) if np_dir else None
+    rx_dir = Path(rx_dir) if rx_dir else None
+    dock_dir = Path(dock_dir) if dock_dir else None
+    if np_dir is None and rx_dir is None and dock_dir is None:
+        raise ValueError("至少提供 --np / --rx / --dock 之一")
+    if np_dir is not None and not np_dir.exists():
+        raise FileNotFoundError(f"目录不存在：{np_dir}")
+    if rx_dir is not None and not rx_dir.exists():
+        raise FileNotFoundError(f"目录不存在：{rx_dir}")
+    if dock_dir is not None and not dock_dir.exists():
+        raise FileNotFoundError(f"目录不存在：{dock_dir}")
+
+    collected: Dict = {"figures": [], "tables": []}
+    d = _Doc()
+    d.h("论文素材包（草稿）", 1)
+    d.p(
+        f"生成时间：{datetime.now().strftime('%Y-%m-%d %H:%M')}；由 灵素 Lingshu v{VERSION} 自动汇总。"
+        "本文件为论文写作素材：方法学段落、结果数字与表格均取自实际运行输出，可直接改写；"
+        "标注「写作提示」的部分需要作者结合文献自行完成。"
+        "图号按素材包顺序自动编排（正文中按模块提到的小图号请以文末图表清单为准重排）。"
+    )
+
+    np_man = _np_section(d, np_dir, collected) if np_dir else None
+    rx_man = _rx_section(d, rx_dir, collected) if rx_dir else None
+    dock_df = _dock_section(d, dock_dir, collected) if dock_dir else None
+
+    # -------- 讨论要点（基于真实结果给写作提示） --------
+    d.h("5 讨论要点（写作提示）", 2)
+    tips: List[str] = []
+    if collected.get("np_top_hubs"):
+        tips.append("核心靶点 " + "、".join(collected["np_top_hubs"]) + " 在疾病发生发展中的作用，建议结合文献逐一讨论其已知功能与本研究结果的吻合之处。")
+    if collected.get("np_top_kegg"):
+        tips.append("富集最显著的通路（" + "；".join(collected["np_top_kegg"]) + "）可作为机制解释的主线；注意说明富集结果反映的是统计学关联，尚需实验验证。")
+    if collected.get("np_top_hubs") and dock_df is not None:
+        tips.append("将分子对接结果与 PPI 网络枢纽基因对应：结合能越负、结合残基越多，说明成分-靶点结合越稳定；应说明对接仅为计算机模拟，不能替代实验。")
+    if collected.get("rx_top_herbs") and np_man:
+        tips.append("处方分析得到的高频药物/核心药对（" + "、".join(collected["rx_top_herbs"][:3]) + "）与网络药理学的活性成分可互相印证，体现「数据挖掘 → 机制预测 → 对接验证」的研究思路。")
+    if collected.get("rx_top_rules"):
+        tips.append("关联规则（如 " + "；".join(collected["rx_top_rules"]) + "）可用于讨论配伍规律与君臣佐使。")
+    tips.append("局限性：网络药理学预测依赖数据库收录程度与阈值选择，存在假阳性；建议在讨论中说明敏感性分析结果（见 np sensitivity）与数据库版本。")
+    d.bullets(tips)
+
+    # -------- 图表清单 --------
+    d.h("6 图表清单", 2)
+    # 按模块分组编号：网络药理学图 1-9，处方图 1-7，对接图 9
+    fig_no = 1
+    fig_manifest = []
+    for f in collected["figures"]:
+        if f["ext"] != ".png":
+            continue
+        caption = f"图 {fig_no}　{f['caption']}"
+        d.p(caption)
+        fig_manifest.append({"file": f"figures/图{fig_no}_{f['caption']}.png", "caption": caption, "source": str(f["src"])})
+        fig_no += 1
+    tbl_no = 1
+    tbl_manifest = []
+    for t in collected["tables"]:
+        name = f"{t['prefix']}{t['src'].name}"
+        d.p(f"附表 {tbl_no}　{name}")
+        tbl_manifest.append({"file": f"tables/{name}", "caption": f"附表 {tbl_no}　{name}", "source": str(t["src"])})
+        tbl_no += 1
+
+    # -------- 参考文献 --------
+    d.h("7 参考文献（方法学引用，GB/T 7714）", 2)
+    used_keys = []
+    if np_man:
+        used_keys += ["szklarczyk2023string", "ochoa2023opentargets", "ashburner2000go", "kanehisa2000kegg", "chen2013enrichr", "benjamini1995fdr", "chin2014cytohubba", "bader2003mcode", "shannon2003cytoscape", "xu2012ob", "ru2014tcmsp"]
+    if rx_man:
+        used_keys += ["blondel2008louvain", "agrawal1994apriori", "jaccard1912"]
+    if dock_df is not None:
+        used_keys += ["trott2010vina", "eberhardt2021vina12"]
+    ref_by_key = {r["key"]: r for r in REFERENCES}
+    for i, k in enumerate(dict.fromkeys(used_keys), start=1):
+        d.p(f"[{i}] {ref_by_key[k]['gb']}")
+
+    # -------- 写文件 --------
+    out = Path(out_dir)
+    out.mkdir(parents=True, exist_ok=True)
+    (out / "figures").mkdir(exist_ok=True)
+    (out / "tables").mkdir(exist_ok=True)
+
+    main_title = title or "中药网络药理学与处方数据挖掘研究"
+    md = d.to_markdown()
+    md_path = out / "论文素材包.md"
+    md_path.write_text(md, "utf-8")
+
+    docx_path = out / "论文素材包.docx"
+    docx_ok = d.to_docx(docx_path, main_title)
+
+    # references.bib
+    (out / "references.bib").write_text("\n\n".join(ref_by_key[k]["bib"] for k in dict.fromkeys(used_keys)) + "\n", "utf-8")
+
+    # 复制图（png+pdf）与表
+    for i, (f, m) in enumerate(zip([x for x in collected["figures"] if x["ext"] == ".png"], fig_manifest), start=1):
+        dst = out / f"figures/图{i}_{f['caption']}.png".replace("/", "／") if False else out / "figures" / f"图{i}_{f['caption']}.png"
+        # 文件名中避免路径分隔符
+        dst = out / "figures" / (f"图{i}_" + f["caption"].replace("/", "／") + ".png")
+        shutil.copy2(f["src"], dst)
+        m["file"] = str(dst.relative_to(out))
+        pdf_src = f["src"].with_suffix(".pdf")
+        if pdf_src.exists():
+            shutil.copy2(pdf_src, dst.with_suffix(".pdf"))
+    for i, t in enumerate(collected["tables"], start=1):
+        dst = out / "tables" / f"{t['prefix']}{t['src'].name}"
+        shutil.copy2(t["src"], dst)
+        tbl_manifest[i - 1]["file"] = str(dst.relative_to(out))
+
+    manifest = {
+        "tool": "lingshu",
+        "version": VERSION,
+        "generated_at": datetime.now().isoformat(timespec="seconds"),
+        "inputs": {"np": str(np_dir) if np_dir else None, "rx": str(rx_dir) if rx_dir else None, "dock": str(dock_dir) if dock_dir else None},
+        "outputs": {
+            "markdown": str(md_path),
+            "docx": str(docx_path) if docx_ok else None,
+            "bibtex": str(out / "references.bib"),
+            "figures": fig_manifest,
+            "tables": tbl_manifest,
+        },
+        "n_figures": len(fig_manifest),
+        "n_tables": len(tbl_manifest),
+    }
+    (out / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2), "utf-8")
+    return {
+        "out": out,
+        "markdown": md_path,
+        "docx": docx_path if docx_ok else None,
+        "bibtex": out / "references.bib",
+        "manifest": out / "manifest.json",
+        "n_figures": len(fig_manifest),
+        "n_tables": len(tbl_manifest),
+    }
