@@ -1,0 +1,458 @@
+"""本地 Web 界面（零依赖，stdlib http.server）。
+
+用法：
+    lingshu ui                 # 打开 http://127.0.0.1:8765
+    lingshu ui --port 9000
+
+设计原则：不需要装任何前端框架、不需要联网加载 JS/CSS（全部内联），
+一个 HTML 文件 + 几个 JSON 接口。跑完直接在页面里看报告。
+"""
+
+from __future__ import annotations
+
+import json
+import threading
+import time
+import webbrowser
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import unquote, urlparse
+
+OUT_ROOT = Path.cwd() / "lingshu_ui_runs"
+_LOCK = threading.Lock()
+
+_PAGE = r"""<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>灵素 Lingshu · 中药网络药理学与处方分析</title>
+<style>
+  :root{--ink:#1b1f24;--sub:#5b6672;--line:#e3e8ee;--accent:#3C5488;--bg:#f6f8fa;--ok:#2e7d32;--warn:#c62828}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.7 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif}
+  .wrap{max-width:1080px;margin:0 auto;padding:28px 20px 60px}
+  h1{font-size:26px;margin:0 0 4px}
+  .sub{color:var(--sub);margin-bottom:22px}
+  .tabs{display:flex;gap:8px;margin-bottom:16px}
+  .tab{padding:9px 18px;border-radius:10px 10px 0 0;border:1px solid var(--line);background:#fff;cursor:pointer;font-size:14px}
+  .tab.on{background:var(--accent);color:#fff;border-color:var(--accent)}
+  .card{background:#fff;border:1px solid var(--line);border-radius:12px;padding:20px 22px;margin-bottom:16px}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px}
+  label{display:block;font-size:13px;color:var(--sub);margin-bottom:4px}
+  input,select,textarea{width:100%;padding:9px 11px;border:1px solid var(--line);border-radius:8px;font:inherit;background:#fff}
+  textarea{min-height:120px;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px}
+  .row{display:flex;gap:10px;align-items:center;margin-top:16px;flex-wrap:wrap}
+  button{padding:10px 22px;border:0;border-radius:9px;background:var(--accent);color:#fff;font:inherit;cursor:pointer}
+  button.ghost{background:#eef1f6;color:var(--ink)}
+  button:disabled{opacity:.55;cursor:not-allowed}
+  .hint{font-size:12.5px;color:var(--sub)}
+  .kpis{display:flex;gap:12px;flex-wrap:wrap;margin:14px 0}
+  .kpi{background:#f2f5fa;border-radius:10px;padding:10px 16px;min-width:96px}
+  .kpi b{display:block;font-size:20px;color:var(--accent)}
+  .kpi span{font-size:12px;color:var(--sub)}
+  iframe{width:100%;height:760px;border:1px solid var(--line);border-radius:10px;background:#fff}
+  .err{color:var(--warn);white-space:pre-wrap;font-size:13px}
+  .spin{display:inline-block;width:14px;height:14px;border:2px solid #cfd8e3;border-top-color:var(--accent);border-radius:50%;animation:s 0.8s linear infinite;vertical-align:-2px;margin-right:6px}
+  @keyframes s{to{transform:rotate(360deg)}}
+  details{margin-top:10px}
+  summary{cursor:pointer;color:var(--accent);font-size:13.5px}
+  code{background:#eef1f6;padding:1px 5px;border-radius:4px;font-size:12.5px}
+</style></head>
+<body><div class="wrap">
+<h1>灵素 Lingshu</h1>
+<div class="sub">开源的中药网络药理学 + 中药处方分析引擎 · 本地运行，数据不出本机</div>
+
+<div class="tabs">
+  <button class="tab on" id="tabNP" onclick="showTab('np')">① 网络药理学</button>
+  <button class="tab" id="tabRX" onclick="showTab('rx')">② 处方分析</button>
+</div>
+
+<!-- ============ 网络药理学 ============ -->
+<div id="panelNP">
+<div class="card">
+  <div class="grid">
+    <div>
+      <label>数据包（内置或目录路径）</label>
+      <input id="npPack" value="demo_huangqi_danshen">
+      <div class="hint">内置：demo_huangqi_danshen；也可填 <code>lingshu data import</code> 生成的数据包目录</div>
+    </div>
+    <div>
+      <label>药材（逗号分隔，留空=整包）</label>
+      <input id="npHerbs" placeholder="黄芪,丹参">
+    </div>
+    <div>
+      <label>疾病（Open Targets 英文名）</label>
+      <input id="npDisease" value="diabetic nephropathy">
+    </div>
+  </div>
+  <details>
+    <summary>高级参数（可选）</summary>
+    <div class="grid" style="margin-top:10px">
+      <div><label>OB 阈值 %</label><input id="npOb" type="number" step="0.1" value="30"></div>
+      <div><label>DL 阈值</label><input id="npDl" type="number" step="0.01" value="0.18"></div>
+      <div><label>STRING 置信度 ×1000</label><input id="npPpi" type="number" value="400"></div>
+      <div><label>枢纽基因指标</label>
+        <select id="npHubMethod">
+          <option value="mcc">MCC（最大团中心性）</option><option value="mnc">MNC</option>
+          <option value="dmnc">DMNC</option><option value="epc">EPC</option>
+          <option value="degree">Degree</option><option value="betweenness">Betweenness</option>
+          <option value="closeness">Closeness</option><option value="bottleneck">Bottleneck</option>
+          <option value="eccentricity">EcCentricity</option><option value="radiality">Radiality</option>
+          <option value="stress">Stress</option><option value="clustering">Clustering</option>
+          <option value="consensus">Consensus（多指标投票）</option>
+        </select>
+      </div>
+      <div><label>枢纽基因数</label><input id="npHubN" type="number" value="10"></div>
+      <div><label>FDR 阈值</label><input id="npFdr" type="number" step="0.01" value="0.05"></div>
+    </div>
+  </details>
+  <div class="row">
+    <button id="btnNP" onclick="runNP()">开始分析</button>
+    <span class="hint" id="npState"></span>
+  </div>
+</div>
+</div>
+
+<!-- ============ 处方分析 ============ -->
+<div id="panelRX" style="display:none">
+<div class="card">
+  <div class="grid">
+    <div>
+      <label>方剂数据（CSV / XLSX）</label>
+      <input type="file" id="rxFile" accept=".csv,.xlsx,.xls" onchange="loadRxFile(this)">
+      <div class="hint">长表两列：<code>formula_id,herb</code>；也支持宽表（方名 + 药1、药2…）</div>
+    </div>
+    <div>
+      <label>或直接粘贴 CSV 文本</label>
+      <textarea id="rxText" placeholder="formula_id,herb
+F01,人参
+F01,白术"></textarea>
+    </div>
+  </div>
+  <div class="row">
+    <button class="ghost" onclick="loadDemoRx()">填入内置 30 首安神方</button>
+  </div>
+  <details>
+    <summary>高级参数（可选）</summary>
+    <div class="grid" style="margin-top:10px">
+      <div><label>最小支持度</label><input id="rxSupport" type="number" step="0.01" value="0.10"></div>
+      <div><label>最小置信度</label><input id="rxConf" type="number" step="0.01" value="0.60"></div>
+      <div><label>最小提升度</label><input id="rxLift" type="number" step="0.1" value="1.0"></div>
+      <div><label>共现最小次数</label><input id="rxMinCount" type="number" value="3"></div>
+    </div>
+  </details>
+  <div class="row">
+    <button id="btnRX" onclick="runRX()">开始分析</button>
+    <span class="hint" id="rxState"></span>
+  </div>
+</div>
+</div>
+
+<!-- ============ 结果 ============ -->
+<div class="card" id="resultCard" style="display:none">
+  <h3 style="margin:0 0 6px" id="resultTitle">结果</h3>
+  <div class="kpis" id="kpis"></div>
+  <div id="resultErr" class="err"></div>
+  <iframe id="reportFrame" style="display:none"></iframe>
+  <div class="row" id="resultLinks"></div>
+</div>
+
+</div>
+<script>
+function showTab(which){
+  const np = which === 'np';
+  document.getElementById('panelNP').style.display = np ? '' : 'none';
+  document.getElementById('panelRX').style.display = np ? 'none' : '';
+  document.getElementById('tabNP').classList.toggle('on', np);
+  document.getElementById('tabRX').classList.toggle('on', !np);
+}
+function esc(s){ return String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+function kpi(el, items){
+  document.getElementById('kpis').innerHTML = items.map(([k,v]) =>
+    `<div class="kpi"><b>${esc(v)}</b><span>${esc(k)}</span></div>`).join('');
+}
+async function postJSON(url, body){
+  const r = await fetch(url, {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body)});
+  return await r.json();
+}
+async function runNP(){
+  const btn = document.getElementById('btnNP'), st = document.getElementById('npState');
+  btn.disabled = true; st.innerHTML = '<span class="spin"></span>正在分析，首次运行需联网抓数据，可能要 1–3 分钟…';
+  document.getElementById('resultErr').textContent = '';
+  document.getElementById('resultCard').style.display = '';
+  try{
+    const res = await postJSON('/api/np', {
+      pack: document.getElementById('npPack').value,
+      herbs: document.getElementById('npHerbs').value,
+      disease: document.getElementById('npDisease').value,
+      ob: +document.getElementById('npOb').value,
+      dl: +document.getElementById('npDl').value,
+      ppi_score: +document.getElementById('npPpi').value,
+      hub_method: document.getElementById('npHubMethod').value,
+      hub_n: +document.getElementById('npHubN').value,
+      fdr: +document.getElementById('npFdr').value
+    });
+    if(!res.ok){ document.getElementById('resultErr').textContent = res.error || '运行失败'; btn.disabled=false; st.textContent=''; return; }
+    document.getElementById('resultTitle').textContent = '网络药理学结果 · ' + res.name;
+    kpi(document.getElementById('kpis'), res.kpis);
+    document.getElementById('reportFrame').src = res.report_url;
+    document.getElementById('reportFrame').style.display = '';
+    document.getElementById('resultLinks').innerHTML =
+      `<a href="${res.report_url}" target="_blank"><button class="ghost">新窗口打开报告</button></a>`;
+    st.textContent = '完成 ✓';
+  }catch(e){ document.getElementById('resultErr').textContent = String(e); st.textContent=''; }
+  btn.disabled = false;
+}
+function loadRxFile(input){
+  const f = input.files[0]; if(!f) return;
+  const rd = new FileReader();
+  rd.onload = () => { document.getElementById('rxText').value = rd.result; };
+  if(f.name.endsWith('.xlsx') || f.name.endsWith('.xls')){ document.getElementById('rxText').value=''; }
+  rd.readAsText(f);
+}
+function loadDemoRx(){
+  document.getElementById('rxText').value = `formula_id,formula_name,herb
+F01,四君子汤,人参
+F01,四君子汤,白术
+F01,四君子汤,茯苓
+F01,四君子汤,甘草
+F02,四物汤,熟地黄
+F02,四物汤,当归
+F02,四物汤,白芍
+F02,四物汤,川芎
+F03,归脾汤,人参
+F03,归脾汤,黄芪
+F03,归脾汤,当归
+F03,归脾汤,酸枣仁
+F03,归脾汤,远志
+F04,酸枣仁汤,酸枣仁
+F04,酸枣仁汤,甘草
+F04,酸枣仁汤,知母
+F04,酸枣仁汤,茯苓
+F04,酸枣仁汤,川芎
+F05,天王补心丹,人参
+F05,天王补心丹,酸枣仁
+F05,天王补心丹,远志
+F05,天王补心丹,麦冬`;
+}
+async function runRX(){
+  const btn = document.getElementById('btnRX'), st = document.getElementById('rxState');
+  btn.disabled = true; st.innerHTML = '<span class="spin"></span>正在分析…';
+  document.getElementById('resultErr').textContent = '';
+  document.getElementById('resultCard').style.display = '';
+  try{
+    const res = await postJSON('/api/rx', {
+      csv_text: document.getElementById('rxText').value,
+      min_support: +document.getElementById('rxSupport').value,
+      min_confidence: +document.getElementById('rxConf').value,
+      min_lift: +document.getElementById('rxLift').value,
+      min_count: +document.getElementById('rxMinCount').value
+    });
+    if(!res.ok){ document.getElementById('resultErr').textContent = res.error || '运行失败'; btn.disabled=false; st.textContent=''; return; }
+    document.getElementById('resultTitle').textContent = '处方分析结果 · ' + res.name;
+    kpi(document.getElementById('kpis'), res.kpis);
+    document.getElementById('reportFrame').src = res.report_url;
+    document.getElementById('reportFrame').style.display = '';
+    document.getElementById('resultLinks').innerHTML =
+      `<a href="${res.report_url}" target="_blank"><button class="ghost">新窗口打开报告</button></a>`;
+    st.textContent = '完成 ✓';
+  }catch(e){ document.getElementById('resultErr').textContent = String(e); st.textContent=''; }
+  btn.disabled = false;
+}
+</script>
+</body></html>
+"""
+
+
+def _serve_file(path: Path, base: Path):
+    """返回 (bytes, content_type) 或 None。禁止越界。"""
+    try:
+        p = path.resolve()
+        base = base.resolve()
+        if base not in p.parents and p != base:
+            return None
+        if not p.is_file():
+            return None
+        data = p.read_bytes()
+        ext = p.suffix.lower()
+        ctype = {
+            ".html": "text/html; charset=utf-8",
+            ".css": "text/css; charset=utf-8",
+            ".js": "application/javascript; charset=utf-8",
+            ".png": "image/png",
+            ".jpg": "image/jpeg",
+            ".svg": "image/svg+xml",
+            ".pdf": "application/pdf",
+            ".csv": "text/csv; charset=utf-8",
+            ".json": "application/json; charset=utf-8",
+            ".md": "text/markdown; charset=utf-8",
+            ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        }.get(ext, "application/octet-stream")
+        return data, ctype
+    except Exception:
+        return None
+
+
+class Handler(BaseHTTPRequestHandler):
+    server_version = "LingshuUI/1.0"
+
+    def log_message(self, fmt, *args):  # 静音访问日志，保持终端清爽
+        pass
+
+    # ---------- helpers ----------
+    def _send(self, code: int, body: bytes, ctype: str = "text/plain; charset=utf-8"):
+        self.send_response(code)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _json(self, obj, code: int = 200):
+        self._send(code, json.dumps(obj, ensure_ascii=False).encode("utf-8"), "application/json; charset=utf-8")
+
+    def _read_json(self) -> dict:
+        n = int(self.headers.get("Content-Length", 0))
+        raw = self.rfile.read(n) if n else b"{}"
+        try:
+            return json.loads(raw.decode("utf-8"))
+        except Exception:
+            return {}
+
+    # ---------- routes ----------
+    def do_GET(self):
+        parsed = urlparse(self.path)
+        path = unquote(parsed.path)
+
+        if path in ("/", "/index.html"):
+            self._send(200, _PAGE.encode("utf-8"), "text/html; charset=utf-8")
+            return
+
+        if path.startswith("/files/"):
+            rel = path[len("/files/"):]
+            got = _serve_file(OUT_ROOT / rel, OUT_ROOT)
+            if got:
+                self._send(200, got[0], got[1])
+            else:
+                self._send(404, b"not found")
+            return
+
+        self._send(404, b"not found")
+
+    def do_POST(self):
+        parsed = urlparse(self.path)
+        if parsed.path == "/api/np":
+            self._handle_np(self._read_json())
+        elif parsed.path == "/api/rx":
+            self._handle_rx(self._read_json())
+        else:
+            self._send(404, b"not found")
+
+    # ---------- api ----------
+    def _handle_np(self, body: dict):
+        from .datasets import load_pack
+        from .pipeline import NPOptions, run_np
+
+        try:
+            pack_name = (body.get("pack") or "demo_huangqi_danshen").strip()
+            raw_herbs = str(body.get("herbs", ""))
+            for sep in ("，", "、", ";", "；"):
+                raw_herbs = raw_herbs.replace(sep, ",")
+            herbs = [h.strip() for h in raw_herbs.split(",") if h.strip()]
+            disease = (body.get("disease") or "diabetic nephropathy").strip()
+            name = f"np_{time.strftime('%Y%m%d_%H%M%S')}"
+            out = OUT_ROOT / name
+            OUT_ROOT.mkdir(parents=True, exist_ok=True)
+
+            with _LOCK:
+                pack = load_pack(pack_name)
+                opt = NPOptions(
+                    pack=pack,
+                    herbs=herbs,
+                    disease=disease,
+                    out=out,
+                    ob=float(body.get("ob", 30)),
+                    dl=float(body.get("dl", 0.18)),
+                    ppi_score=int(body.get("ppi_score", 400)),
+                    hub_n=int(body.get("hub_n", 10)),
+                    hub_method=str(body.get("hub_method", "mcc")),
+                    fdr=float(body.get("fdr", 0.05)),
+                )
+                res = run_np(opt)
+            c = res["ctx"]["counts"]
+            self._json(
+                {
+                    "ok": True,
+                    "name": name,
+                    "report_url": f"/files/{name}/report.html",
+                    "kpis": [
+                        ("活性成分", c["n_compounds"]),
+                        ("成分靶点", c["n_target_genes"]),
+                        ("疾病靶点", c["n_disease_targets"]),
+                        ("共同靶点", c["n_shared"]),
+                        ("PPI 边", c["n_ppi_edges"]),
+                        ("显著 KEGG", c["n_kegg_sig"]),
+                    ],
+                }
+            )
+        except Exception as exc:
+            self._json({"ok": False, "error": f"{type(exc).__name__}: {exc}"})
+
+    def _handle_rx(self, body: dict):
+        from .pipeline import run_rx
+
+        try:
+            csv_text = body.get("csv_text", "")
+            if not csv_text.strip():
+                self._json({"ok": False, "error": "请上传文件或粘贴 CSV 文本"})
+                return
+            name = f"rx_{time.strftime('%Y%m%d_%H%M%S')}"
+            out = OUT_ROOT / name
+            out.mkdir(parents=True, exist_ok=True)
+            f = out / "input.csv"
+            f.write_text(csv_text, "utf-8")
+
+            with _LOCK:
+                res = run_rx(
+                    input_path=f,
+                    out=out,
+                    min_support=float(body.get("min_support", 0.10)),
+                    min_confidence=float(body.get("min_confidence", 0.60)),
+                    min_lift=float(body.get("min_lift", 1.0)),
+                    min_count=int(body.get("min_count", 3)),
+                )
+            c = res["counts"]
+            self._json(
+                {
+                    "ok": True,
+                    "name": name,
+                    "report_url": f"/files/{name}/report.html",
+                    "kpis": [
+                        ("方剂", c["n_formulas"]),
+                        ("药物", c["n_herbs"]),
+                        ("关联规则", c["n_rules"]),
+                        ("共现边", c["n_edges"]),
+                    ],
+                }
+            )
+        except Exception as exc:
+            self._json({"ok": False, "error": f"{type(exc).__name__}: {exc}"})
+
+
+def serve(host: str = "127.0.0.1", port: int = 8765, open_browser: bool = True) -> None:
+    OUT_ROOT.mkdir(parents=True, exist_ok=True)
+    httpd = ThreadingHTTPServer((host, port), Handler)
+    url = f"http://{host}:{port}"
+    print(f"灵素 Lingshu 本地界面：{url}")
+    print(f"输出目录：{OUT_ROOT}")
+    print("按 Ctrl+C 退出")
+    if open_browser:
+        try:
+            webbrowser.open(url)
+        except Exception:
+            pass
+    try:
+        httpd.serve_forever()
+    except KeyboardInterrupt:
+        print("\n已关闭")
+    finally:
+        httpd.server_close()

@@ -23,16 +23,61 @@ def log(msg: str) -> None:
     print(f"[灵素] {msg}", file=sys.stderr, flush=True)
 
 
+_GENE_COL_HINTS = ("gene", "symbol", "hugo", "genes", "genename", "gene_symbol", "gene symbol")
+
+
 def _read_gene_file(path: str | Path) -> List[str]:
+    """读基因列表：txt（每行一个）/ csv / xlsx 都支持，自动找基因列。"""
     p = Path(path).expanduser()
-    text = p.read_text("utf-8", errors="replace")
-    genes = []
-    for line in text.replace("\r", "\n").split("\n"):
-        for g in line.split(","):
-            g = g.strip().upper()
-            if g and g not in ("GENE", "GENE_SYMBOL", "SYMBOL"):
-                genes.append(g)
-    return list(dict.fromkeys(genes))
+    if not p.exists():
+        raise FileNotFoundError(f"找不到基因列表文件：{p}")
+
+    genes: List[str] = []
+    if p.suffix.lower() in (".xlsx", ".xls"):
+        df = pd.read_excel(p, sheet_name=0, header=0)
+        col = None
+        for c in df.columns:
+            if any(h in str(c).strip().lower() for h in _GENE_COL_HINTS):
+                col = c
+                break
+        series = df[col] if col is not None else df.iloc[:, 0]
+        genes = [str(g).strip().upper() for g in series.dropna().astype(str)]
+    else:
+        text = p.read_text("utf-8", errors="replace")
+        lines = [ln for ln in text.replace("\r", "\n").split("\n") if ln.strip()]
+        if lines and "," in lines[0]:
+            header = [h.strip().lower() for h in lines[0].split(",")]
+            idx = 0
+            for i, h in enumerate(header):
+                if any(k in h for k in _GENE_COL_HINTS):
+                    idx = i
+                    break
+            for ln in lines[1:]:
+                parts = ln.split(",")
+                if idx < len(parts):
+                    genes.append(parts[idx].strip().upper())
+        elif lines and "\t" in lines[0]:
+            for ln in lines:
+                genes.append(ln.split("\t")[0].strip().upper())
+        else:
+            for ln in lines:
+                for g in ln.replace(",", " ").replace(";", " ").split():
+                    genes.append(g.strip().upper())
+
+    bad = {"GENE", "GENE_SYMBOL", "SYMBOL", "GENES", "HUGO_SYMBOL", ""}
+    return list(dict.fromkeys(g for g in genes if g and g not in bad))
+
+
+def load_disease_gene_files(paths: Sequence[str | Path], merge: str = "union") -> List[str]:
+    """读一个或多个基因文件并合并：union（并集，默认）或 intersection（交集）。"""
+    sets = [set(_read_gene_file(p)) for p in paths]
+    if not sets:
+        return []
+    if len(sets) == 1:
+        return sorted(sets[0])
+    if str(merge).lower() == "intersection":
+        return sorted(set.intersection(*sets))
+    return sorted(set().union(*sets))
 
 
 def export_cytoscape(
@@ -87,13 +132,15 @@ class NPOptions:
     herbs: List[str]
     disease: str
     out: Path
-    disease_genes: Optional[List[str]] = None
+    disease_genes: Optional[List[str]] = None      # 自备疾病基因文件（可多个）
+    disease_merge: str = "union"                    # 多个基因文件：union / intersection
     disease_source: str = "Open Targets Platform"
     ob: float = DEFAULTS.ob_cutoff
     dl: float = DEFAULTS.dl_cutoff
     ppi_score: int = DEFAULTS.ppi_score
     top_pathways: int = DEFAULTS.top_pathways
     hub_n: int = DEFAULTS.hub_top_n
+    hub_method: str = "mcc"                         # CytoHubba 12 指标之一，或 consensus
     disease_max_targets: int = 1200
     fdr: float = DEFAULTS.fdr_alpha
     min_targets: int = 1
@@ -138,10 +185,13 @@ def run_np(opt: NPOptions) -> Dict:
 
     # 3) 疾病靶点
     if opt.disease_genes:
-        dis = pd.DataFrame({"gene": [g.upper() for g in opt.disease_genes], "score": 1.0,
-                            "source": "user file"})
+        merged = load_disease_gene_files(opt.disease_genes, merge=opt.disease_merge)
+        if not merged:
+            raise SystemExit("自备疾病基因文件里没有读到基因，请检查文件格式。")
+        dis = pd.DataFrame({"gene": merged, "score": 1.0, "source": "user file"})
         dis_name = opt.disease
-        disease_source = "自备基因列表"
+        disease_source = f"自备基因列表（{len(opt.disease_genes)} 个文件，{opt.disease_merge}）"
+        log(f"疾病靶点：自备列表 {len(merged)} 个基因")
     elif not data.disease_targets.empty:
         dis = data.disease_targets.copy()
         dis["gene"] = dis["gene"].astype(str).str.upper()
@@ -176,7 +226,7 @@ def run_np(opt: NPOptions) -> Dict:
         G.remove_nodes_from(isolates)
     topo = core.topology(G)
     modules = core.modules_mcode(G) if G.number_of_edges() else []
-    hubs = core.hub_genes(topo, "mcc", opt.hub_n) if not topo.empty else pd.DataFrame()
+    hubs = core.hub_genes(topo, opt.hub_method, opt.hub_n) if not topo.empty else pd.DataFrame()
     log(f"PPI：{G.number_of_nodes()} 节点 / {G.number_of_edges()} 边；MCODE 模块 {len(modules)} 个")
 
     # 6) 富集
@@ -249,7 +299,8 @@ def run_np(opt: NPOptions) -> Dict:
             figsize=(7.8, 6.6),
         )
         figs["ppi"] = fig / "03_ppi.png"
-        plots.hub_bar(hubs, fig / "04_hub_genes", title="枢纽基因（MCC Top %d）" % opt.hub_n)
+        plots.hub_bar(hubs, fig / "04_hub_genes", metric=opt.hub_method if opt.hub_method != "consensus" else "consensus",
+                      title=f"枢纽基因（{opt.hub_method.upper()} Top {opt.hub_n}）")
         figs["hub"] = fig / "04_hub_genes.png"
 
     if any(k.startswith("GO") for k in enr):
@@ -339,8 +390,10 @@ def run_np(opt: NPOptions) -> Dict:
             "ppi_score": opt.ppi_score,
             "top_pathways": opt.top_pathways,
             "hub_top_n": opt.hub_n,
+            "hub_method": opt.hub_method,
             "disease_max_targets": opt.disease_max_targets,
             "fdr": opt.fdr,
+            "keep_missing": opt.keep_missing,
         },
         "counts": {
             "n_compounds": len(comps),
@@ -531,3 +584,98 @@ def run_rx(
     rp.write_manifest(ctx, out)
     log(f"报告：{report}")
     return {"out": out, "tables": tables, "counts": counts, "report": report, "excel": paths["_excel"]}
+
+
+# --------------------------------------------------------------------------- #
+# 批量分析：一份任务表跑多组 药材 × 疾病，输出对比矩阵
+# --------------------------------------------------------------------------- #
+def _safe_name(raw: str, fallback: str) -> str:
+    s = str(raw or "").strip()
+    for ch in '\\/:*?"<>|':
+        s = s.replace(ch, "_")
+    return s or fallback
+
+
+def run_np_batch(
+    spec_path: str | Path,
+    out_dir: str | Path,
+    pack_name: str = "demo_huangqi_danshen",
+    hub_method: str = "mcc",
+    hub_n: int = DEFAULTS.hub_top_n,
+    ppi_score: int = DEFAULTS.ppi_score,
+    top_pathways: int = DEFAULTS.top_pathways,
+    fdr: float = DEFAULTS.fdr_alpha,
+) -> Dict:
+    """批量跑多组（药材 × 疾病），每组一个子目录 + 一张汇总对比表。
+
+    任务表 CSV 至少含 ``name, herbs, disease`` 三列；herbs 用逗号/顿号分隔。
+    """
+    from .datasets import load_pack
+
+    out = Path(out_dir)
+    out.mkdir(parents=True, exist_ok=True)
+    spec = pd.read_csv(spec_path, encoding="utf-8-sig")
+    spec.columns = [str(c).strip().lower() for c in spec.columns]
+    if "herbs" not in spec.columns or "disease" not in spec.columns:
+        raise ValueError("任务表需要包含列：name, herbs, disease")
+
+    pack = load_pack(pack_name)
+    rows: List[dict] = []
+    for i, r in spec.iterrows():
+        name = _safe_name(r.get("name", f"job_{i+1}"), f"job_{i+1}")
+        raw_herbs = str(r.get("herbs", "") or "")
+        herbs = [h.strip() for h in raw_herbs.replace("，", ",").replace("、", ",").replace(";", ",").split(",") if h.strip()]
+        disease = str(r.get("disease", "") or "").strip()
+        job_out = out / name
+        log(f"▶ [{i+1}/{len(spec)}] {name}：{('、'.join(herbs) or '整包')} ⟷ {disease}")
+        opt = NPOptions(
+            pack=pack,
+            herbs=herbs,
+            disease=disease,
+            out=job_out,
+            hub_method=hub_method,
+            hub_n=hub_n,
+            ppi_score=ppi_score,
+            top_pathways=top_pathways,
+            fdr=fdr,
+            title=f"{name} · 网络药理学分析报告",
+        )
+        try:
+            res = run_np(opt)
+        except (SystemExit, Exception) as exc:  # 单组失败不拖垮整批
+            log(f"  ✗ {name} 失败：{exc}")
+            rows.append({"name": name, "herbs": "、".join(herbs), "disease": disease, "status": f"失败：{exc}"})
+            continue
+        c = res["ctx"]["counts"]
+        hubs = res["tables"].get("hub_genes")
+        top_hubs = "/".join(hubs["node"].astype(str).head(5)) if hubs is not None and not hubs.empty else ""
+        rows.append(
+            {
+                "name": name,
+                "herbs": "、".join(herbs),
+                "disease": disease,
+                "status": "ok",
+                "n_compounds": c["n_compounds"],
+                "n_target_genes": c["n_target_genes"],
+                "n_disease_targets": c["n_disease_targets"],
+                "n_shared": c["n_shared"],
+                "n_ppi_nodes": c["n_ppi_nodes"],
+                "n_ppi_edges": c["n_ppi_edges"],
+                "n_modules": c["n_modules"],
+                "n_go_sig": c["n_go_sig"],
+                "n_kegg_sig": c["n_kegg_sig"],
+                "top5_hubs": top_hubs,
+                "report": str(res["report"]),
+            }
+        )
+
+    summary = pd.DataFrame(rows)
+    summary_path = out / "batch_summary.csv"
+    summary.to_csv(summary_path, index=False, encoding="utf-8-sig")
+    try:
+        with pd.ExcelWriter(out / "batch_summary.xlsx", engine="openpyxl") as xw:
+            summary.to_excel(xw, sheet_name="summary", index=False)
+    except Exception as exc:  # pragma: no cover
+        log(f"批量 Excel 跳过：{exc}")
+    log(f"批量汇总：{summary_path}")
+    return {"summary": summary, "summary_path": summary_path, "rows": rows, "out": out}

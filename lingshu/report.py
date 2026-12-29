@@ -91,6 +91,28 @@ def write_manifest(ctx: dict, out_dir: str | Path) -> Path:
 # --------------------------------------------------------------------------- #
 # 方法学段落（可直接粘进论文，数字自动填）
 # --------------------------------------------------------------------------- #
+_HUB_METHOD_CN = {
+    "mcc": "最大团中心性 MCC",
+    "mnc": "最大邻域分量 MNC",
+    "dmnc": "最大邻域分量密度 DMNC",
+    "epc": "边渗流分量 EPC",
+    "degree": "度 Degree",
+    "betweenness": "介数中心性 Betweenness",
+    "bottleneck": "瓶颈中心性 Bottleneck",
+    "closeness": "接近中心性 Closeness",
+    "eccentricity": "离心率 EcCentricity",
+    "radiality": "辐射度 Radiality",
+    "stress": "应力中心性 Stress",
+    "clustering": "聚类系数 Clustering Coefficient",
+    "consensus": "多指标排名投票 Consensus",
+}
+
+
+def _hub_method_cn(method) -> str:
+    m = str(method or "mcc").lower()
+    return _HUB_METHOD_CN.get(m, m)
+
+
 def methods_zh(ctx: dict) -> str:
     c = ctx.get("counts", {})
     p = ctx.get("params", {})
@@ -110,9 +132,10 @@ def methods_zh(ctx: dict) -> str:
         f"\n### 3. 蛋白互作（PPI）网络与枢纽基因",
         f"将共同靶点导入 STRING 数据库（物种 Homo sapiens，最低互作置信度 {p.get('ppi_score', 400)/1000:.1f}），"
         f"构建 PPI 网络，得到节点 {c.get('n_ppi_nodes', 0)} 个、边 {c.get('n_ppi_edges', 0)} 条。"
-        f"计算度（Degree）、介数中心性（Betweenness）、接近中心性（Closeness）、最大团中心性（MCC）、"
-        f"最大邻域连通度（MNC）与边渗流分量（EPC）等拓扑指标，以 MCC 排序前 {p.get('hub_top_n', 10)} 位作为枢纽基因"
-        f"（图 4），并以 MCODE 算法（Node Score Cutoff = 0.2、K-Core = 2）识别功能模块 {c.get('n_modules', 0)} 个。",
+        f"计算 CytoHubba 全套 12 项拓扑指标（Degree、Betweenness、Bottleneck、Closeness、Clustering、"
+        f"EcCentricity、Radiality、Stress、MCC、MNC、DMNC、EPC），以 {_hub_method_cn(p.get('hub_method'))} "
+        f"排序前 {p.get('hub_top_n', 10)} 位作为枢纽基因（图 4），"
+        f"并以 MCODE 算法（Node Score Cutoff = 0.2、K-Core = 2）识别功能模块 {c.get('n_modules', 0)} 个。",
         f"\n### 4. GO 与 KEGG 富集分析",
         f"采用超几何检验对共同靶点进行基因本体（GO）与京都基因与基因组百科全书（KEGG）通路富集，"
         f"背景集为该注释库全部已注释基因（N = {c.get('background_size', 0)}），"
@@ -144,8 +167,8 @@ def methods_en(ctx: dict) -> str:
         f"**PPI network and hub genes.** Shared targets were mapped to STRING (Homo sapiens, minimum interaction score "
         f"{p.get('ppi_score', 400)/1000:.1f}), producing a network with {c.get('n_ppi_nodes', 0)} nodes and "
         f"{c.get('n_ppi_edges', 0)} edges. Degree, betweenness, closeness, MCC, MNC and EPC were computed; the top "
-        f"{p.get('hub_top_n', 10)} genes ranked by MCC were defined as hub genes. MCODE (node score cutoff 0.2, k-core 2) "
-        f"identified {c.get('n_modules', 0)} modules.\n\n"
+        f"{p.get('hub_top_n', 10)} genes ranked by {str(p.get('hub_method', 'MCC')).upper()} were defined as hub genes. "
+        f"MCODE (node score cutoff 0.2, k-core 2) identified {c.get('n_modules', 0)} modules.\n\n"
         f"**Enrichment.** GO and KEGG over-representation analysis used the hypergeometric test with the full annotated "
         f"gene universe (N = {c.get('background_size', 0)}) and Benjamini-Hochberg correction (q <= "
         f"{p.get('fdr', 0.05):g}). {c.get('n_go_sig', 0)} GO terms and {c.get('n_kegg_sig', 0)} KEGG pathways were "
@@ -256,7 +279,7 @@ def html_report(
         ("venn", "图 1　成分靶点与疾病靶点交集"),
         ("ct_network", "图 2　成分-靶点网络"),
         ("ppi", "图 3　共同靶点 PPI 网络"),
-        ("hub", "图 4　枢纽基因（MCC 排序）"),
+        ("hub", "图 4　枢纽基因排序"),
         ("go", "图 5　GO 功能富集"),
         ("kegg", "图 6　KEGG 通路富集"),
         ("ctp", "图 7　成分-靶点-通路网络"),

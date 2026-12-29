@@ -20,9 +20,11 @@
 | --- | --- |
 | 数据来自十几个网站，版本和抓取日期没记录，审稿人一问就卡住 | 每次运行自动生成 `run_manifest.json`：数据源 URL、抓取时间、参数、软件版本全记录 |
 | p 值不知道用的哪个背景集，换个工具数就变了 | 富集分析由本工具**自己算**（超几何 + BH），背景集显式声明、可导出、可重算 |
-| 拓扑指标、枢纽基因靠插件点鼠标，无法批量、无法复现 | MCC/MNC/EPC/Degree/Betweenness/Closeness 与 MCODE 全部代码实现，公式与参数写在文档里 |
+| 拓扑指标、枢纽基因靠插件点鼠标，无法批量、无法复现 | CytoHubba **全套 12 项指标**（MCC/MNC/DMNC/EPC/Degree/Betweenness/Bottleneck/Closeness/Clustering/EcCentricity/Radiality/Stress）+ consensus 多指标投票 + MCODE 全部代码实现，公式与参数写在文档里 |
 | 图要一张张调，中文还乱码 | 300 dpi PNG + 可编辑 PDF/SVG，中文字体自动适配，配色色盲友好 |
 | 处方分析（频次/关联规则/聚类）另开一套 Excel 手工做 | 同一个工具的第二模块，Apriori、共现网络、Jaccard 层次聚类全自动 |
+| 多组对照（拆方、多病种）只能一组组手跑 | `lingshu np batch` 一份任务表跑几十组，自动出对比矩阵 |
+| 不会命令行、装了 Python 不敢敲 | `lingshu ui` 浏览器里点几下就出报告，数据不出本机 |
 | AI 助手只能"聊"，不能真的跑分析 | 提供 `--json` 机器接口 + `SKILL.md`，任何支持技能调用的 Agent 可直接调用 |
 
 **它不是"预测平台"，是一台可审计的分析引擎。** 结论仍然是计算预测，必须实验验证——这一点我们写在报告首页，不藏在附录。
@@ -38,11 +40,13 @@
           ──► 成分靶点(数据包 / ChEMBL 实测活性)
           ──► 疾病靶点(Open Targets / GeneCards 导出 / 自备列表)
           ──► 交集（韦恩图）
-          ──► PPI 网络(STRING) + 6 种拓扑指标 + 枢纽基因 + MCODE 模块
+          ──► PPI 网络(STRING) + CytoHubba 12 项拓扑指标 + 枢纽基因(可 consensus 投票) + MCODE 模块
           ──► GO / KEGG 富集（超几何 + BH，背景集显式）
           ──► 成分-靶点-通路(C-T-P)网络
           ──► 图 + 表 + 方法学段落 + HTML 报告 + 溯源清单
+          ──► 多组批量：一组任务表 ⟷ 一组完整结果目录 + batch_summary 对比矩阵
           ──► Cytoscape 三件套导出（SIF / 节点属性 / 边属性 / GraphML）
+          ──► 本地网页界面 `lingshu ui`（零依赖，数据不出本机）
 ```
 
 ### 2. 中药处方分析（`lingshu rx`）
@@ -72,8 +76,31 @@ lingshu doctor
 lingshu np demo --disease "diabetic nephropathy" --out ./out
 
 # 处方分析（内置 30 首安神类经典方）
-lingshu rx run --input lingshu/data/formulas_insomnia.csv --out ./rx_out
+lingshu rx demo --out ./rx_out
+
+# 不想敲命令：打开本地网页界面（浏览器里点按钮）
+lingshu ui
 ```
+
+### 全能三件套（v0.2）
+
+```bash
+# 1) 枢纽基因换指标 / 多指标投票（12 个 cytoHubba 指标 + consensus）
+lingshu np run --pack ./my_pack --herbs 黄芪、丹参 \
+  --hub-method consensus --hub-n 10 --out ./out
+
+# 2) 多个疾病基因文件：并集（默认）或交集；txt / csv / xlsx 都吃
+lingshu np run --pack ./my_pack --herbs 黄芪、丹参 \
+  --disease-genes genecards.csv omim.txt --disease-merge union --out ./out
+
+# 3) 批量跑多组（一份 CSV：name, herbs, disease），自动出对比矩阵
+lingshu np batch --spec jobs.csv --out ./batch_out --hub-method consensus
+
+# 4) 网页界面（网络药理学 + 处方分析两个页签）
+lingshu ui --port 8765
+```
+
+详细说明见 [docs/批量与界面.md](docs/批量与界面.md)。
 
 跑完打开 `out/report.html`，就是一份可以直接看、可以直接摘的完整报告。
 
@@ -88,9 +115,10 @@ lingshu data import \
 lingshu np run --pack ./my_pack --herbs 黄芪,丹参 \
   --disease "diabetic nephropathy" --out ./out
 
-# 方式二：直接指定自备的疾病靶点列表（GeneCards 导出、课题组旧数据都行）
+# 方式二：直接指定自备的疾病靶点列表（GeneCards 导出、课题组旧数据都行，可多个文件）
 lingshu np run --pack ./my_pack --herbs 黄芪 \
-  --disease "diabetic nephropathy" --disease-genes ./disease_genes.txt --out ./out
+  --disease "diabetic nephropathy" \
+  --disease-genes genecards.csv omim.txt --disease-merge union --out ./out
 ```
 
 ---
@@ -107,8 +135,8 @@ out/
 ├── tables/                     # 全部明细 CSV
 │   ├── compounds.csv           # 活性成分（含筛选规则标记）
 │   ├── shared_targets.csv      # 共同靶点（按关联成分数排序）
-│   ├── ppi_nodes.csv           # 拓扑指标（degree/betweenness/MCC/…）
-│   ├── hub_genes.csv           # 枢纽基因
+│   ├── ppi_nodes.csv           # 12 项 cytoHubba 拓扑指标（degree/…/stress/MCC/MNC/DMNC/EPC）
+│   ├── hub_genes.csv           # 枢纽基因（含全部 12 项指标 + 所用方法）
 │   ├── modules.csv             # MCODE 模块
 │   ├── go_bp.csv / go_cc.csv / go_mf.csv / kegg.csv
 │   └── ctp_nodes.csv / ctp_edges.csv
@@ -167,9 +195,9 @@ out/
 ```json
 {
   "tool": "Lingshu (灵素)",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "generated_at": "2026-12-29T22:40:11+08:00",
-  "params": {"ob": 30.0, "dl": 0.18, "ppi_score": 400, "hub_top_n": 10, "fdr": 0.05},
+  "params": {"ob": 30.0, "dl": 0.18, "ppi_score": 400, "hub_method": "mcc", "hub_top_n": 10, "fdr": 0.05},
   "data_sources": [
     {"source": "STRING", "url": "https://string-db.org/api/tsv/network", "retrieved_at": "2026-12-29 22:40:05+0800"},
     {"source": "Open Targets", "url": "https://api.platform.opentargets.org/api/v4/graphql", "retrieved_at": "..."}
@@ -225,10 +253,12 @@ lingshu --json np demo --disease "diabetic nephropathy" --out ./out
 ## 路线图
 
 - [x] v0.1 网络药理学全流程 + 处方分析 + 出版级绘图 + 溯源清单
-- [ ] v0.2 分子对接：AutoDock Vina 输入自动准备 + 结合能汇总表 + 相互作用 2D 图
-- [ ] v0.2 批量分析：多首方剂/多疾病一键批跑，生成对比矩阵
+- [x] v0.2 cytoHubba 全套 12 项指标 + consensus 投票 + 批量分析 + 多疾病基因文件 + 本地网页界面
+- [ ] v0.3 分子对接：AutoDock Vina 输入自动准备 + 结合能汇总表 + 相互作用 2D 图
 - [ ] v0.3 数据包市场：ETCM / SymMap / HERB / BATMAN-TCM 官方导出适配器
-- [ ] v0.3 孟德尔随机化 / 单细胞验证模块（把"预测"往"证据"推一步）
+- [ ] v0.4 孟德尔随机化 / 单细胞验证模块（把"预测"往"证据"推一步）
+
+各版本变化见 [CHANGELOG.md](CHANGELOG.md)。
 
 ---
 

@@ -24,7 +24,8 @@ lingshu/
 ├── viz/theme.py       # 字体、配色、保存（png/pdf/svg）
 ├── viz/plots.py       # 每种图一个函数
 ├── report.py          # 表、Excel、manifest、方法学段落、HTML
-├── pipeline.py        # 串联流程（唯一做 IO 编排的地方）
+├── pipeline.py        # 串联流程（唯一做 IO 编排的地方；批量 run_np_batch 也在这里）
+├── ui.py              # 本地网页界面（stdlib http.server，零依赖，页面全内联）
 └── cli.py             # argparse 入口
 ```
 
@@ -36,7 +37,8 @@ lingshu/
 4. **数据源适配器不得绕过登录墙**。取不到就如实报错并给替代方案（例如提示用 `data import`）。
 5. **绘图函数必须同时输出 png/pdf/svg**，用 `theme.save()`；不要直接在函数里 `plt.savefig`。
 6. **中文优先**：面向用户的文案、图注、报告用中文；代码注释可用中文；变量名、API 用英文。
-7. **改动后必须跑**：`python -m pytest tests -q`，以及一次端到端 `lingshu np demo --out /tmp/x` 与 `lingshu rx run --input lingshu/data/formulas_insomnia.csv --out /tmp/y`。
+7. **改动后必须跑**：`python -m pytest tests -q`，以及一次端到端 `lingshu np demo --out /tmp/x`、`lingshu rx demo --out /tmp/y`；动到 `ui.py` 时再 `lingshu ui --no-browser --port 8799` 起服务，`curl` 一下 `GET /` 和 `POST /api/rx`。
+8. **发版**：改 `lingshu/config.py` 的 `VERSION` 与 `pyproject.toml`、`CITATION.cff`，在 `CHANGELOG.md` 加一节，打 tag 并写 Release notes。
 
 ## 常用命令
 
@@ -57,6 +59,7 @@ lingshu --json np demo --out /tmp/out   # 机器可读输出
 | MCC 数值出现 1e26 且大量并列 | 原始阶乘溢出 | 用 log10 + `lgamma` 累加，另给 `mcc_raw` |
 | 中文图变方块 | 缺 CJK 字体 | 装 `fonts-noto-cjk`，`theme.py` 会自动探测 |
 | 网络图中心标签糊成一团 | 标签未做避让 | 用 `plots._place_labels`（已实现，勿另写一套） |
+| `AttributeError: stress_centrality` | networkx 3.7 移除了该函数 | 用 `np/core.py` 自带的 `_stress_centrality` |
 
 ## 提交前检查清单
 

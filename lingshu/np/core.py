@@ -186,36 +186,130 @@ def _clique_scores(G, max_cliques: int = 300_000):
     return mcc, mnc
 
 
-def topology(G) -> pd.DataFrame:
-    """节点拓扑表：度、介数、接近中心性、聚类系数、MCC/MNC/EPC、MCODE 模块归属。"""
+def _stress_centrality(G) -> Dict[str, float]:
+    """Stress 中心性：所有最短路径中经过节点 v 的条数（有向计数，s≠t）。
+
+    networkx 3.7 起移除了 stress_centrality，这里按定义自己实现：
+    对每个源点 s 做一次 BFS 得到最短路 DAG，再按拓扑序累计
+    "从 s 到 v 的路径数 × 从 v 出发沿 DAG 继续走的路径数"。
+
+    口径：按 **有序对** (s, t) 计数，端点不计入（与 Shimbel 原始定义、networkx
+    旧版 stress_centrality 一致）。同一条无向最短路会在两个方向各计一次，
+    因此数值是"无向口径"的 2 倍；只影响绝对数值、不影响排序。
+    """
+    from collections import deque
+
+    stress = {v: 0.0 for v in G.nodes()}
+    for s in G.nodes():
+        dist = {s: 0}
+        sigma = {s: 1.0}
+        order = []
+        q = deque([s])
+        while q:
+            v = q.popleft()
+            order.append(v)
+            for w in G.neighbors(v):
+                if w not in dist:
+                    dist[w] = dist[v] + 1
+                    sigma[w] = 0.0
+                    q.append(w)
+                if dist[w] == dist[v] + 1:
+                    sigma[w] += sigma[v]
+        # f[w] = 从 w 出发沿最短路 DAG 继续走的路径数（含长度为 0 的一条）
+        f = {v: 1.0 for v in order}
+        for v in reversed(order):
+            for w in G.neighbors(v):
+                if dist.get(w, -1) == dist[v] + 1:
+                    f[v] += f[w]
+        for v in order:
+            if v != s:
+                # f[v] 含"止于 v"的那条（长度为 0），要扣掉——止于 v 不算"经过 v"
+                stress[v] += sigma[v] * (f[v] - 1.0)
+    return stress
+
+
+def _neighborhood_component(G, v):
+    """MNC/DMNC 用的"最大邻域分量"：N(v) ∪ {v} 诱导子图里的最大连通分量。"""
     import networkx as nx
 
+    nodes = set(G.neighbors(v)) | {v}
+    sub = G.subgraph(nodes)
+    if sub.number_of_nodes() == 0:
+        return sub
+    largest = max(nx.connected_components(sub), key=len)
+    return G.subgraph(largest)
+
+
+def topology(G) -> pd.DataFrame:
+    """节点拓扑表：CytoHubba 全套 12 个指标 + 常用中心性。
+
+    列：degree, betweenness(归一化), bottleneck(未归一化介数), closeness,
+    clustering, eccentricity(1/离心率), radiality, stress, mcc, mcc_raw, mnc,
+    dmnc, epc
+    """
+    import networkx as nx
+
+    cols = ["node", "degree", "betweenness", "bottleneck", "closeness", "clustering",
+            "eccentricity", "radiality", "stress", "mcc", "mcc_raw", "mnc", "dmnc", "epc"]
     if G.number_of_nodes() == 0:
-        return pd.DataFrame(
-            columns=["node", "degree", "betweenness", "closeness", "clustering",
-                     "mcc", "mcc_raw", "mnc", "epc"]
-        )
+        return pd.DataFrame(columns=cols)
+
     degree = dict(G.degree())
+    # 介数与 stress 都是 O(n*m)；n ≤ 400 时直接算，大于则跳过 stress 以免卡死
     between = nx.betweenness_centrality(G, weight=None, normalized=True)
+    bottleneck = {k: v * (G.number_of_nodes() - 1) for k, v in between.items()}  # 未归一化
     close = nx.closeness_centrality(G)
     clust = nx.clustering(G)
-    mcc, mnc = _clique_scores(G)
+    # 离心率 / 辐射性：`nx.eccentricity` 要求图连通，真实 PPI 经常有孤立点或小分量，
+    # 因此按连通分量分别求离心率、再取全图最大偏心距作直径。
+    ecc: Dict = {}
+    for comp in nx.connected_components(G):
+        if len(comp) == 1:
+            ecc[next(iter(comp))] = 0
+        else:
+            ecc.update(nx.eccentricity(G.subgraph(comp)))
+    diameter = float(max(ecc.values())) if ecc else 0.0
+    eccentricity = {k: (1.0 / v if v > 0 else 0.0) for k, v in ecc.items()}
+    radiality = {k: ((diameter + 1 - v) / diameter if (diameter > 0 and v > 0) else 0.0) for k, v in ecc.items()}
+    if G.number_of_nodes() <= 400:
+        stress = _stress_centrality(G)
+    else:
+        stress = {n: float("nan") for n in G.nodes()}
+
+    mcc, _ = _clique_scores(G)     # 第二个返回值保留（旧版 MNC），此处不再使用
     epc = _epc(G)
+
+    mnc, dmnc = {}, {}
+    for v in G.nodes():
+        sub = _neighborhood_component(G, v)
+        nv = sub.number_of_nodes()
+        ev = sub.number_of_edges()
+        mnc[v] = nv
+        dmnc[v] = (ev / (nv ** 1.1)) if nv > 0 else 0.0
 
     df = pd.DataFrame(
         {
             "node": list(G.nodes()),
             "degree": [degree[n] for n in G.nodes()],
             "betweenness": [between[n] for n in G.nodes()],
+            "bottleneck": [bottleneck[n] for n in G.nodes()],
             "closeness": [close[n] for n in G.nodes()],
             "clustering": [clust[n] for n in G.nodes()],
+            "eccentricity": [eccentricity[n] for n in G.nodes()],
+            "radiality": [radiality[n] for n in G.nodes()],
+            "stress": [stress[n] for n in G.nodes()],
             "mcc": [mcc[n] for n in G.nodes()],
             "mcc_raw": [float(10 ** mcc[n]) if mcc[n] < 300 else float("inf") for n in G.nodes()],
             "mnc": [mnc[n] for n in G.nodes()],
+            "dmnc": [round(dmnc[n], 6) for n in G.nodes()],
             "epc": [epc[n] for n in G.nodes()],
         }
     )
     return df.sort_values(["mcc", "degree"], ascending=False).reset_index(drop=True)
+
+
+HUB_METHODS = ["mcc", "mnc", "dmnc", "epc", "degree", "betweenness", "bottleneck",
+               "closeness", "eccentricity", "radiality", "stress", "clustering"]
 
 
 def modules_mcode(
@@ -323,14 +417,34 @@ def modules_mcode(
 
 
 def hub_genes(topo: pd.DataFrame, method: str = "mcc", top_n: int = 10) -> pd.DataFrame:
-    """按指定拓扑指标取前 N 个枢纽基因（默认 MCC，cytoHubba 推荐）。"""
-    col = method.lower()
-    if col not in topo.columns:
-        raise ValueError(f"未知拓扑指标：{method}；可选 {list(topo.columns)}")
-    df = topo.sort_values([col, "degree"], ascending=False).head(top_n).copy()
+    """按指定拓扑指标取前 N 个枢纽基因（默认 MCC，cytoHubba 推荐）。
+
+    method 可选：mcc / mnc / dmnc / epc / degree / betweenness / bottleneck /
+    closeness / eccentricity / radiality / stress / clustering，
+    以及 ``consensus``（多指标排名投票，取综合排名前 N，最稳）。
+    """
+    method = str(method).lower()
+    if method == "consensus":
+        from scipy.stats import rankdata
+
+        cols = [c for c in HUB_METHODS if c in topo.columns]
+        ranks = topo[cols].apply(lambda col: rankdata(-col.fillna(col.min()), method="average"))
+        df = topo.copy()
+        df["consensus"] = ranks.mean(axis=1)
+        col = "consensus"
+        df = df.sort_values([col, "degree"]).head(top_n).copy()
+        df["rank"] = range(1, len(df) + 1)
+        df["method"] = col
+        cols = ["rank", "node", col] + [c for c in topo.columns if c != "node"] + ["method"]
+        return df[cols]
+
+    if method not in topo.columns:
+        raise ValueError(f"未知拓扑指标：{method}；可选 {HUB_METHODS} 或 consensus")
+    df = topo.sort_values([method, "degree"], ascending=False).head(top_n).copy()
     df["rank"] = range(1, len(df) + 1)
-    df["method"] = col
-    return df[["rank", "node", col, "degree", "betweenness", "closeness", "method"]]
+    df["method"] = method
+    cols = ["rank", "node"] + [c for c in topo.columns if c != "node"] + ["method"]
+    return df[cols]
 
 
 # --------------------------------------------------------------------------- #

@@ -40,7 +40,9 @@ def cmd_np(args) -> int:
         ppi_score=args.ppi_score,
         top_pathways=args.top_pathways,
         hub_n=args.hub_n,
+        hub_method=args.hub_method,
         disease_max_targets=args.disease_targets,
+        disease_merge=args.disease_merge,
         fdr=args.fdr,
         title=args.title,
         keep_missing=not args.drop_missing,
@@ -72,7 +74,7 @@ def cmd_np(args) -> int:
     print(f"PPI 网络    : {c['n_ppi_nodes']} 节点 / {c['n_ppi_edges']} 边   MCODE 模块: {c['n_modules']}")
     print(f"显著 GO/KEGG: {c['n_go_sig']} / {c['n_kegg_sig']}")
     print("-" * 52)
-    print("枢纽基因（MCC Top 10）:")
+    print(f"枢纽基因（{args.hub_method.upper()} Top 10）:")
     _print_df(res["tables"].get("hub_genes"), 10)
     print("\nKEGG 通路（前 10）:")
     kegg = res["tables"].get("kegg")
@@ -109,6 +111,42 @@ def cmd_rx(args) -> int:
         print("\n关联规则（按提升度前 8）:")
         _print_df(res["tables"]["rules"][["rule", "support", "confidence", "lift"]], 8)
     print(f"\n结果目录: {args.out}\nHTML 报告: {res['report']}")
+    return 0
+
+
+def cmd_np_batch(args) -> int:
+    from .pipeline import run_np_batch
+
+    res = run_np_batch(
+        spec_path=args.spec,
+        out_dir=Path(args.out),
+        pack_name=args.pack,
+        hub_method=args.hub_method,
+        hub_n=args.hub_n,
+        ppi_score=args.ppi_score,
+        top_pathways=args.top_pathways,
+        fdr=args.fdr,
+    )
+    if args.json:
+        print(json.dumps({"out": str(args.out), "jobs": res["rows"]}, ensure_ascii=False))
+        return 0
+    print(f"\n{APP_NAME} · 批量网络药理学分析完成")
+    _print_df(res["summary"], 30)
+    print(f"\n汇总表: {res['summary_path']}")
+    return 0
+
+
+def cmd_rx_demo(args) -> int:
+    from .config import data_file
+
+    args.input = str(data_file("formulas_insomnia.csv"))
+    return cmd_rx(args)
+
+
+def cmd_ui(args) -> int:
+    from .ui import serve
+
+    serve(host=args.host, port=args.port, open_browser=not args.no_browser)
     return 0
 
 
@@ -182,7 +220,14 @@ def build_parser() -> argparse.ArgumentParser:
         p.add_argument("--pack", default="demo_huangqi_danshen", help="数据包名或目录（默认内置示例包）")
         p.add_argument("--herbs", default="", help="药材中文名，逗号分隔（默认整包）")
         p.add_argument("--disease", default="diabetic nephropathy", help="疾病名（Open Targets 可解析）")
-        p.add_argument("--disease-genes", default=None, help="自备疾病基因列表文件（txt/csv），可替代在线检索")
+        p.add_argument("--disease-genes", nargs="+", default=None,
+                       help="自备疾病基因列表文件（txt/csv/xlsx，可多个），可替代在线检索")
+        p.add_argument("--disease-merge", choices=["union", "intersection"], default="union",
+                       help="多个基因文件的合并方式：并集（默认）/ 交集")
+        p.add_argument("--hub-method", default="mcc", choices=[
+            "mcc", "mnc", "dmnc", "epc", "degree", "betweenness", "bottleneck",
+            "closeness", "eccentricity", "radiality", "stress", "clustering", "consensus"],
+            help="枢纽基因排序指标（CytoHubba 12 指标，或 consensus 多指标投票）")
         p.add_argument("--out", default="./lingshu_out", help="输出目录")
         p.add_argument("--ob", type=float, default=DEFAULTS.ob_cutoff)
         p.add_argument("--dl", type=float, default=DEFAULTS.dl_cutoff)
@@ -198,6 +243,17 @@ def build_parser() -> argparse.ArgumentParser:
                        help="用 Enrichr 在线服务交叉验证富集结果（写入 tables/enrichr_check.csv）")
         p.set_defaults(func=cmd_np)
 
+    b = np_sub.add_parser("batch", help="批量：一份任务表跑多组药材×疾病，输出对比矩阵")
+    b.add_argument("--spec", required=True, help="任务表 CSV，列：name, herbs, disease")
+    b.add_argument("--out", default="./lingshu_batch", help="输出目录")
+    b.add_argument("--pack", default="demo_huangqi_danshen")
+    b.add_argument("--hub-method", default="mcc")
+    b.add_argument("--hub-n", type=int, default=DEFAULTS.hub_top_n)
+    b.add_argument("--ppi-score", type=int, default=DEFAULTS.ppi_score)
+    b.add_argument("--top-pathways", type=int, default=DEFAULTS.top_pathways)
+    b.add_argument("--fdr", type=float, default=DEFAULTS.fdr_alpha)
+    b.set_defaults(func=cmd_np_batch)
+
     # --- 处方分析 ---
     rx = sub.add_parser("rx", help="中药处方分析（频次/关联规则/聚类/共现网络）")
     rx_sub = rx.add_subparsers(dest="rx_cmd", required=True)
@@ -211,6 +267,23 @@ def build_parser() -> argparse.ArgumentParser:
     r.add_argument("--top", type=int, default=40, help="纳入分析的高频药物数")
     r.add_argument("--title", default="中药处方用药规律分析报告")
     r.set_defaults(func=cmd_rx)
+
+    rd = rx_sub.add_parser("demo", help="用内置 30 首安神方跑一遍")
+    rd.add_argument("--out", default="./lingshu_rx_demo", help="输出目录")
+    rd.add_argument("--min-support", type=float, default=0.10)
+    rd.add_argument("--min-confidence", type=float, default=0.60)
+    rd.add_argument("--min-lift", type=float, default=1.0)
+    rd.add_argument("--min-count", type=int, default=3)
+    rd.add_argument("--top", type=int, default=40)
+    rd.add_argument("--title", default="中药处方用药规律分析报告")
+    rd.set_defaults(func=cmd_rx_demo)
+
+    # --- 本地 Web 界面 ---
+    ui = sub.add_parser("ui", help="启动本地网页界面（小白也能用）")
+    ui.add_argument("--host", default="127.0.0.1")
+    ui.add_argument("--port", type=int, default=8765)
+    ui.add_argument("--no-browser", action="store_true", help="不自动打开浏览器")
+    ui.set_defaults(func=cmd_ui)
 
     # --- 数据 ---
     data = sub.add_parser("data", help="数据包管理")

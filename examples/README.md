@@ -34,7 +34,18 @@ F01,人参
 F01,白术
 ```
 
-## 3 用自备的 TCMSP 导出表
+## 3 批量 + 网页界面（v0.2）
+
+```bash
+# 批量：写一份 jobs.csv（name, herbs, disease），一次跑多组
+printf 'name,herbs,disease\n黄芪-丹参,黄芪、丹参,diabetic nephropathy\n黄芪单药,黄芪,diabetic nephropathy\n' > jobs.csv
+lingshu np batch --spec jobs.csv --out ./batch_out --hub-method consensus
+
+# 网页界面：浏览器里点按钮
+lingshu ui
+```
+
+## 4 用自备的 TCMSP 导出表
 
 ```bash
 # 1) 在 TCMSP 网页检索并导出 ingredients / targets 两张表（xlsx 或 csv 都行）
@@ -51,7 +62,7 @@ lingshu np run --pack ./my_pack --herbs 黄芪,丹参 \
   --disease "diabetic nephropathy" --disease-genes ./genecards_export.txt --out ./repro_out
 ```
 
-## 4 给 AI 用（JSON 模式）
+## 5 给 AI 用（JSON 模式）
 
 ```bash
 lingshu --json np demo --disease "diabetic nephropathy" --out ./ai_out
@@ -60,7 +71,7 @@ lingshu --json np demo --disease "diabetic nephropathy" --out ./ai_out
 
 Agent 拿到这个 JSON 就能读出产物路径、关键计数，再继续做解读或写方法学。仓库根目录的 `SKILL.md` 是技能说明。
 
-## 5 离线重跑（数据源限流时）
+## 6 离线重跑（数据源限流时）
 
 ```bash
 LINGSHU_OFFLINE=1 lingshu np demo --out ./offline_out

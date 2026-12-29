@@ -38,19 +38,38 @@ lingshu --json np run \
 | --- | --- | --- |
 | `--pack` | `demo_huangqi_danshen` | 用户自己的 TCMSP 导出请先 `lingshu data import` |
 | `--herbs` | 整包 | 中文名，逗号分隔；药对/复方直接列全 |
-| `--disease` | `type 2 diabetes mellitus` | 必须是 Open Targets 能检索到的疾病名（英文） |
-| `--disease-genes` | 无 | 用户提供 GeneCards/OMIM 导出列表时优先用这个，更贴近论文 |
+| `--disease` | `diabetic nephropathy` | 必须是 Open Targets 能检索到的疾病名（英文） |
+| `--disease-genes` | 无 | 用户提供 GeneCards/OMIM 导出列表时优先用这个，更贴近论文；可给多个文件（txt/csv/xlsx 自动识别基因列） |
+| `--disease-merge` | `union` | 多个基因文件的合并方式：`union`（并集）或 `intersection`（交集） |
 | `--ob` / `--dl` | 30 / 0.18 | 论文通行阈值 |
 | `--ppi-score` | 400 | STRING 置信度 ×1000 |
-| `--hub-n` | 10 | 枢纽基因个数（MCC 排序） |
+| `--hub-method` | `mcc` | 枢纽基因排序指标：cytoHubba 12 项（mcc/mnc/dmnc/epc/degree/betweenness/bottleneck/closeness/eccentricity/radiality/stress/clustering）或 `consensus`（12 指标排名投票，最稳，推荐论文主图） |
+| `--hub-n` | 10 | 枢纽基因个数 |
 | `--fdr` | 0.05 | BH 校正阈值 |
+
+## 批量分析（多组药材 × 疾病）
+
+```bash
+lingshu --json np batch --spec jobs.csv --out ./batch_out --hub-method consensus
+```
+`jobs.csv` 至少含 `name,herbs,disease` 三列（herbs 用 `、` 分隔多味药；留空=整包）。
+产物：`batch_out/batch_summary.csv`（对比矩阵）+ 每组一个完整子目录（report.html/figures/tables）。单组失败不中断。
 
 ## 处方分析调用
 
 ```bash
 lingshu --json rx run --input formulas.csv --out ./rx_out \
   --min-support 0.10 --min-confidence 0.60 --top 40
+lingshu --json rx demo --out ./rx_out        # 没数据时用内置 30 首安神方演示
 ```
+
+## 网页界面（给不想用命令行的用户）
+
+```bash
+lingshu ui --port 8765     # 浏览器打开 http://127.0.0.1:8765
+```
+两个页签（网络药理学 / 处方分析），点按钮出报告。产物在 `./lingshu_ui_runs/`。
+如果用户是浏览器小白、或只想“看个结果”，优先告诉他这个入口。
 
 输入支持长表（`formula_id,formula_name,herb`）或宽表（每行一个方剂、每列一味药）。
 
@@ -67,7 +86,8 @@ lingshu data import --files ingredients.xlsx targets.xlsx --source TCMSP --out .
 - `out/methods_zh.md` / `methods_en.md` —— 方法学段落，数字已自动填好
 - `out/网络药理学结果.xlsx` —— 多 sheet 汇总
 - `out/figures/*.png|pdf|svg` —— 每张图 3 种格式（300 dpi + 矢量）
-- `out/tables/*.csv` —— 全部明细
+- `out/tables/*.csv` —— 全部明细（`ppi_nodes.csv` 含 12 个 cytoHubba 指标；`hub_genes.csv` 含所选指标 + 全部指标列）
+- 批量时：`batch_out/batch_summary.csv` + 每组子目录
 - `out/cytoscape/*` —— SIF/节点/边/GraphML，供 Cytoscape 复核
 - `out/run_manifest.json` —— 数据源、参数、版本、时间
 
@@ -79,10 +99,13 @@ lingshu data import --files ingredients.xlsx targets.xlsx --source TCMSP --out .
 4. **OB/DL 缺失不等于无效**：工具默认保留并标记（`ob_dl_missing`），解释结果时要说明这一点。
 5. **p 值口径**：本工具用超几何 + BH，背景集为注释库全集，写在 `methods_zh.md` 里。不要声称与 Metascape/DAVID 的 p 值"完全一致"——背景集不同，数值必然有差异，这是正常现象。
 6. **中药名用中文**：图表标签、报告叙述都用中文药名（黄芪、丹参），不要擅自改成拼音。
+7. **指标口径要交代**：默认 MCC；若用 `consensus`，方法学里要写"12 个 cytoHubba 指标排名均值"；`eccentricity` 列存的是离心率倒数、`mnc` 比 cytoHubba 多算节点自身（+1），与插件对数时按 `docs/复现与对照.md` 说明处理。
 
 ## 常见追问的处理
 
 - "图能不能改颜色/字号" → 改 `lingshu/viz/theme.py` 的 `PALETTE` 和 `setup_style(font_size=)`；或让用户提供目标期刊要求。
-- "能不能加分子对接" → 当前版本不提供，`docs/路线图` 里在 v0.2；不要假装能对接。
-- "和 XX 软件结果不一样" → 先核对数据版本（TCMSP 年份）、阈值、背景集，再谈算法；参考 `docs/复现与对照.md`。
+- "能不能加分子对接" → 当前版本不提供，在路线图 v0.3；不要假装能对接。
+- "枢纽基因想换别的指标 / 想多指标投票" → `--hub-method degree` / `--hub-method consensus`。
+- "想一次跑很多组" → `np batch`（见上）。
+- "和 XX 软件结果不一样" → 先核对数据版本（TCMSP 年份）、阈值、背景集，再谈算法；参考 `docs/复现与对照.md`（里有 MNC ±1、Stress ×2、EcCentricity 取倒数等已知口径差）。
 - "我要投英文期刊" → 交付 `methods_en.md`，图注用英文，标签保留拉丁学名 + 中文。

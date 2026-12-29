@@ -8,7 +8,7 @@ from pathlib import Path
 
 APP_NAME = "Lingshu"
 APP_CN = "灵素"
-VERSION = "0.1.0"
+VERSION = "0.2.0"
 USER_AGENT = f"lingshu/{VERSION} (open-source TCM network pharmacology; https://github.com/schvinkk/lingshu)"
 
 
@@ -41,6 +41,14 @@ def runs_dir() -> Path:
 
 def package_data_dir() -> Path:
     return Path(__file__).resolve().parent / "data"
+
+
+def data_file(name: str) -> Path:
+    """内置示例数据文件的绝对路径。"""
+    p = package_data_dir() / name
+    if not p.exists():
+        raise FileNotFoundError(f"内置数据文件不存在：{p}")
+    return p
 
 
 @dataclass(frozen=True)

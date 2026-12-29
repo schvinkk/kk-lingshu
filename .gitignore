@@ -36,3 +36,6 @@ htmlcov/
 
 # 灵素本地缓存（抓取缓存、参考文献、历史运行）
 .lingshu/
+
+# 网页界面运行产物
+lingshu_ui_runs/
