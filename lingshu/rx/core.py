@@ -11,6 +11,7 @@
 from __future__ import annotations
 
 import itertools
+import re
 from pathlib import Path
 from typing import Dict, Iterable, List, Optional, Sequence, Tuple
 
@@ -19,46 +20,240 @@ import pandas as pd
 
 
 # --------------------------------------------------------------------------- #
-# 读取
+# 读取（兼容真实处方导出：长表/宽表、带剂量单元格、GBK 编码、中药炮制名）
 # --------------------------------------------------------------------------- #
-def load_formulas(path: str | Path) -> pd.DataFrame:
-    """读取方剂数据，统一成长表 (formula_id, formula_name, herb)。
+_CJK = re.compile(r"[\u4e00-\u9fff]")
+_PAREN = re.compile(r"[（(][^（）()]*[）)]")
+_DOSE_UNITS = r"(?:g|G|克|mg|MG|毫升|ml|mL|ML|枚|片|条|只|粒|钱|两|袋|包|丸|锭|朵|茎|叶|根)"
+_DOSE_ONLY = re.compile(
+    r"^\s*[（(]?\s*(\d+(?:\.\d+)?)\s*(?:[-~～—至]\s*\d+(?:\.\d+)?\s*)?"
+    + _DOSE_UNITS + r"?\s*[）)]?\s*$"
+)
+_HERB_WITH_DOSE = re.compile(
+    r"^(?P<name>[\u4e00-\u9fffA-Za-z·]{1,12})\s*[（(]?\s*(?P<dose>\d+(?:\.\d+)?)"
+    r"(?:\s*[-~～—至]\s*\d+(?:\.\d+)?)?\s*" + _DOSE_UNITS + r"?\s*[）)]?$"
+)
+# 常见"炮制名 → 基原名"映射（仅在 --normalize-processing 时启用；生地黄/熟地黄等不同药材不合并）
+PROCESSING_MAP = {
+    "炒白术": "白术", "麸炒白术": "白术", "土炒白术": "白术", "焦白术": "白术",
+    "炙甘草": "甘草", "蜜炙甘草": "甘草", "生甘草": "甘草",
+    "炙黄芪": "黄芪", "蜜炙黄芪": "黄芪", "生黄芪": "黄芪",
+    "炒山楂": "山楂", "焦山楂": "山楂", "炒神曲": "神曲", "焦神曲": "神曲",
+    "炒酸枣仁": "酸枣仁", "炒枣仁": "酸枣仁", "枣仁": "酸枣仁",
+    "炒麦芽": "麦芽", "炒谷芽": "谷芽", "炒莱菔子": "莱菔子",
+    "酒当归": "当归", "酒炙当归": "当归", "全当归": "当归", "当归身": "当归",
+    "醋柴胡": "柴胡", "醋香附": "香附", "醋延胡索": "延胡索", "醋元胡": "延胡索", "元胡": "延胡索",
+    "煅牡蛎": "牡蛎", "煅龙骨": "龙骨", "煅赭石": "代赭石", "煅石膏": "石膏",
+    "姜半夏": "半夏", "法半夏": "半夏", "清半夏": "半夏", "制半夏": "半夏", "半夏曲": "半夏",
+    "制何首乌": "何首乌", "制首乌": "何首乌", "制附子": "附子", "淡附片": "附子", "炮附子": "附子",
+    "酒白芍": "白芍", "炒白芍": "白芍", "焦栀子": "栀子", "炒栀子": "栀子",
+    "盐杜仲": "杜仲", "盐知母": "知母", "盐黄柏": "黄柏", "酒黄芩": "黄芩",
+    "炒黄连": "黄连", "姜黄连": "黄连", "酒黄连": "黄连", "萸黄连": "黄连",
+    "炒桃仁": "桃仁", "燀桃仁": "桃仁", "炒杏仁": "杏仁", "苦杏仁": "杏仁", "燀杏仁": "杏仁",
+    "炙远志": "远志", "蜜远志": "远志", "炒苍术": "苍术", "焦苍术": "苍术",
+    "麸炒枳壳": "枳壳", "麸炒枳实": "枳实", "炒枳实": "枳实", "炒枳壳": "枳壳",
+    "炒薏苡仁": "薏苡仁", "麸炒薏苡仁": "薏苡仁", "炒扁豆": "白扁豆", "炒白扁豆": "白扁豆",
+    "炙黄芪片": "黄芪", "红参": "人参", "生晒参": "人参", "白参": "人参",
+}
+_GENERIC_HEADER = re.compile(r"^(药物|药|药味|药名|组成|处方|药物组成|方药|herb|herbs|drug|药物名称|中药|药材)?\s*[0-9一二三四五六七八九十]*$", re.I)
 
-    支持两种格式：
-    * 长表：formula_id, formula_name, herb
-    * 宽表：每行一个方剂，每列一味药（列名即药名）
+
+def _clean_herb_name(name: str) -> str:
+    """去掉空白、括号注释（先煎/后下/包煎等）与末尾星号。"""
+    s = str(name).replace("\u3000", " ").strip()
+    s = _PAREN.sub("", s)
+    s = re.sub(r"[\s*＊]+", "", s)
+    return s
+
+
+def parse_herb_cell(raw) -> Tuple[str, Optional[float]]:
+    """把单元格解析为 (药名, 剂量_克)。支持 '黄芪30g'、'黄芪 30 g'、'黄芪（30g）'、'30g'、纯药名。"""
+    if raw is None:
+        return "", None
+    txt = str(raw).replace("\u3000", " ").strip()
+    if not txt or txt.lower() == "nan":
+        return "", None
+    m_dose = _DOSE_ONLY.match(txt)
+    if m_dose and not _CJK.search(txt):
+        # 纯数字/带单位（g/枚/片…），没有药名
+        return "", None
+    if m_dose and _CJK.search(txt):
+        # 如 "30克" 或 "10枚"：无可识别药名
+        return "", None
+    for candidate in (txt, _PAREN.sub("", txt).strip()):
+        m = _HERB_WITH_DOSE.match(candidate)
+        if m and _CJK.search(m.group("name")):
+            name = _clean_herb_name(m.group("name"))
+            try:
+                dose = float(m.group("dose"))
+            except ValueError:
+                dose = None
+            return name, dose
+    # 没有剂量单位，但形如 "黄芪30"：只有当药名后跟数字且药名段是汉字时拆开
+    m2 = re.match(r"^(?P<name>[\u4e00-\u9fff]{1,10})\s+(?P<dose>\d+(?:\.\d+)?)$", txt)
+    if m2:
+        return _clean_herb_name(m2.group("name")), float(m2.group("dose"))
+    return _clean_herb_name(txt), None
+
+
+def normalize_processing(name: str) -> str:
+    """按 PROCESSING_MAP 把炮制品名归一到使用生品/原药材（可选功能）。"""
+    return PROCESSING_MAP.get(name, name)
+
+
+def _read_formula_table(p: Path) -> pd.DataFrame:
+    if p.suffix.lower() in (".xlsx", ".xls", ".xlsm"):
+        return pd.read_excel(p)
+    last_err = None
+    for enc in ("utf-8-sig", "gbk", "gb18030", "utf-8"):
+        try:
+            return pd.read_csv(p, sep=None, engine="python", encoding=enc)
+        except (UnicodeDecodeError, LookupError) as e:  # 编码不对换下一个
+            last_err = e
+            continue
+    raise ValueError(f"无法读取 CSV（尝试 utf-8/gbk/gb18030 均失败）：{p} {last_err}")
+
+
+def load_formulas(path: str | Path, normalize: bool = False) -> pd.DataFrame:
+    """读取方剂数据，统一成长表 (formula_id, formula_name, herb[, dose])。
+
+    支持：
+    * 长表：formula_id, formula_name, herb（可选 dose/剂量/用量 列）
+    * 宽表：每行一个方剂，每列一味药；单元格可为空、数字剂量或 "黄芪30g"
+
+    自动处理：UTF-8/GBK 编码、药名后带剂量（黄芪30g、黄芪 30 g、黄芪（30g））、
+    括号里的煎服注释（先煎/后下/包煎）、全角空格。
+    ``normalize=True`` 时再按 PROCESSING_MAP 合并炮制品名（炙甘草→甘草 等）。
     """
     p = Path(path).expanduser()
-    if p.suffix.lower() in (".xlsx", ".xls"):
-        df = pd.read_excel(p)
-    else:
-        df = pd.read_csv(p, sep=None, engine="python")
+    if not p.exists():
+        raise FileNotFoundError(f"找不到处方文件：{p}")
+    df = _read_formula_table(p)
 
-    cols = {c.lower().strip(): c for c in df.columns}
-    if "herb" in cols and ("formula_id" in cols or "formula_name" in cols):
-        out = pd.DataFrame(
-            {
-                "formula_id": df[cols.get("formula_id", cols.get("formula_name"))].astype(str),
-                "formula_name": df[cols.get("formula_name", cols.get("formula_id"))].astype(str),
-                "herb": df[cols["herb"]].astype(str).str.strip(),
-            }
-        )
+    cols = {str(c).strip().lower(): c for c in df.columns}
+    id_col = cols.get("formula_id")
+    name_col = cols.get("formula_name")
+    herb_col = cols.get("herb")
+    dose_col = None
+    for k in ("dose", "剂量", "用量", "克数", "剂量(g)", "剂量（g）"):
+        if k in cols:
+            dose_col = cols[k]
+            break
+
+    rows: List[Dict] = []
+    if herb_col is not None and (id_col is not None or name_col is not None):
+        # ---- 长表 ----
+        for i, r in df.iterrows():
+            raw_h = r.get(herb_col)
+            h, dose_from_cell = parse_herb_cell(raw_h)
+            if not h:
+                continue
+            dose = None
+            if dose_col is not None and not pd.isna(r.get(dose_col)):
+                txt_d = str(r.get(dose_col)).strip()
+                try:
+                    dose = float(txt_d)
+                except ValueError:
+                    mm = re.search(r"(\d+(?:\.\d+)?)", txt_d)
+                    if mm:
+                        dose = float(mm.group(1))
+            if dose is None:
+                dose = dose_from_cell
+            fid = str(r.get(id_col)).strip() if id_col is not None and not pd.isna(r.get(id_col)) else f"F{i+1}"
+            fname = str(r.get(name_col)).strip() if name_col is not None and not pd.isna(r.get(name_col)) else fid
+            if not fid or fid.lower() == "nan":
+                fid = f"{fname or 'F'}" if fname and fname.lower() != "nan" else f"F{i+1}"
+            if normalize:
+                h = normalize_processing(h)
+            rows.append({"formula_id": fid, "formula_name": fname if fname and fname.lower() != "nan" else fid,
+                         "herb": h, "dose": dose})
     else:
-        # 宽表：逐行展开
-        rows = []
+        # ---- 宽表 ----
+        # 判断首列是否为方名：若首列表头是通用名（方名/处方名/序号/名称…）或首列有非药名文本
+        first_header = str(df.columns[0]).strip() if len(df.columns) else ""
+        header_is_herbs = True
+        if _GENERIC_HEADER.match(first_header) or first_header.lower() in ("unnamed: 0", "处方", "方名", "方剂", "序号"):
+            header_is_herbs = False
+        # 每列列头是否药名：含汉字
+        col_is_herb = {c: bool(_CJK.search(str(c))) and not _GENERIC_HEADER.match(str(c))
+                       for c in df.columns}
         for i, row in df.iterrows():
-            name = str(row.iloc[0]) if len(row) else f"F{i+1}"
-            for v in row.iloc[1:]:
+            fname = str(row.iloc[0]).strip() if len(row) else f"F{i+1}"
+            if fname.lower() == "nan" or not fname:
+                fname = f"F{i+1}"
+            # 若首列是方名，则其余列均为候选药物列；若首列本身是药名（无表头宽表），也纳入
+            cand_cols = list(df.columns[1:]) if not header_is_herbs else list(df.columns)
+            for c in cand_cols:
+                v = row[c]
                 if pd.isna(v) or str(v).strip() == "":
                     continue
-                rows.append({"formula_id": f"F{i+1}", "formula_name": name, "herb": str(v).strip()})
-        out = pd.DataFrame(rows)
+                if col_is_herb.get(c) and isinstance(c, str):
+                    # 列头是药名：单元格是剂量或空
+                    dose = None
+                    txt = str(v).strip()
+                    m = _DOSE_ONLY.match(txt) or _DOSE_ONLY.match(txt + "g")
+                    if m:
+                        try:
+                            dose = float(m.group(1))
+                        except ValueError:
+                            dose = None
+                    elif _CJK.search(txt):
+                        h2, dose = parse_herb_cell(txt)
+                        if h2:
+                            if normalize:
+                                h2 = normalize_processing(h2)
+                            rows.append({"formula_id": f"F{i+1}", "formula_name": fname, "herb": h2, "dose": dose})
+                        continue
+                    else:
+                        # 数字剂量（列头=药名）
+                        try:
+                            dose = float(re.search(r"(\d+(?:\.\d+)?)", txt).group(1))
+                        except (AttributeError, ValueError):
+                            dose = None
+                    h2 = _clean_herb_name(c)
+                    if normalize:
+                        h2 = normalize_processing(h2)
+                    if h2:
+                        rows.append({"formula_id": f"F{i+1}", "formula_name": fname, "herb": h2, "dose": dose})
+                else:
+                    h2, dose = parse_herb_cell(v)
+                    if not h2:
+                        continue
+                    if normalize:
+                        h2 = normalize_processing(h2)
+                    rows.append({"formula_id": f"F{i+1}", "formula_name": fname, "herb": h2, "dose": dose})
+        # 合并同一方重复药名（取最大剂量）
+        if rows:
+            tmp = pd.DataFrame(rows)
+            agg = tmp.groupby(["formula_id", "formula_name", "herb"], as_index=False)["dose"].max()
+            rows = agg.to_dict("records")
 
+    out = pd.DataFrame(rows, columns=["formula_id", "formula_name", "herb", "dose"])
+    out["herb"] = out["herb"].astype(str).str.strip()
     out = out[(out["herb"] != "") & (out["herb"].str.lower() != "nan")]
     out = out.drop_duplicates(subset=["formula_id", "herb"]).reset_index(drop=True)
     if out.empty:
         raise ValueError(f"没有解析出任何方剂-药物记录：{p}")
+    # 没有任何剂量信息时去掉 dose 列，保持下游兼容
+    if out["dose"].isna().all():
+        out = out.drop(columns=["dose"])
     return out
+
+
+def herb_dose_stats(df: pd.DataFrame) -> pd.DataFrame:
+    """若表里有 dose 列，统计每味药的剂量（均值/中位数/最小/最大/样本数）。"""
+    if "dose" not in df.columns:
+        return pd.DataFrame()
+    d = df.dropna(subset=["dose"]).copy()
+    if d.empty:
+        return pd.DataFrame()
+    return (
+        d.groupby("herb")["dose"]
+        .agg(n="count", mean="mean", median="median", min="min", max="max")
+        .reset_index()
+        .sort_values(["mean", "n"], ascending=[False, False])
+        .round(2)
+    )
 
 
 def transactions(df: pd.DataFrame) -> List[set]:
@@ -416,3 +611,33 @@ def herb_pmi(df: pd.DataFrame, top: Optional[int] = None, min_count: int = 1) ->
     if not out.empty:
         out = out.sort_values(["pmi", "cooccur"], ascending=[False, False]).reset_index(drop=True)
     return out
+
+
+def check_formulas(path: str | Path, normalize: bool = False,
+                   props_path: str | Path | None = None) -> Dict:
+    """处方数据体检：解析是否干净、是否带剂量、哪些药名可疑/属性表未收录。"""
+    p = Path(path).expanduser()
+    df = load_formulas(p, normalize=normalize)
+    herbs = df["herb"].astype(str)
+    props = load_herb_properties(props_path)
+    known = set(props["herb"].astype(str)) if not props.empty else set()
+    freq = herbs.value_counts()
+    suspicious = sorted({h for h in freq.index
+                         if len(h) <= 1 or re.search(r"[0-9A-Za-z０-９]", h) or len(h) > 10})
+    missing_attr = sorted(set(freq.index) - known) if known else []
+    fmt = "长表 (formula_id/formula_name/herb)" if {"formula_id", "formula_name"} & set(df.columns) else "宽表（每行一方，每列一药）"
+    return {
+        "path": str(p),
+        "n_formulas": int(df["formula_id"].nunique()),
+        "n_herbs": int(df["herb"].nunique()),
+        "n_records": int(len(df)),
+        "avg_herbs_per_formula": round(len(df) / max(df["formula_id"].nunique(), 1), 2),
+        "has_dose": "dose" in df.columns,
+        "n_dose_records": int(df["dose"].notna().sum()) if "dose" in df.columns else 0,
+        "suspicious_herbs": suspicious,
+        "missing_in_attr_table": missing_attr,
+        "n_attr_matched": int(len(set(freq.index) & known)) if known else 0,
+        "top10": freq.head(10).to_dict(),
+        "herbs": sorted(freq.index.tolist()),
+        "df": df,
+    }

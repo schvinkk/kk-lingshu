@@ -62,7 +62,9 @@ lingshu --json np batch --spec jobs.csv --out ./batch_out --hub-method consensus
 lingshu --json rx run --input formulas.csv --out ./rx_out \
   --min-support 0.10 --min-confidence 0.60 --top 40
 lingshu --json rx demo --out ./rx_out        # 没数据时用内置 30 首安神方演示
+lingshu rx check --input formulas.xlsx        # 实践第一步：处方数据体检（看药名/剂量/属性匹配）
 ```
+真实处方导出兼容：宽表（列头=药名，单元格=剂量如 `30`/`15g`/`3枚`）、长表（`黄芪30g`、`炙甘草（先煎）6g`、独立 `dose/剂量` 列）、GBK/UTF-8 编码；有剂量时输出 `tables/herb_dose.csv`；`--normalize-processing` 可把炮制名归一到原药材（炙甘草→甘草 等）。
 处方产物除频次/规则/聚类/共现/社团/k-core 外，还含 **性味归经统计**（`tables/herb_attributes.csv` + `figures/05_herb_attributes`；内置 190 味属性表，可用 `--herb-properties` 换自定义表）与 **药对 PMI/NPMI**（`tables/herb_pmi.csv`）。
 
 ## 敏感性分析 / 分子对接准备

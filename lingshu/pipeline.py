@@ -486,6 +486,7 @@ def run_rx(
     min_count: int = 3,
     title: str = "中药处方用药规律分析报告",
     herb_properties: Optional[str | Path] = None,
+    normalize_processing: bool = False,
 ) -> Dict:
     from .rx import core as rxc
 
@@ -494,8 +495,9 @@ def run_rx(
     fig = out / "figures"
     fig.mkdir(exist_ok=True)
 
-    df = rxc.load_formulas(input_path)
+    df = rxc.load_formulas(input_path, normalize=normalize_processing)
     log(f"读入方剂：{df['formula_id'].nunique()} 首，药物记录 {len(df)} 条")
+    dose_stats = rxc.herb_dose_stats(df)
 
     freq = rxc.herb_frequency(df)
     edges, G = rxc.cooccurrence(df, min_count=min_count, top=top)
@@ -568,6 +570,7 @@ def run_rx(
         "k_core": cores,
         "herb_attributes": attr_stats,
         "herb_pmi": pmi_df,
+        "herb_dose": dose_stats,
     }
     paths = rp.write_tables(tables, out, excel_name="处方分析结果.xlsx")
 
@@ -591,6 +594,7 @@ def run_rx(
         "modularity": comm.attrs.get("modularity") if hasattr(comm, "attrs") else None,
         "n_attr_herbs": n_attr_herbs,
         "n_pmi_pairs": int(len(pmi_df)),
+        "n_dose_herbs": int(len(dose_stats)),
     }
     ctx = {
         "title": title,
@@ -626,6 +630,7 @@ def run_rx(
            f"对性味、归经、功效分类做频次加权统计。\n\n" if n_attr_herbs else "")
         + (f"采用点互信息 PMI = log2[P(a,b)/(P(a)P(b))] 与归一化 NPMI 度量药对关联强度，"
            f"共计算 {int(len(pmi_df))} 对（PMI>0 提示协同用药倾向）。\n" if len(pmi_df) else "")
+        + (f"对方中包含剂量信息的 {int(len(dose_stats))} 味药统计平均/中位剂量（克）。\n" if len(dose_stats) else "")
     )
     (out / "methods_zh.md").write_text(methods, "utf-8")
 
@@ -646,7 +651,8 @@ def run_rx(
                 "frequent_pairs": tables["frequent_pairs"], "communities": tables["communities"],
                 "k_core": tables["k_core"],
                 **({"herb_attributes": tables["herb_attributes"]} if not attr_stats.empty else {}),
-                **({"herb_pmi": tables["herb_pmi"]} if len(pmi_df) else {})},
+                **({"herb_pmi": tables["herb_pmi"]} if len(pmi_df) else {}),
+                **({"herb_dose": tables["herb_dose"]} if len(dose_stats) else {})},
         methods_md=methods,
         out_dir=out,
     )

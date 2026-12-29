@@ -98,6 +98,7 @@ def cmd_rx(args) -> int:
         min_count=args.min_count,
         title=args.title,
         herb_properties=getattr(args, "herb_properties", None),
+        normalize_processing=getattr(args, "normalize_processing", False),
     )
     if args.json:
         print(json.dumps({"out": str(args.out), "counts": res["counts"]}, ensure_ascii=False))
@@ -139,6 +140,32 @@ def cmd_np_batch(args) -> int:
     print(f"\n{APP_NAME} · 批量网络药理学分析完成")
     _print_df(res["summary"], 30)
     print(f"\n汇总表: {res['summary_path']}")
+    return 0
+
+
+def cmd_rx_check(args) -> int:
+    from .rx.core import check_formulas
+
+    res = check_formulas(args.input, normalize=args.normalize_processing,
+                         props_path=getattr(args, "herb_properties", None))
+    if args.json:
+        print(json.dumps({k: v for k, v in res.items() if k != "df"}, ensure_ascii=False, default=str))
+        return 0
+    print(f"\n{APP_NAME} · 处方数据体检：{res['path']}")
+    print("-" * 52)
+    print(f"方剂数      : {res['n_formulas']}")
+    print(f"药物数      : {res['n_herbs']}    用药记录: {res['n_records']}    平均每方: {res['avg_herbs_per_formula']} 味")
+    print(f"剂量信息    : {'有，' + str(res['n_dose_records']) + ' 条带剂量' if res['has_dose'] else '无（不影响频次/关联规则/聚类等分析）'}")
+    print(f"性味归经匹配: {res['n_attr_matched']}/{res['n_herbs']} 味")
+    if res["suspicious_herbs"]:
+        print(f"可疑药名    : {'、'.join(res['suspicious_herbs'][:20])}（单字/含数字字母/过长，建议核对原表）")
+    else:
+        print("可疑药名    : 无")
+    if res["missing_in_attr_table"]:
+        print(f"属性表未收录: {'、'.join(res['missing_in_attr_table'][:30])}")
+    print("高频前 10   : " + "、".join(f"{k}({v})" for k, v in list(res["top10"].items())[:10]))
+    print("-" * 52)
+    print("可继续执行： lingshu rx run --input " + str(args.input) + " --out ./rx_out")
     return 0
 
 
@@ -388,6 +415,8 @@ def build_parser() -> argparse.ArgumentParser:
     r.add_argument("--title", default="中药处方用药规律分析报告")
     r.add_argument("--herb-properties", default=None,
                    help="性味归经属性表 CSV（列：herb,properties,meridian,class_cn；默认用内置 190 味常用药表）")
+    r.add_argument("--normalize-processing", action="store_true",
+                   help="把炮制名归一到原药材（炙甘草→甘草、炒白术→白术、煅牡蛎→牡蛎等）")
     r.set_defaults(func=cmd_rx)
 
     rd = rx_sub.add_parser("demo", help="用内置 30 首安神方跑一遍")
@@ -399,9 +428,17 @@ def build_parser() -> argparse.ArgumentParser:
     rd.add_argument("--top", type=int, default=40)
     rd.add_argument("--title", default="中药处方用药规律分析报告")
     rd.add_argument("--herb-properties", default=None, help="同 rx run")
+    rd.add_argument("--normalize-processing", action="store_true", help="同 rx run")
     rd.set_defaults(func=cmd_rx_demo)
 
     # --- 本地 Web 界面 ---
+    rk = rx_sub.add_parser("check", help="处方数据体检：先看解析是否干净（药名/剂量/属性匹配）")
+    rk.add_argument("--input", required=True, help="方剂数据（csv/xlsx，长表或宽表）")
+    rk.add_argument("--herb-properties", default=None, help="性味归经属性表 CSV（默认内置表）")
+    rk.add_argument("--normalize-processing", action="store_true", help="把炮制名归一到原药材")
+    rk.add_argument("--json", action="store_true")
+    rk.set_defaults(func=cmd_rx_check)
+
     ui = sub.add_parser("ui", help="启动本地网页界面（小白也能用）")
     ui.add_argument("--host", default="127.0.0.1")
     ui.add_argument("--port", type=int, default=8765)
