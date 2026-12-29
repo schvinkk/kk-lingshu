@@ -522,7 +522,7 @@ def run_rx(
     except Exception as exc:
         log(f"性味归经属性统计跳过：{exc}")
         attr_stats = pd.DataFrame()
-    n_attr_herbs = int(attr_stats["herbs"].nunique()) if (not attr_stats.empty and "herbs" in attr_stats.columns) else 0
+    n_attr_herbs = len(attr_stats.attrs.get("matched_herbs", [])) if not attr_stats.empty else 0
     try:
         pmi_df = rxc.herb_pmi(df, top=top, min_count=max(1, min_count))
     except Exception as exc:
@@ -539,6 +539,16 @@ def run_rx(
         plots.dendrogram(Z, herbs, fig / "04_cluster_dendrogram", title="高频药物聚类树（Jaccard 距离）")
     except Exception as exc:
         log(f"聚类跳过：{exc}")
+
+    # 方剂相似度与类方聚类
+    formula_sim = None
+    try:
+        formula_sim = rxc.formula_similarity(df)
+        if formula_sim["linkage"] is not None:
+            plots.dendrogram(formula_sim["linkage"], formula_sim["labels"], fig / "06_formula_clusters",
+                             title="方剂聚类树（Jaccard 相似度，类方识别）")
+    except Exception as exc:
+        log(f"方剂相似度聚类跳过：{exc}")
 
     plots.rx_freq_bar(freq, fig / "01_herb_frequency", top=25)
     if G.number_of_edges():
@@ -571,6 +581,8 @@ def run_rx(
         "herb_attributes": attr_stats,
         "herb_pmi": pmi_df,
         "herb_dose": dose_stats,
+        **({"formula_clusters": formula_sim["clusters"],
+            "similar_formulas": formula_sim["pairs"]} if formula_sim else {}),
     }
     paths = rp.write_tables(tables, out, excel_name="处方分析结果.xlsx")
 
@@ -582,6 +594,8 @@ def run_rx(
     }
     if not attr_stats.empty:
         figures["05_herb_attributes"] = fig / "05_herb_attributes.png"
+    if formula_sim is not None and formula_sim["linkage"] is not None:
+        figures["06_formula_clusters"] = fig / "06_formula_clusters.png"
     counts = {
         "n_formulas": int(df["formula_id"].nunique()),
         "n_herbs": int(df["herb"].nunique()),
@@ -595,6 +609,7 @@ def run_rx(
         "n_attr_herbs": n_attr_herbs,
         "n_pmi_pairs": int(len(pmi_df)),
         "n_dose_herbs": int(len(dose_stats)),
+        "n_formula_clusters": int(formula_sim["clusters"]["cluster"].nunique()) if formula_sim else 0,
     }
     ctx = {
         "title": title,
@@ -631,6 +646,9 @@ def run_rx(
         + (f"采用点互信息 PMI = log2[P(a,b)/(P(a)P(b))] 与归一化 NPMI 度量药对关联强度，"
            f"共计算 {int(len(pmi_df))} 对（PMI>0 提示协同用药倾向）。\n" if len(pmi_df) else "")
         + (f"对方中包含剂量信息的 {int(len(dose_stats))} 味药统计平均/中位剂量（克）。\n" if len(dose_stats) else "")
+        + (f"以 Jaccard 相似度（1−距离）度量方剂之间组成相似性，average linkage 层次聚类，"
+           f"以距离阈值 {formula_sim['threshold']}（相似度 ≥ {1 - formula_sim['threshold']:.1f}）切树，"
+           f"得到 {counts['n_formula_clusters']} 个类方簇，并记录每首方的最相似方。\n" if formula_sim else "")
     )
     (out / "methods_zh.md").write_text(methods, "utf-8")
 
@@ -646,13 +664,16 @@ def run_rx(
             "03_association_rules": "图 3　关联规则分布（气泡=提升度）",
             "04_cluster_dendrogram": "图 4　高频药物聚类树",
             **({"05_herb_attributes": "图 5　高频药物性味归经分布"} if not attr_stats.empty else {}),
+            **({"06_formula_clusters": "图 6　方剂聚类树（类方识别）"} if formula_sim is not None and formula_sim["linkage"] is not None else {}),
         },
         tables={"herb_frequency": tables["herb_frequency"], "rules": tables["rules"],
                 "frequent_pairs": tables["frequent_pairs"], "communities": tables["communities"],
                 "k_core": tables["k_core"],
                 **({"herb_attributes": tables["herb_attributes"]} if not attr_stats.empty else {}),
                 **({"herb_pmi": tables["herb_pmi"]} if len(pmi_df) else {}),
-                **({"herb_dose": tables["herb_dose"]} if len(dose_stats) else {})},
+                **({"herb_dose": tables["herb_dose"]} if len(dose_stats) else {}),
+                **({"formula_clusters": tables["formula_clusters"],
+                    "similar_formulas": tables["similar_formulas"]} if formula_sim else {})},
         methods_md=methods,
         out_dir=out,
     )

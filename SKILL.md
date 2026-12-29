@@ -65,7 +65,7 @@ lingshu --json rx demo --out ./rx_out        # 没数据时用内置 30 首安�
 lingshu rx check --input formulas.xlsx        # 实践第一步：处方数据体检（看药名/剂量/属性匹配）
 ```
 真实处方导出兼容：宽表（列头=药名，单元格=剂量如 `30`/`15g`/`3枚`）、长表（`黄芪30g`、`炙甘草（先煎）6g`、独立 `dose/剂量` 列）、GBK/UTF-8 编码；有剂量时输出 `tables/herb_dose.csv`；`--normalize-processing` 可把炮制名归一到原药材（炙甘草→甘草 等）。
-处方产物除频次/规则/聚类/共现/社团/k-core 外，还含 **性味归经统计**（`tables/herb_attributes.csv` + `figures/05_herb_attributes`；内置 190 味属性表，可用 `--herb-properties` 换自定义表）与 **药对 PMI/NPMI**（`tables/herb_pmi.csv`）。
+处方产物除频次/规则/聚类/共现/社团/k-core 外，还含 **性味归经统计**（`tables/herb_attributes.csv` + `figures/05_herb_attributes`；内置 190 味属性表，可用 `--herb-properties` 换自定义表）、**药对 PMI/NPMI**（`tables/herb_pmi.csv`）、**方剂相似度/类方聚类**（`tables/formula_clusters.csv`、`tables/similar_formulas.csv`、`figures/06_formula_clusters`）与（有剂量时）**剂量统计**（`tables/herb_dose.csv`）。
 
 ## 敏感性分析 / 分子对接准备
 
@@ -84,7 +84,7 @@ lingshu --json np dock-analyze --dir ./dock_out          # 对接结果：亲和
 ```bash
 lingshu ui --port 8765     # 浏览器打开 http://127.0.0.1:8765
 ```
-两个页签（网络药理学 / 处方分析），点按钮出报告。产物在 `./lingshu_ui_runs/`。
+三个页签：① 网络药理学（可选富集库）、② 处方分析（支持 xlsx/GBK 文件直传、可勾选合并炮制名）、③ 对接结果解析（填对接目录出表+热图+相互作用图）。产物在 `./lingshu_ui_runs/`。
 如果用户是浏览器小白、或只想“看个结果”，优先告诉他这个入口。
 
 输入支持长表（`formula_id,formula_name,herb`）或宽表（每行一个方剂、每列一味药）。
@@ -107,7 +107,7 @@ lingshu data import --files ingredients.xlsx targets.xlsx --source TCMSP --out .
 - `out/合规自检.md` —— 对照 SCM 0061—2021 逐项核对证据
 - `sensitivity/`：`sensitivity.md`、`tables/sensitivity.csv`、`figures/09_sensitivity.png`
 - `dock_out/docking/`：`docking_setup.csv`、`configs/*.txt`、`run_dock.sh`
-- `dock_out/docking/analysis/`：`docking_results.csv`、`docking_report.md`、`interactions/*.png|pdf|svg`
+- `dock_out/docking/analysis/`：`docking_results.csv`、`docking_report.md`、`interactions/*.png|pdf|svg`、`affinity_heatmap.png|pdf|svg`
 - `out/cytoscape/*` —— SIF/节点/边/GraphML，供 Cytoscape 复核
 - `out/run_manifest.json` —— 数据源、参数、版本、时间
 

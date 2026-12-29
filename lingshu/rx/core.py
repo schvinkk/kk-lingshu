@@ -487,6 +487,7 @@ def attribute_stats(df: pd.DataFrame, herbs: pd.DataFrame) -> pd.DataFrame:
                         rows.append({"dimension": label, "value": v, "count": int(r["count"]), "herbs": h})
     if not rows:
         return pd.DataFrame()
+    matched = sorted({r["herbs"] for r in rows})
     out = (
         pd.DataFrame(rows)
         .groupby(["dimension", "value"])
@@ -494,6 +495,7 @@ def attribute_stats(df: pd.DataFrame, herbs: pd.DataFrame) -> pd.DataFrame:
         .reset_index()
         .sort_values(["dimension", "count"], ascending=[True, False])
     )
+    out.attrs["matched_herbs"] = matched
     return out
 
 
@@ -641,3 +643,81 @@ def check_formulas(path: str | Path, normalize: bool = False,
         "herbs": sorted(freq.index.tolist()),
         "df": df,
     }
+
+
+# --------------------------------------------------------------------------- #
+# 方剂相似度与"类方"聚类（Jaccard）
+# --------------------------------------------------------------------------- #
+def formula_similarity(df: pd.DataFrame, distance_threshold: float = 0.6) -> Dict:
+    """计算方剂两两 Jaccard 相似度并做层次聚类（识别类方/同方加减）。
+
+    Jaccard(A,B) = |A∩B| / |A∪B|；距离 = 1 − Jaccard；average linkage；
+    以 ``distance_threshold`` 切树（默认 0.6，即相似度 ≥ 0.4 归为一类）。
+    返回：matrix(方剂×方剂相似度 DataFrame)、clusters、pairs(最近邻与最近相似方)、
+    linkage、order(聚类树顺序)、labels。
+    """
+    from scipy.cluster.hierarchy import fcluster, linkage
+    from scipy.spatial.distance import squareform
+
+    groups = [(fid, set(g["herb"])) for fid, g in df.groupby("formula_id")]
+    fids = [f for f, _ in groups]
+    sets = [s for _, s in groups]
+    n = len(fids)
+    name_map = df.drop_duplicates("formula_id").set_index("formula_id")["formula_name"].to_dict()
+    labels = [str(name_map.get(f, f)) for f in fids]
+    # 重名加序号
+    seen: Dict[str, int] = {}
+    uniq_labels = []
+    for lab in labels:
+        if lab in seen:
+            seen[lab] += 1
+            uniq_labels.append(f"{lab}({seen[lab]})")
+        else:
+            seen[lab] = 1
+            uniq_labels.append(lab)
+    labels = uniq_labels
+
+    sim = np.ones((n, n), dtype=float)
+    for i in range(n):
+        for j in range(i + 1, n):
+            union = len(sets[i] | sets[j])
+            v = len(sets[i] & sets[j]) / union if union else 0.0
+            sim[i, j] = sim[j, i] = v
+    matrix = pd.DataFrame(sim, index=fids, columns=fids)
+    matrix.attrs["labels"] = labels
+
+    if n >= 2:
+        dist = np.clip(1.0 - sim, 0.0, 1.0)
+        np.fill_diagonal(dist, 0.0)
+        condensed = squareform(dist, checks=False)
+        Z = linkage(condensed, method="average")
+        cl = fcluster(Z, t=distance_threshold, criterion="distance")
+        # 按簇大小重编号（大簇为 1）
+        sizes = pd.Series(cl).value_counts()
+        order_map = {old: k + 1 for k, old in enumerate(sizes.index)}
+        cl = [order_map[c] for c in cl]
+    else:
+        Z = None
+        cl = [1] * n
+
+    rows = []
+    pairs = []
+    for i, fid in enumerate(fids):
+        others = [(sim[i, j], j) for j in range(n) if j != i]
+        if others:
+            best_sim, bj = max(others, key=lambda x: x[0])
+            nearest, nearest_sim = labels[bj], round(float(best_sim), 3)
+        else:
+            nearest, nearest_sim = "", None
+        rows.append({
+            "formula_id": fid, "formula_name": str(name_map.get(fid, fid)),
+            "n_herbs": len(sets[i]), "cluster": int(cl[i]),
+            "nearest_formula": nearest, "nearest_similarity": nearest_sim,
+        })
+        for j in range(i + 1, n):
+            pairs.append({"formula_a": labels[i], "formula_b": labels[j],
+                          "jaccard": round(float(sim[i, j]), 3)})
+    clusters = pd.DataFrame(rows).sort_values(["cluster", "nearest_similarity"], ascending=[True, False]).reset_index(drop=True)
+    pairs_df = pd.DataFrame(pairs).sort_values("jaccard", ascending=False).reset_index(drop=True) if pairs else pd.DataFrame(columns=["formula_a", "formula_b", "jaccard"])
+    return {"matrix": matrix, "clusters": clusters, "pairs": pairs_df,
+            "linkage": Z, "labels": labels, "threshold": distance_threshold}

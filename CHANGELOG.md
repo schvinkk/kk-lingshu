@@ -2,6 +2,30 @@
 
 本文件记录灵素每个公开版本的变化。版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## v0.6.0 — 2026-12-30
+
+**主题：界面能直接用、方剂能找"类方"、对接能看全景。**
+
+### 新增
+
+- **方剂相似度与类方聚类（Jaccard）**
+  - `lingshu/rx/core.py` 新增 `formula_similarity`：方剂两两 Jaccard 相似度 + average linkage 层次聚类（距离阈值 0.6，即相似度 ≥ 0.4 归为一类），并记录每首方的最相似方与相似度
+  - 输出 `tables/formula_clusters.csv`、`tables/similar_formulas.csv`（相似度排序药方对）、`figures/06_formula_clusters`（方剂聚类树，png/pdf/svg）
+  - 内置 30 首安神方实测：温胆汤↔黄连温胆汤 0.889、八珍汤↔十全大补汤 0.800、逍遥散↔加味逍遥散 0.800，聚成 24 个类方簇；方法学段落与报告同步
+- **对接亲和力热图**：`dock-analyze` 新增 `analysis/affinity_heatmap.png|pdf|svg`（行=基因、列=成分、数值=最优结合能，越负越强；无结果格显示 —），报告同步说明
+- **网页界面 `lingshu ui` 升级（3 个页签）**
+  - 网络药理学：高级参数新增富集库勾选（GO_BP/GO_CC/GO_MF/KEGG/Reactome）
+  - 处方分析：文件上传改为按原始字节 base64 上传（xlsx 与 GBK 编码 CSV 不再乱码）；新增"合并炮制名"勾选；结果卡显示性味匹配药数与类方簇数
+  - 新增"③ 对接结果解析"页签：填对接目录路径 → 解析并生成内嵌亲和力表、热图与 2D 相互作用图的报告页
+- 新增 `tests/test_v06_features.py` 4 条（方剂相似度、Jaccard 数值、亲和力热图、UI 新入口）；共 59 条全绿
+
+### 修复
+
+- 处方报告中"性味归经匹配药数"一直显示 0（`attribute_stats` 聚合后丢掉了 herbs 列）→ 改为 `attrs["matched_herbs"]` 传递，内置 demo 现显示匹配 60 味
+- 对接热图缺失值着色改用 `with_extremes`，消除 matplotlib 弃用警告
+
+---
+
 ## v0.5.0 — 2026-12-30
 
 **主题：真实处方导出的脏数据也要能跑通（为实践做准备）。**

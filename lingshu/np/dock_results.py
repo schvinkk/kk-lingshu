@@ -356,6 +356,65 @@ def plot_interaction(
     return saved
 
 
+def plot_affinity_heatmap(results: pd.DataFrame, out_base: Path) -> List[Path]:
+    """多基因 × 多成分 最优亲和力热图（越负结合越强；无结果为灰）。"""
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    df = results[pd.notna(results.get("best_affinity_kcal_mol"))].copy() if "best_affinity_kcal_mol" in results.columns else pd.DataFrame()
+    if df.empty:
+        return []
+    df["best_affinity_kcal_mol"] = pd.to_numeric(df["best_affinity_kcal_mol"], errors="coerce")
+    df = df.dropna(subset=["best_affinity_kcal_mol"])
+    if df.empty:
+        return []
+    mat = df.pivot_table(index="gene", columns="compound", values="best_affinity_kcal_mol", aggfunc="min")
+    # 行/列按均值排序，便于阅读
+    mat = mat.loc[mat.mean(axis=1).sort_values().index, mat.mean(axis=0).sort_values().index]
+    n_r, n_c = mat.shape
+    vals = mat.values.astype(float)
+    masked = np.ma.masked_invalid(vals)
+    vmin = float(np.nanmin(vals))
+    vmax = float(np.nanmax(vals))
+    if math.isclose(vmin, vmax):
+        vmax = vmin + 0.5
+    fig, ax = plt.subplots(figsize=(max(3.6, 1.15 * n_c + 1.7), max(3.0, 0.62 * n_r + 1.5)))
+    try:
+        cmap = plt.get_cmap("RdYlBu").with_extremes(bad="#d9d9d9")
+    except Exception:
+        cmap = plt.get_cmap("RdYlBu").copy()
+        cmap.set_bad("#d9d9d9")
+    im = ax.imshow(masked, cmap=cmap, vmin=vmin, vmax=vmax, aspect="auto")
+    ax.set_xticks(range(n_c)); ax.set_xticklabels(mat.columns, rotation=35, ha="right", fontsize=8)
+    ax.set_yticks(range(n_r)); ax.set_yticklabels(mat.index, fontsize=8.5)
+    ax.set_title("分子对接最优结合能（kcal/mol）", fontsize=10.5)
+    for i in range(n_r):
+        for j in range(n_c):
+            v = vals[i, j]
+            if math.isnan(v):
+                ax.text(j, i, "—", ha="center", va="center", fontsize=8, color="#666666")
+            else:
+                txt_col = "white" if (v - vmin) / (vmax - vmin + 1e-12) < 0.35 or (v - vmin) / (vmax - vmin + 1e-12) > 0.8 else "#222222"
+                ax.text(j, i, f"{v:.2f}", ha="center", va="center", fontsize=7.8, color=txt_col)
+    ax.set_xticks(np.arange(-0.5, n_c, 1), minor=True)
+    ax.set_yticks(np.arange(-0.5, n_r, 1), minor=True)
+    ax.grid(which="minor", color="white", linewidth=1.2)
+    ax.tick_params(which="minor", length=0)
+    cb = fig.colorbar(im, ax=ax, fraction=0.05, pad=0.03)
+    cb.set_label("结合能 (kcal/mol，越负越强)", fontsize=8)
+    cb.ax.tick_params(labelsize=7)
+    fig.tight_layout()
+    out_base.parent.mkdir(parents=True, exist_ok=True)
+    saved: List[Path] = []
+    for ext in ("png", "pdf", "svg"):
+        p = out_base.with_suffix(f".{ext}")
+        fig.savefig(p, dpi=220 if ext == "png" else None, bbox_inches="tight")
+        saved.append(p)
+    plt.close(fig)
+    return saved
+
+
 def _guess_docking_dir(path: Path) -> Path:
     if (path / "docking_setup.csv").exists():
         return path
@@ -455,6 +514,12 @@ def analyze_docking(
     results = pd.DataFrame(result_rows)
     res_path = out / "docking_results.csv"
     results.to_csv(res_path, index=False, encoding="utf-8-sig")
+    n_inter_figs = len(figures)
+    if make_figures and not results.empty:
+        try:
+            figures += plot_affinity_heatmap(results, out / "affinity_heatmap")
+        except Exception:
+            pass
 
     # ---- 报告 ----
     lines: List[str] = []
@@ -486,8 +551,10 @@ def analyze_docking(
     lines.append("- 距离阈值来自常见的配体–受体非共价接触经验规则，属于几何近似；写论文时建议用 PLIP / PoseView 等工具对重点构象复核并配图。\n")
     lines.append("- 分子对接只能提示结合可能性，不能替代体外/体内实验验证；对接分值受构象搜索、受体柔性、溶剂化等因素影响。\n")
     lines.append("- 二维相互作用示意图中配体位置为三维坐标的主成分二维投影，仅用于展示接触关系，不代表真实二维化学结构式。\n")
-    if figures:
-        lines.append(f"\n## 四、相互作用示意图\n\n共 {len(figures)//3} 张（每张含 png/pdf/svg），位于 `{fig_dir.name}/`。\n")
+    if n_inter_figs:
+        lines.append(f"\n## 四、相互作用示意图\n\n共 {n_inter_figs // 3} 张（每张含 png/pdf/svg），位于 `{fig_dir.name}/`。\n")
+        if len(figures) > n_inter_figs:
+            lines.append(f"另附组合亲和力热图 `affinity_heatmap.png`（行=基因，列=成分，数值=最优结合能 kcal/mol，越负越强）。\n")
     report_path = out / "docking_report.md"
     report_path.write_text("".join(lines), "utf-8")
 

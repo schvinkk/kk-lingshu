@@ -64,6 +64,7 @@ _PAGE = r"""<!doctype html>
 <div class="tabs">
   <button class="tab on" id="tabNP" onclick="showTab('np')">① 网络药理学</button>
   <button class="tab" id="tabRX" onclick="showTab('rx')">② 处方分析</button>
+  <button class="tab" id="tabDOCK" onclick="showTab('dock')">③ 对接结果解析</button>
 </div>
 
 <!-- ============ 网络药理学 ============ -->
@@ -103,6 +104,13 @@ _PAGE = r"""<!doctype html>
       </div>
       <div><label>枢纽基因数</label><input id="npHubN" type="number" value="10"></div>
       <div><label>FDR 阈值</label><input id="npFdr" type="number" step="0.01" value="0.05"></div>
+      <div style="grid-column:1/-1"><label>富集基因集库</label>
+        <label style="font-weight:400"><input type="checkbox" class="npLib" value="GO_BP" checked> GO 生物过程</label>
+        <label style="font-weight:400"><input type="checkbox" class="npLib" value="GO_CC" checked> GO 细胞组分</label>
+        <label style="font-weight:400"><input type="checkbox" class="npLib" value="GO_MF" checked> GO 分子功能</label>
+        <label style="font-weight:400"><input type="checkbox" class="npLib" value="KEGG" checked> KEGG</label>
+        <label style="font-weight:400"><input type="checkbox" class="npLib" value="Reactome"> Reactome</label>
+      </div>
     </div>
   </details>
   <div class="row">
@@ -138,11 +146,31 @@ F01,白术"></textarea>
       <div><label>最小置信度</label><input id="rxConf" type="number" step="0.01" value="0.60"></div>
       <div><label>最小提升度</label><input id="rxLift" type="number" step="0.1" value="1.0"></div>
       <div><label>共现最小次数</label><input id="rxMinCount" type="number" value="3"></div>
+      <div style="grid-column:1/-1">
+        <label style="font-weight:400"><input type="checkbox" id="rxNorm"> 合并炮制名（炙甘草→甘草、炒白术→白术、煅牡蛎→牡蛎 等）</label>
+      </div>
     </div>
   </details>
   <div class="row">
     <button id="btnRX" onclick="runRX()">开始分析</button>
     <span class="hint" id="rxState"></span>
+  </div>
+</div>
+</div>
+
+<!-- ============ 对接结果解析 ============ -->
+<div id="panelDOCK" style="display:none">
+<div class="card">
+  <div class="grid">
+    <div style="grid-column:1/-1">
+      <label>对接目录（含 docking_setup.csv 的目录，或它的上级目录）</label>
+      <input id="dockDir" placeholder="例如 /home/user/lingshu_dock/docking 或 D:\\lingshu_dock">
+      <div class="hint">先用 <code>lingshu np dock --run-vina</code> 跑完对接；这里解析 *_out.pdbqt，出亲和力表、残基接触、2D 相互作用图和热图。</div>
+    </div>
+  </div>
+  <div class="row">
+    <button id="btnDOCK" onclick="runDock()">解析对接结果</button>
+    <span class="hint" id="dockState"></span>
   </div>
 </div>
 </div>
@@ -158,12 +186,13 @@ F01,白术"></textarea>
 
 </div>
 <script>
+let rxFileB64 = null, rxFileName = null;
 function showTab(which){
-  const np = which === 'np';
-  document.getElementById('panelNP').style.display = np ? '' : 'none';
-  document.getElementById('panelRX').style.display = np ? 'none' : '';
-  document.getElementById('tabNP').classList.toggle('on', np);
-  document.getElementById('tabRX').classList.toggle('on', !np);
+  const map = {np: 'panelNP', rx: 'panelRX', dock: 'panelDOCK'};
+  for(const k in map){ document.getElementById(map[k]).style.display = (k === which) ? '' : 'none'; }
+  document.getElementById('tabNP').classList.toggle('on', which === 'np');
+  document.getElementById('tabRX').classList.toggle('on', which === 'rx');
+  document.getElementById('tabDOCK').classList.toggle('on', which === 'dock');
 }
 function esc(s){ return String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
 function kpi(el, items){
@@ -189,7 +218,8 @@ async function runNP(){
       ppi_score: +document.getElementById('npPpi').value,
       hub_method: document.getElementById('npHubMethod').value,
       hub_n: +document.getElementById('npHubN').value,
-      fdr: +document.getElementById('npFdr').value
+      fdr: +document.getElementById('npFdr').value,
+      libraries: Array.from(document.querySelectorAll('.npLib:checked')).map(x => x.value)
     });
     if(!res.ok){ document.getElementById('resultErr').textContent = res.error || '运行失败'; btn.disabled=false; st.textContent=''; return; }
     document.getElementById('resultTitle').textContent = '网络药理学结果 · ' + res.name;
@@ -205,9 +235,35 @@ async function runNP(){
 function loadRxFile(input){
   const f = input.files[0]; if(!f) return;
   const rd = new FileReader();
-  rd.onload = () => { document.getElementById('rxText').value = rd.result; };
-  if(f.name.endsWith('.xlsx') || f.name.endsWith('.xls')){ document.getElementById('rxText').value=''; }
-  rd.readAsText(f);
+  rd.onload = () => {
+    const s = String(rd.result || '');
+    if(s.endsWith('.xlsx') || s.endsWith('.xls')){ rxFileB64 = null; rxFileName = null; return; }
+    rxFileB64 = s; rxFileName = f.name;
+    // 同时尝试显示文本（GBK 文件浏览器可能乱码，不影响解析：解析以 base64 原文上传）
+    try{
+      const bin = atob(s.split(',')[1]); const bytes = Uint8Array.from(bin, c => c.charCodeAt(0));
+      document.getElementById('rxText').value = new TextDecoder('utf-8', {fatal:false}).decode(bytes);
+    }catch(e){}
+  };
+  rd.readAsDataURL(f);
+}
+async function runDock(){
+  const btn = document.getElementById('btnDOCK'), st = document.getElementById('dockState');
+  btn.disabled = true; st.innerHTML = '<span class="spin"></span>正在解析并出图…';
+  document.getElementById('resultErr').textContent = '';
+  document.getElementById('resultCard').style.display = '';
+  try{
+    const res = await postJSON('/api/dock-analyze', { dir: document.getElementById('dockDir').value });
+    if(!res.ok){ document.getElementById('resultErr').textContent = res.error || '运行失败'; btn.disabled=false; st.textContent=''; return; }
+    document.getElementById('resultTitle').textContent = '对接解析结果';
+    kpi(document.getElementById('kpis'), res.kpis);
+    document.getElementById('reportFrame').src = res.report_url;
+    document.getElementById('reportFrame').style.display = '';
+    document.getElementById('resultLinks').innerHTML =
+      `<a href="${res.report_url}" target="_blank"><button class="ghost">新窗口打开报告</button></a>`;
+    st.textContent = '完成 ✓';
+  }catch(e){ document.getElementById('resultErr').textContent = String(e); st.textContent=''; }
+  btn.disabled = false;
 }
 function loadDemoRx(){
   document.getElementById('rxText').value = `formula_id,formula_name,herb
@@ -242,6 +298,9 @@ async function runRX(){
   try{
     const res = await postJSON('/api/rx', {
       csv_text: document.getElementById('rxText').value,
+      file_base64: rxFileB64,
+      filename: rxFileName,
+      normalize_processing: document.getElementById('rxNorm').checked,
       min_support: +document.getElementById('rxSupport').value,
       min_confidence: +document.getElementById('rxConf').value,
       min_lift: +document.getElementById('rxLift').value,
@@ -344,6 +403,8 @@ class Handler(BaseHTTPRequestHandler):
             self._handle_np(self._read_json())
         elif parsed.path == "/api/rx":
             self._handle_rx(self._read_json())
+        elif parsed.path == "/api/dock-analyze":
+            self._handle_dock_analyze(self._read_json())
         else:
             self._send(404, b"not found")
 
@@ -376,6 +437,7 @@ class Handler(BaseHTTPRequestHandler):
                     hub_n=int(body.get("hub_n", 10)),
                     hub_method=str(body.get("hub_method", "mcc")),
                     fdr=float(body.get("fdr", 0.05)),
+                    libraries=tuple(body.get("libraries") or ("GO_BP", "GO_CC", "GO_MF", "KEGG")),
                 )
                 res = run_np(opt)
             c = res["ctx"]["counts"]
@@ -398,18 +460,29 @@ class Handler(BaseHTTPRequestHandler):
             self._json({"ok": False, "error": f"{type(exc).__name__}: {exc}"})
 
     def _handle_rx(self, body: dict):
+        import base64 as _b64
         from .pipeline import run_rx
 
         try:
-            csv_text = body.get("csv_text", "")
-            if not csv_text.strip():
-                self._json({"ok": False, "error": "请上传文件或粘贴 CSV 文本"})
-                return
+            csv_text = str(body.get("csv_text", "") or "")
+            b64 = body.get("file_base64")
+            filename = str(body.get("filename") or "input.csv")
             name = f"rx_{time.strftime('%Y%m%d_%H%M%S')}"
             out = OUT_ROOT / name
             out.mkdir(parents=True, exist_ok=True)
-            f = out / "input.csv"
-            f.write_text(csv_text, "utf-8")
+            if b64:
+                raw = _b64.b64decode(b64.split(",")[-1])
+                ext = Path(filename).suffix.lower()
+                if ext not in (".csv", ".txt", ".xlsx", ".xls", ".xlsm"):
+                    ext = ".csv"
+                f = out / f"input{ext}"
+                f.write_bytes(raw)
+            elif csv_text.strip():
+                f = out / "input.csv"
+                f.write_text(csv_text, "utf-8")
+            else:
+                self._json({"ok": False, "error": "请上传文件或粘贴 CSV 文本"})
+                return
 
             with _LOCK:
                 res = run_rx(
@@ -419,6 +492,7 @@ class Handler(BaseHTTPRequestHandler):
                     min_confidence=float(body.get("min_confidence", 0.60)),
                     min_lift=float(body.get("min_lift", 1.0)),
                     min_count=int(body.get("min_count", 3)),
+                    normalize_processing=bool(body.get("normalize_processing", False)),
                 )
             c = res["counts"]
             self._json(
@@ -431,9 +505,61 @@ class Handler(BaseHTTPRequestHandler):
                         ("药物", c["n_herbs"]),
                         ("关联规则", c["n_rules"]),
                         ("共现边", c["n_edges"]),
+                        ("性味匹配药", c.get("n_attr_herbs", 0)),
+                        ("类方簇", c.get("n_formula_clusters", 0)),
                     ],
                 }
             )
+        except Exception as exc:
+            self._json({"ok": False, "error": f"{type(exc).__name__}: {exc}"})
+
+    def _handle_dock_analyze(self, body: dict):
+        import html as _html
+        import pandas as pd
+        from .np.dock_results import analyze_docking
+
+        try:
+            ddir = str(body.get("dir", "") or "").strip().strip('"')
+            if not ddir:
+                self._json({"ok": False, "error": "请填写对接目录路径"})
+                return
+            name = f"dock_{time.strftime('%Y%m%d_%H%M%S')}"
+            out = OUT_ROOT / name
+            out.mkdir(parents=True, exist_ok=True)
+            with _LOCK:
+                res = analyze_docking(ddir, out_dir=out, make_figures=True)
+            df = res["results"]
+            cols = [c for c in ("gene", "compound", "cid", "best_affinity_kcal_mol", "n_poses",
+                                "hbond_residues", "hydrophobic_residues", "status") if c in df.columns]
+            rows_html = ""
+            for _, r in df.iterrows():
+                tds = "".join(f"<td>{_html.escape(str(r.get(c, '')))}</td>" for c in cols)
+                rows_html += f"<tr>{tds}</tr>"
+            imgs = ""
+            heat = out / "affinity_heatmap.png"
+            if heat.exists():
+                imgs += "<h3>亲和力热图</h3><img src='affinity_heatmap.png' style='max-width:680px'>"
+            for png in sorted((out / "interactions").glob("*.png")):
+                imgs += f"<h3>{_html.escape(png.stem)}</h3><img src='interactions/{_html.escape(png.name)}' style='max-width:680px'>"
+            page = (
+                "<!DOCTYPE html><html lang='zh-CN'><head><meta charset='utf-8'><title>对接解析</title>"
+                "<style>body{font-family:system-ui,'Noto Sans CJK SC',sans-serif;margin:20px;color:#222}"
+                "table{border-collapse:collapse;font-size:13px}td,th{border:1px solid #ddd;padding:4px 8px}"
+                "img{margin:8px 0;border:1px solid #eee}</style></head><body>"
+                f"<h2>分子对接结果解析</h2><p>成功解析 {res['n_ok']}/{res['n_pairs']} 对；目录：{_html.escape(ddir)}</p>"
+                f"<table><thead><tr>{''.join(f'<th>{c}</th>' for c in cols)}</tr></thead><tbody>{rows_html}</tbody></table>"
+                f"{imgs}</body></html>"
+            )
+            (out / "report.html").write_text(page, "utf-8")
+            ok = df[pd.notna(df.get("best_affinity_kcal_mol"))] if "best_affinity_kcal_mol" in df.columns else df.iloc[0:0]
+            best = float(ok["best_affinity_kcal_mol"].min()) if len(ok) else None
+            self._json({
+                "ok": True,
+                "name": name,
+                "report_url": f"/files/{name}/report.html",
+                "kpis": [("配对数", res["n_pairs"]), ("解析成功", res["n_ok"]),
+                         ("最优结合能", f"{best:.2f}" if best is not None else "—")],
+            })
         except Exception as exc:
             self._json({"ok": False, "error": f"{type(exc).__name__}: {exc}"})
 
