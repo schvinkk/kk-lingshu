@@ -534,6 +534,7 @@ def run_rx(
     mie: bool = True,
     corr_degree: int = 6,
     penalty_degree: int = 2,
+    core_min_support: float = 0.05,
     normalize_terms: bool = False,
     liang_grams: Optional[float] = None,
     herb_aliases: Optional[str | Path] = None,
@@ -605,7 +606,8 @@ def run_rx(
         try:
             from .rx import mie as rxm
             mie_df = rxm.mie_associations(df, top=top, penalty=penalty_degree)
-            core_df = rxm.core_combinations(df, mie_df, corr_degree=corr_degree, penalty=penalty_degree)
+            core_df = rxm.core_combinations(df, mie_df, corr_degree=corr_degree, penalty=penalty_degree,
+                                            min_support_freq=core_min_support)
             new_formula_df = rxm.candidate_new_formulas(df, core_df, mie_df)
             mie_G = rxm.pruned_mie_graph(mie_df, corr_degree=corr_degree, penalty=penalty_degree)
             log(f"改进互信息：{len(mie_df)} 对；核心药组 {len(core_df)} 个；候选新方 {len(new_formula_df)} 首")
@@ -736,6 +738,7 @@ def run_rx(
             "mie": bool(mie),
             "corr_degree": corr_degree,
             "penalty_degree": penalty_degree,
+            "core_min_support": core_min_support,
             "normalize_terms": bool(normalize_terms),
             "liang_grams": liang_grams,
         },
@@ -781,7 +784,7 @@ def run_rx(
            f"对联合熵施加惩罚（不足时按 H(X)+H(Y)−2H(X,Y) 计），以 min(H(X),H(Y)) 归一化得关联度 MIE∈[0,1]"
            f"（对称化实现，数值可能与闭源中医传承辅助平台不完全一致），共计算 {int(len(mie_df))} 对药对。"
            f"以相关度 {corr_degree}（每味药保留关联度最高的 {max(corr_degree - 1, 1)} 个伙伴）与惩罚度 {penalty_degree} "
-           f"剪枝后，在 MIE 关联图上枚举 3–5 味紧密药组，按组内平均 MIE 排序并要求支持方剂数≥{penalty_degree}，"
+           f"剪枝后，在 MIE 关联图上枚举 3–5 味紧密药组，按组内平均 MIE 排序并要求支持方剂数≥max({penalty_degree}, ⌈{core_min_support:.0%}×方剂数⌉)，"
            f"得到核心药组 {int(len(core_df))} 个；再将互不重叠的核心药组两两配对（合并后不得与任何原方完全相同、组内所有药对 MIE 均为正），"
            f"按平均 MIE 排序得到候选新方 {int(len(new_formula_df))} 首。"
            f"候选新方仅为数据挖掘假设，需经临床、药理或实验验证，不能直接作为临床处方。\n" if len(mie_df) else "")

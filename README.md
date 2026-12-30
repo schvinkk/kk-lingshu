@@ -184,12 +184,12 @@ lingshu np proximity --run ./out --out ./proximity --permutations 1000
 ### 处方数据挖掘增强：改进互信息 + 核心药组 + 候选新方（v0.11）
 
 ```bash
-# 默认开启；可用 --corr-degree（相关度，默认 6）--penalty-degree（惩罚度，默认 2）调参，--no-mie 关闭
-lingshu rx run --input ./我的处方.xlsx --out ./rx_out --corr-degree 6 --penalty-degree 2
+# 默认开启；可用 --corr-degree（相关度，默认 6）--penalty-degree（惩罚度，默认 2）--core-min-support（核心药组最小支持率，默认 0.05）调参，--no-mie 关闭
+lingshu rx run --input ./我的处方.xlsx --out ./rx_out --corr-degree 6 --penalty-degree 2 --core-min-support 0.10
 ```
 
 - **改进互信息（MIE）**：把每味药编码为"在方中出现/不出现"的二元变量，计算信息熵 `H(X)`、联合熵 `H(X,Y)` 与互信息 `I=H(X)+H(Y)−H(X,Y)`；按共现是否达到惩罚度 δ 施加联合熵惩罚，以 `min(H(X),H(Y))` 对称归一化得关联度（0–1）→ `tables/herb_mie.csv`（全对药对：cooccur/H/MI/NMI/MIE）
-- **核心药组**：按相关度（每味药保留最强的 `相关度−1` 个伙伴）与惩罚度剪枝 MIE 图，枚举 3–5 味两两相连的紧密药组，按平均 MIE 排序并要求支持方剂数 ≥ 惩罚度 → `tables/core_combinations.csv`
+- **核心药组**：按相关度（每味药保留最强的 `相关度−1` 个伙伴）与惩罚度剪枝 MIE 图，枚举 3–5 味两两相连的紧密药组，按平均 MIE 排序并要求支持方剂数 ≥ max(惩罚度, ⌈core-min-support×方剂数⌉) → `tables/core_combinations.csv`
 - **候选新方**：互不重叠的核心药组两两配对（合并方内所有药对 MIE 为正、不等同于任何原有方剂、按药物集合去重），每个核心药组最多用一次 → `tables/new_formulas.csv`；**仅为数据挖掘假设，须经临床/药理/实验验证，不能直接当临床处方**
 - 新增 `figures/09_mie_network.png|pdf|svg`（MIE 药对关联网络，边宽=关联度），方法学、报告、Excel 自动写入
 - 方法学边界写清楚：本实现为对称归一化的公开实现，**数值与闭源中医传承辅助平台可能不完全相同**；公式、参数、输入输出全部可复现、可审计

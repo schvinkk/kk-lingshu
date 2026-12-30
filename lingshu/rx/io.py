@@ -35,7 +35,8 @@ FIELD_ALIASES: Dict[str, set] = {
     "composition": {"composition", "处方组成", "药物组成", "药味组成", "方药组成",
                     "中药组成", "处方内容", "处方药物", "方药", "组成", "药物组成及剂量",
                     "中药处方", "药方", "处方成分", "方剂组成", "处方药味", "药味及剂量",
-                    "处方药味组成"},
+                    "处方药味组成", "处方药品使用情况", "药品使用情况", "处方用药情况",
+                    "用药情况", "处方药品明细", "处方药品"},
     "dose": {"dose", "剂量", "用量", "克数", "单剂量", "每次量", "剂量(g)",
              "剂量（g）", "剂量g", "单次剂量", "单剂剂量", "药量", "每味剂量"},
     "unit": {"unit", "单位", "计量单位"},
@@ -51,6 +52,8 @@ _META_WORDS = (
     "功效", "用法", "服法", "煎法", "剂数", "金额", "价格", "费用", "医师", "医生",
     "备注", "说明", "住院号", "门诊号", "病案号", "电话", "地址", "床位", "病历号",
     "性别", "民族", "职业", "过敏", "主诉", "现病史", "既往史", "处方日期", "开方",
+    "问题", "分析", "点评", "合理", "药师", "审核", "调配", "核对", "发药",
+    "处方是否", "味数", "费别", "基本药物", "毒性", "贵重", "处方科室", "处方医生",
 )
 
 # 这些值如果出现在「药名」列里，说明读到了重复表头或脚注，应跳过
@@ -427,10 +430,14 @@ def split_composition(text: object) -> List[Tuple[str, str]]:
     out: List[Tuple[str, str]] = []
     for m in _COMPOSITION_TOKEN_RE.finditer(s):
         name = (m.group("name") or "").strip()
-        if not name or name in _COMPOSITION_STOPWORDS or any(n == name for n in DECOCTION_NOTES):
+        # 医院处方导出常见「XX配方颗粒」「XX免煎颗粒」「XX中药饮片」等剂型后缀：
+        # 仅去掉剂型后缀，保留炮制前缀（盐知母、麸炒苍术、燀桃仁等）与「甘草片」等药名。
+        name = re.sub(r"(?:中药)?(?:配方|免煎)?(?:颗粒剂?|饮片)$", "", name).strip()
+        if not name or len(name) < 2 or name in _COMPOSITION_STOPWORDS or any(n == name for n in DECOCTION_NOTES):
             continue
-        # 纯语气/说明词过滤
-        if any(w in name for w in ("水煎服", "煎服", "每日", "一日", "分服")):
+        # 纯语气/用法说明词过滤（如 蜈蚣3条(炒，研磨分次服) 被拆出的「炒」「研磨分次服」）
+        if any(w in name for w in ("水煎服", "煎服", "研磨", "分次", "每日", "一日", "分服", "温服",
+                                   "空腹", "饭前", "饭后", "冲服", "先煎", "后下", "包煎")):
             continue
         dose = re.sub(r"\s+", "", (m.group("dose") or ""))
         out.append((name, dose))

@@ -154,7 +154,7 @@ def pruned_mie_graph(assoc: pd.DataFrame, corr_degree: int = 6, penalty: int = 2
 
 def core_combinations(df: pd.DataFrame, assoc: pd.DataFrame, corr_degree: int = 6, penalty: int = 2,
                       min_size: int = 3, max_size: int = 5, top_groups: int = 30,
-                      max_cliques: int = 200000) -> pd.DataFrame:
+                      max_cliques: int = 200000, min_support_freq: float = 0.05) -> pd.DataFrame:
     """基于 MIE 剪枝图的紧密核心药组（团枚举，大小 min_size–max_size）。
 
     输出列：group_id, n_herbs, herbs, support_formulas, support_freq, mean_mie, min_mie, sum_mie。
@@ -180,11 +180,12 @@ def core_combinations(df: pd.DataFrame, assoc: pd.DataFrame, corr_degree: int = 
             break
         if len(cl) >= min_size:
             cliques.append(tuple(sorted(cl)))
+    min_support = max(1, int(penalty), int(math.ceil(min_support_freq * n)))
     rows = []
     for cl in cliques:
         grp = set(cl)
         support = sum(1 for t in trans if grp <= t)
-        if support < max(1, int(penalty)):
+        if support < min_support:
             continue
         vals = [mie_mp.get((a, b), 0.0) for a, b in combinations(cl, 2)]
         if not vals:

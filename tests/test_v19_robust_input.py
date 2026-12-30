@@ -232,3 +232,29 @@ def test_ui_exposes_term_normalization_and_downloads(tmp_path):
     f.write_bytes(b"x")
     got = ui._serve_file(f, tmp_path)
     assert got is not None and "wordprocessingml" in got[1]
+
+
+def test_hospital_review_sheet_composition_column_and_suffix(tmp_path):
+    """医院「点评工作表」：处方药品使用情况列 + 配方颗粒后缀 + 表尾统计脚注。"""
+    p = tmp_path / "点评工作表.xlsx"
+    rows = [
+        ["点评工作表", None, None, None, None],
+        ["制表机构：某市中医医院", None, None, None, None],
+        ["序号", "处方号", "问题分析", "处方药品使用情况", "处方备注"],
+        [1, "R001", "诊断与用药不相关、可能存在超适应症用药", "土茯苓配方颗粒15g、淫羊藿配方颗粒6g、甘草片10g、蜈蚣3条(炒，研磨分次服)", "每日1剂"],
+        [2, "R002", "不相关", "黄芪15g、当归10g、甘草6g", "水煎400ml"],
+        ["合计", None, None, None, None],
+        ["1.统计范围", "抽样2份", None, None, None],
+    ]
+    pd.DataFrame(rows).to_excel(p, index=False, header=False)
+    out = core.load_formulas(p)
+    assert out["formula_id"].nunique() == 2
+    assert len(out) == 7
+    assert "土茯苓" in set(out["herb"]) and "淫羊藿" in set(out["herb"])
+    assert "甘草片" in set(out["herb"]) and "甘草" in set(out["herb"])
+    assert "蜈蚣" in set(out["herb"])
+    assert not {"炒", "研磨分次服", "诊断", "不相关"} & set(out["herb"])
+    assert out.loc[out["herb"] == "蜈蚣", "dose"].isna().all()
+    check = core.check_formulas(p)
+    assert check["n_formulas"] == 2 and check["n_records"] == 7
+    assert check["missing_in_attr_table"] == [] or "蜈蚣" in check["missing_in_attr_table"]

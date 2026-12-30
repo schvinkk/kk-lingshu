@@ -107,3 +107,14 @@ def test_rx_pipeline_with_mie_outputs(tmp_path: Path):
     finally:
         sys.argv = argv
     assert (out3 / "tables" / "core_combinations.csv").exists()
+
+def test_core_combinations_min_support_freq():
+    df = _mixture_df()
+    assoc = rxm.mie_associations(df, penalty=2)
+    # 两组核心组合各支持 2/15≈13.3%
+    cores = rxm.core_combinations(df, assoc, corr_degree=6, penalty=2, min_size=3, max_size=3,
+                                  min_support_freq=0.10)
+    assert len(cores) >= 2
+    empty = rxm.core_combinations(df, assoc, corr_degree=6, penalty=2, min_size=3, max_size=3,
+                                  min_support_freq=0.50)
+    assert empty.empty

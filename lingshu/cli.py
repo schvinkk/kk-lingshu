@@ -135,6 +135,7 @@ def cmd_rx(args) -> int:
         mie=not getattr(args, "no_mie", False),
         corr_degree=getattr(args, "corr_degree", 6),
         penalty_degree=getattr(args, "penalty_degree", 2),
+        core_min_support=getattr(args, "core_min_support", 0.05),
         normalize_terms=getattr(args, "normalize_terms", False),
         liang_grams=getattr(args, "liang_grams", None),
         herb_aliases=getattr(args, "herb_aliases", None),
@@ -944,6 +945,8 @@ def build_parser() -> argparse.ArgumentParser:
                    help="改进互信息的相关度：每味药保留关联度最高的（相关度−1）个伙伴（默认 6）")
     r.add_argument("--penalty-degree", type=int, default=2,
                    help="改进互信息的惩罚度：药对共现少于该次数时施加联合熵惩罚，核心药组支持数下限（默认 2）")
+    r.add_argument("--core-min-support", type=float, default=0.05,
+                   help="核心药组的最小方剂支持频率（0–1，默认 0.05；重复方较多时可设为 0.10）")
     r.add_argument("--no-mie", action="store_true", help="跳过改进互信息、核心药组与候选新方")
     r.add_argument("--normalize-terms", action="store_true",
                    help="先做术语规范化（别名/炮制/剂量/十八反十九畏/马兜铃酸拦截），再分析；被阻断方剂自动排除")
