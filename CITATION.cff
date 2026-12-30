@@ -19,7 +19,7 @@ abstract: >
   所有数据来自公开、免密钥接口，不绕过任何登录墙，不重新分发第三方数据库内容。
 type: software
 license: MIT
-version: "0.19.7"
+version: "0.19.8"
 date-released: "2026-12-30"
 url: "https://github.com/schvinkk/lingshu"
 repository-code: "https://github.com/schvinkk/lingshu"

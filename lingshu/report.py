@@ -81,6 +81,7 @@ def write_manifest(ctx: dict, out_dir: str | Path) -> Path:
         "disease_resolution": ctx.get("disease_resolution") or {},
         "data_sources": list(PROV.to_list()) + list(ctx.get("data_sources") or []),
         "counts": ctx.get("counts", {}),
+        "review_compare": ctx.get("review_compare") or {},
         "evidence_summary": ctx.get("evidence_summary") or [],
         "command": ctx.get("command", ""),
         "outputs": sorted(str(p.relative_to(out)) for p in out.rglob("*") if p.is_file()),
@@ -174,6 +175,7 @@ def methods_zh(ctx: dict) -> str:
             f"删除后核心结论是否稳定，见敏感性分析（np sensitivity 或 --drop-review 复跑）。"
             if c.get("n_review_flagged") else ""
         ),
+        (f"\n{ctx.get('review_compare_note')}。" if ctx.get("review_compare_note") else ""),
         f"\n### 5. 成分-靶点-通路网络",
         f"选取富集最显著的前 {p.get('top_pathways', 20)} 条通路，与成分、靶点共同构建成分-靶点-通路（C-T-P）网络"
         f"（节点 {c.get('n_ctp_nodes', 0)} 个、边 {c.get('n_ctp_edges', 0)} 条），以度值评价节点重要性。",

@@ -36,6 +36,12 @@ def run_checks(out_dir: str | Path) -> List[Dict]:
     ok = bool(counts) and any(k.startswith("n_") for k in counts)
     checks.append(("数据收集", "数据规模描述（成分/靶点/交集等计数）", ok, f"{len(counts)} 个计数项"))
 
+    review_csv = out / "tables" / "compound_review.csv"
+    flagged = int(counts.get("n_review_flagged") or 0)
+    checks.append(("数据收集", "成分可信度复核（初级代谢物/溶剂/跨药材错配标记）", review_csv.exists(),
+                   f"复核清单 {flagged} 条（tables/compound_review.csv）" if review_csv.exists()
+                   else "未生成；v0.19.7+ 的 np run 会自动生成"))
+
     # —— 网络分析 ——
     kegg = out / "tables" / "kegg.csv"
     ok = False
@@ -82,6 +88,10 @@ def run_checks(out_dir: str | Path) -> List[Dict]:
         sens = out.parent / "sensitivity" / "sensitivity.md"
     checks.append(("稳健性", "参数敏感性分析（SCM 0061—2021 B3.4.2）", sens.exists(),
                    f"见 {sens}" if sens.exists() else "未做；可运行 lingshu np sensitivity 生成"))
+    rc = out / "review_compare.md"
+    checks.append(("稳健性", "双口径对照（全量 vs 剔除复核成分）", rc.exists(),
+                   "见 review_compare.md（review_strict/ 为严格口径全套结果）" if rc.exists()
+                   else "未做；运行时加 --compare-review 即可自动生成（np sensitivity 也已含该场景）"))
 
     # —— 验证 ——
     dock = out / "docking" / "docking_setup.csv"

@@ -133,6 +133,16 @@ lingshu --json np run \
 | `--hub-n` | 10 | 枢纽基因个数 |
 | `--fdr` | 0.05 | BH 校正阈值 |
 | `--libraries` | `GO_BP,GO_CC,GO_MF,KEGG` | 富集基因集库，可加 `Reactome` 等 |
+| `--drop-review` | 关 | 删除被成分复核清单标记的成分（初级代谢物/溶剂/跨药材错配，见 `tables/compound_review.csv`）后重跑：严格口径 |
+| `--compare-review` | 关 | 双口径对照：主口径跑完后自动以 `--drop-review` 口径完整重跑（结果在 `review_strict/`），输出 `review_compare.md`、`tables/review_compare.csv`、`figures/10_review_compare.png`，`methods_zh.md` 自动补一句结论 |
+| `--verify-enrichr` | 关 | 用 Enrichr 在线服务交叉验证富集（写出 `tables/enrichr_check.csv`，失败不中断） |
+
+## 成分可信度复核（v0.19.7 / v0.19.8）
+
+- 免注册数据源（SymMap 等）聚合多首复方，成分-药材关系可能混入初级代谢物（Alanine、Glycine）、溶剂（1,3-Propanediol、Ether）、加工产物（5-HMF）甚至跨药材错配（黄芩苷/小檗碱记在丹参下、氯霉素）。`np run` 会自动打 `review_flag` / `review_reason`，另出 `tables/compound_review.csv`，`methods_zh.md` 自动声明条数；**只标记不删除**
+- 回答用户"这些成分表能用吗/审稿人会不会质疑"时：提醒先看 `tables/compound_review.csv`；要严格口径就加 `--drop-review`，要两套并排就加 `--compare-review`；`np sensitivity` 的第二个场景就是"剔除复核成分"
+- 写论文别说"共筛得 N 个活性成分"就完事：要么"保留并标记 + 双口径敏感性分析"（推荐），要么以严格口径为主并在讨论里说明差异
+- 复核清单在 `lingshu/data/compound_review_cn.csv`（54 条，`pattern / category / note / expect_herbs`），可自行增删；`expect_herbs` 是跨药材规则的合法药材白名单
 
 ## 批量分析（多组药材 × 疾病）
 
