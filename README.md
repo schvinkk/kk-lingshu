@@ -1,12 +1,34 @@
-# 灵素 Lingshu
-
-**开源的中药网络药理学 + 中药处方分析引擎 —— 可复现、可审计、可发表，为严谨的中医药科研而做。**
+<p align="center">
+  <img src="docs/assets/banner.svg" alt="灵素 Lingshu — 开源中药网络药理学与处方分析引擎" width="100%">
+</p>
 
 <p align="center">
-  <b>一条命令，从"某某药对治某某病"到可投稿的图、表、方法学段落和可复现的溯源清单。</b>
+  <a href="https://github.com/schvinkk/lingshu/actions/workflows/ci.yml"><img src="https://github.com/schvinkk/lingshu/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="https://github.com/schvinkk/lingshu/releases"><img src="https://img.shields.io/github/v/release/schvinkk/lingshu?color=0f766e" alt="release"></a>
+  <img src="https://img.shields.io/badge/license-MIT-0f766e.svg" alt="MIT License">
+  <img src="https://img.shields.io/badge/python-3.9%2B-3776ab.svg" alt="Python 3.9+">
+</p>
+
+# 灵素 Lingshu
+
+**开源的中药网络药理学 + 中药处方分析引擎：可复现、可审计、可发表，用于严谨的中医药科研。**
+
+灵素把中药网络药理学与处方分析里散落在十几个网站、插件和 Excel 里的步骤，收进一条可重跑的命令：
+
+> **处方 / 药味 → 术语规范化 → 频次 · 关联规则 · 熵聚类 → 免注册自动建包 → 成分靶点 ∩ 疾病靶点 → PPI · 枢纽基因 · MCODE 模块 → GO / KEGG 富集 → C-T-P 网络 → 图、表、方法学段落、Word / HTML 报告、溯源清单与科研流程自检。**
+
+- **不用注册 TCMSP 也能开始**：缺药时默认从 SymMap v2.0 公开接口自动建包（`lingshu data auto`），不绕过任何登录墙、不伪造数据；数据源不提供 DL 时，方法学段落会如实写明「未施加 DL 筛选」。
+- **数字说得清**：参数、数据源 URL、抓取时间、输出文件 SHA-256 全写进 `run_manifest.json`，换一台机器同一命令可重跑。
+- **交付能改**：除 HTML 报告与 Excel 外，网络药理学与处方分析都会同步导出可编辑的 **Word 报告（`.docx`）**，方便导师批注、补写讨论、转 PDF 投稿。
+- **投稿前有人替你挑错**：`lingshu checklist` 按 SCM 0061—2021 与常见审稿要求逐项核对，区分「有证据 / 缺证据 / 需人工确认」。
+
+<p align="center">
+  <img src="docs/assets/workflow.svg" alt="灵素 Lingshu 工作流：处方规范化 → 处方分析 → 网络药理学 → 报告与溯源" width="100%">
 </p>
 
 > 名字取自《灵枢》《素问》。目标很朴素：让中药学专业的学生和老师，不用再为了几张网络图去装 Cytoscape 插件、对着十几个网站复制粘贴、最后还不知道自己算的 p 值是用哪个背景集算出来的。
+
+---
 
 ---
 
@@ -95,6 +117,10 @@ lingshu rx demo --out ./rx_out
 # 不想敲命令：打开本地网页界面（浏览器里点按钮）
 lingshu ui
 ```
+
+> **不用注册 TCMSP**：`np run` / `study` 默认自动建包（`--auto-pack`）。给的药味不在数据包里时，自动通过 SymMap v2.0 公开接口（免注册）构建到 `<out>/data_pack_symmap/`；想单独建包用 `lingshu data auto --herbs 黄芪,当归 --out ./my_pack`，关闭自动建包加 `--no-auto-pack`。SymMap 无 DL 字段，方法学段落会如实写「未施加 DL 筛选」，详见 [docs/免注册数据源与自动建包.md](docs/免注册数据源与自动建包.md)。
+
+> **Word 交付**：每次 `np run` / `rx run` / `study` 除 `report.html` 外，会同步生成可编辑的 `网络药理学报告.docx` / `处方分析报告.docx`（标题、KPI、图、核心表、方法学、数据来源），可直接用 Word / WPS 修改、批注或转 PDF；论文素材包仍为 `论文素材包.docx`。
 
 ### 全能三件套（v0.2）
 
@@ -253,6 +279,7 @@ out/
 | 用途 | 数据源 | 访问方式 | 说明 |
 | --- | --- | --- | --- |
 | 成分-靶点（与文献同源） | **TCMSP** | 用户导出表 → `data import` | TCMSP 需注册登录，本工具不绕过登录，尊重其服务条款 |
+| 成分-靶点（免注册默认） | **SymMap v2.0** | 公开接口自动建包（`data auto` / `--auto-pack`） | 免费免注册；**无 DL 字段**，方法学如实写明未筛 DL |
 | 成分-靶点（实测证据） | **ChEMBL** | REST API，免密钥 | pChEMBL ≥ 5 ≈ IC50/Ki ≤ 10 μM，人源实测活性 |
 | 成分身份/结构 | **PubChem** | PUG-REST，免密钥 | CID、SMILES、分子量、XLogP |
 | 疾病靶点 | **Open Targets** | GraphQL API，免密钥 | EFO/MONDO 标准疾病条目 + 综合关联评分 |
@@ -353,6 +380,7 @@ lingshu --json np demo --disease "diabetic nephropathy" --out ./out
 - [x] v0.11 处方改进互信息（MIE）关联度 + 核心药组（MIE 团枚举）+ 候选新方 + MIE 关联网络图
 - [x] v0.12 处方术语规范化/剂量换算/十八反十九畏与马兜铃酸整方拦截 + 湿实验数据管理（原始数据 SHA-256、方法学统计、Grubbs 异常值人工审核、审计日志）
 - [x] v0.13 科研流程与报告规范自检 `lingshu checklist`（有证据/缺证据/需人工确认，study 自动生成）
+- [x] v0.14 免注册 SymMap v2.0 自动建包（`data auto` / `np run` 默认 `--auto-pack`）；Methods 与 Manifest 如实记录数据源、DL 未筛说明；`np`/`rx` 同步导出可编辑 Word 报告；README 重做横幅、工作流图与简介
 - [ ] 下一步：与 TCMNPAS / HerbiV / BATMAN-TCM 2.0 的更多网络邻近度/反向网络药理学对照；处方数据挖掘的复杂熵聚类补充；古籍知识发现、证据分级与端到端科研工作流
 
 各版本变化见 [CHANGELOG.md](CHANGELOG.md)。

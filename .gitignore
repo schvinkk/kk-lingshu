@@ -17,6 +17,7 @@ rx_out/
 # 但保留仓库内示例数据与文档配图
 !lingshu/data/**/*.xlsx
 !docs/assets/*.png
+!docs/assets/*.svg
 
 # 环境
 .venv/

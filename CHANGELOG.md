@@ -2,6 +2,42 @@
 
 本文件记录灵素每个公开版本的变化。版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## v0.14.0 — 2026-12-30
+
+**主题：免注册也能直接开跑（SymMap v2.0 自动建包）；方法学与溯源如实记录数据源；报告同步导出可编辑 Word。**
+
+### 新增
+
+- **`lingshu/sources/symmap.py`**：SymMap v2.0 公开接口客户端与自动建包
+  - `search_herb`（中文名 → `SMHB` 药材 ID，按别名表归正）、`herb_ingredients`（成分表，含 `OB_score`、`PubChem_CID`、`TCMSP_id`）、`ingredient_targets`（基因靶点，去重）；磁盘 JSON 缓存 + 429/5xx 退避重试
+  - `build_pack(herbs, out, ob=30, ...)`：写标准数据包（`herbs.csv`、`compounds.csv`、`compound_targets.csv`、`herb_compounds.csv`、`disease_targets.csv`、`pack.json`）；**仅保留 OB 为数值且 ≥ 阈值者**（OB 缺失默认不纳入；某药全部不过阈值时退而保留缺失者并标注）；`pack.json` 如实记录 `source/url/retrieved_at/license_note/citation/resolved/unresolved_herbs/filters.dl_available=false` 与「未执行 DL 筛选」规则
+  - `missing_herbs` 与 `ensure_pack_for_herbs`：数据包药味齐全则直接使用；缺药且允许自动建包时构建到 `<out>/data_pack_symmap/`；`--no-auto-pack` 时抛出带操作建议的 `PackError`
+- **CLI**：`lingshu data auto --herbs 黄芪,当归 --out ./my_pack`（`--ob --dl --include-ob-missing --max-ingredients --workers`）；`np run` / `np demo` / `study` 新增 `--auto-pack`（默认开启）与 `--no-auto-pack`，自动建包后继续分析并把数据包路径写入 `study_manifest.json`
+- **诚实的方法学与溯源**：`pipeline.py` 在数据源无 DL（`filters.dl_available=false` 或 DL 列全空）时，`methods_zh.md` / `methods_en.md` 改写为「按 OB≥阈值筛选……该数据源不提供类药性 DL 字段，未施加 DL 筛选」，不再无条件声称做过 DL≥0.18；`run_manifest.json` 的 `data_sources` 增补数据包来源、URL、检索/构建时间与许可说明，方法学段落写入数据来源文献引用（SymMap: Xu HY et al. NAR 2019）
+- **`docs/免注册数据源与自动建包.md`**：接口、用法、OB/DL 规则、数据来源与引用、实测规模、诚实的局限
+- **`lingshu/checklist.py`**：新增「DL 筛选表述与数据源一致」核对项（数据源无 DL 且 Methods 已如实说明时标 ✅ 并提醒在讨论/局限中说明）
+
+### 修复
+
+- `lingshu/data check`（`np check`）对无 DL 数据源的误判：全空 DL 列不再被当成"DL 筛选通过 0 → 后续会中止"，改为按 OB-only 口径报告并提示「未做 DL 筛选」；`herb_compounds` 同时按中文名与拉丁名统计覆盖，SymMap 自动包不再误报"无成分药材"
+- Methods/Manifest 与数据源实际筛选规则一致（见上）；`study_summary.md` 导航增补 Word 报告
+
+### Word 报告导出（v0.14）
+
+- `lingshu/report.py` 新增 `_write_docx_report`：`np run` 同步生成 **`网络药理学报告.docx`**，`rx run` 同步生成 **`处方分析报告.docx`**（标题、KPI 表、全部图与图注、核心结果表、方法学、数据来源/抓取时间、页脚），与 `report.html` 同源数据；未安装 python-docx 时静默跳过，不影响其他产物
+- `python-docx>=1.0` 提升为核心依赖（`pip install -e .` 即带 Word 导出）；用户可在 Word/WPS 中直接修改、批注、检查、转 PDF
+
+### README 与文档
+
+- README 重做：顶部横幅 `docs/assets/banner.svg`、徽章行、重写简介与核心能力要点、工作流图 `docs/assets/workflow.svg`（三模块 → 数据源 → 可审计产物）
+- `docs/数据源.md` 增补 SymMap 行与 TCMSP 段说明；`SKILL.md` 增加免注册自动建包与 Word 报告回答口径；`CITATION.cff` 摘要与版本更新
+
+### 测试
+
+- `tests/test_v14_symmap.py` 6 条（全部用假接口，不联网）：SymMap 建包 OB 筛选/去重/多药归属/`herb_compounds` 子包保留；OB 缺失纳入与未知药名；`ensure_pack_for_herbs` 自动重建、`--no-auto-pack` 报错与包齐全不重建；无 DL 时中英文 Methods 不声称做过 DL 筛选；数据体检对无 DL 包的 OB-only 口径；`html_simple` 同步导出可编辑 docx
+
+---
+
 ## v0.13.0 — 2026-12-30
 
 **主题：把"文献里的研究步骤与报告规范"变成可逐项核对的科研流程自检（`lingshu checklist`）。**

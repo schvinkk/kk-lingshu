@@ -1,0 +1,83 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="440" viewBox="0 0 1600 440" role="img" aria-label="灵素 Lingshu — 开源中药网络药理学与处方分析引擎">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0d1b2a"/>
+      <stop offset="0.55" stop-color="#13293d"/>
+      <stop offset="1" stop-color="#0f3d3e"/>
+    </linearGradient>
+    <linearGradient id="accent" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#7dd3c7"/>
+      <stop offset="1" stop-color="#f2c14e"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.82" cy="0.22" r="0.55">
+      <stop offset="0" stop-color="#2dd4bf" stop-opacity="0.28"/>
+      <stop offset="1" stop-color="#2dd4bf" stop-opacity="0"/>
+    </radialGradient>
+    <filter id="soft" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur stdDeviation="0.4"/>
+    </filter>
+  </defs>
+
+  <rect width="1600" height="440" rx="20" fill="url(#bg)"/>
+  <rect width="1600" height="440" rx="20" fill="url(#glow)"/>
+
+  <!-- 网络拓扑装饰：节点与边 -->
+  <g stroke="#7dd3c7" stroke-opacity="0.26" stroke-width="1.6" fill="none">
+    <path d="M1030 96 L1128 62 L1218 118 L1308 78 L1402 132 L1482 96"/>
+    <path d="M1030 96 L1082 176 L1128 62"/>
+    <path d="M1082 176 L1218 118 L1262 196 L1308 78"/>
+    <path d="M1262 196 L1402 132 L1446 208 L1482 96"/>
+    <path d="M1082 176 L1140 262 L1262 196"/>
+    <path d="M1140 262 L1246 306 L1338 250 L1446 208"/>
+    <path d="M1218 118 L1246 306"/>
+    <path d="M1402 132 L1470 300"/>
+  </g>
+  <g fill="#7dd3c7">
+    <circle cx="1030" cy="96" r="7" fill-opacity="0.9"/>
+    <circle cx="1128" cy="62" r="5" fill-opacity="0.65"/>
+    <circle cx="1218" cy="118" r="9" fill-opacity="0.85"/>
+    <circle cx="1308" cy="78" r="5" fill-opacity="0.6"/>
+    <circle cx="1402" cy="132" r="8" fill-opacity="0.85"/>
+    <circle cx="1482" cy="96" r="5" fill-opacity="0.55"/>
+    <circle cx="1082" cy="176" r="6" fill-opacity="0.7"/>
+    <circle cx="1262" cy="196" r="7" fill-opacity="0.8"/>
+    <circle cx="1446" cy="208" r="5" fill-opacity="0.55"/>
+    <circle cx="1140" cy="262" r="6" fill-opacity="0.6"/>
+    <circle cx="1246" cy="306" r="5" fill-opacity="0.5"/>
+    <circle cx="1338" cy="250" r="5" fill-opacity="0.55"/>
+    <circle cx="1470" cy="300" r="4" fill-opacity="0.45"/>
+  </g>
+  <g fill="#f2c14e">
+    <circle cx="1388" cy="344" r="4" fill-opacity="0.75"/>
+    <circle cx="1074" cy="356" r="4" fill-opacity="0.65"/>
+    <circle cx="1204" cy="382" r="3" fill-opacity="0.55"/>
+    <circle cx="1528" cy="356" r="3" fill-opacity="0.5"/>
+  </g>
+
+  <!-- 左侧印章 -->
+  <g transform="translate(84,86)">
+    <rect x="0" y="0" width="112" height="112" rx="18" fill="#f2c14e" fill-opacity="0.14" stroke="#f2c14e" stroke-opacity="0.8" stroke-width="2"/>
+    <text x="56" y="56" text-anchor="middle" font-family="'Noto Serif SC','Source Han Serif SC','Songti SC','SimSun',serif" font-size="44" font-weight="700" fill="#f2c14e">灵</text>
+    <text x="56" y="96" text-anchor="middle" font-family="'Noto Serif SC','Source Han Serif SC','Songti SC','SimSun',serif" font-size="20" fill="#f2c14e" fill-opacity="0.9" letter-spacing="4">素</text>
+  </g>
+
+  <!-- 标题 -->
+  <text x="236" y="150" font-family="'Noto Serif SC','Source Han Serif SC','Songti SC','SimSun',serif" font-size="88" font-weight="700" fill="#ffffff" letter-spacing="6">灵素</text>
+  <text x="470" y="148" font-family="Inter,'Helvetica Neue',Arial,sans-serif" font-size="64" font-weight="600" fill="#a7f3d0" letter-spacing="1">Lingshu</text>
+  <text x="240" y="212" font-family="'Noto Sans SC','PingFang SC','Microsoft YaHei',sans-serif" font-size="30" font-weight="500" fill="#e2e8f0" letter-spacing="1.5">开源中药网络药理学 · 中药处方分析引擎</text>
+  <rect x="240" y="244" width="620" height="3" rx="1.5" fill="url(#accent)"/>
+  <text x="240" y="300" font-family="'Noto Sans SC','PingFang SC','Microsoft YaHei',sans-serif" font-size="25" fill="#94a3b8" letter-spacing="2">可复现 · 可审计 · 可发表</text>
+  <text x="240" y="344" font-family="'Noto Sans SC','PingFang SC','Microsoft YaHei',sans-serif" font-size="20" fill="#64748b">一条命令：从药味 / 处方到图、表、方法学段落、Word 报告与溯源清单</text>
+
+  <!-- 标签 -->
+  <g font-family="'Noto Sans SC','PingFang SC','Microsoft YaHei',sans-serif" font-size="17" font-weight="600">
+    <rect x="240" y="372" width="136" height="34" rx="17" fill="#7dd3c7" fill-opacity="0.16" stroke="#7dd3c7" stroke-opacity="0.5"/>
+    <text x="308" y="395" text-anchor="middle" fill="#7dd3c7">免注册自动建包</text>
+    <rect x="390" y="372" width="128" height="34" rx="17" fill="#f2c14e" fill-opacity="0.14" stroke="#f2c14e" stroke-opacity="0.45"/>
+    <text x="454" y="395" text-anchor="middle" fill="#f2c14e">SCM 0061 自检</text>
+    <rect x="532" y="372" width="122" height="34" rx="17" fill="#93c5fd" fill-opacity="0.14" stroke="#93c5fd" stroke-opacity="0.45"/>
+    <text x="593" y="395" text-anchor="middle" fill="#93c5fd">Word 报告导出</text>
+    <rect x="668" y="372" width="128" height="34" rx="17" fill="#fca5a5" fill-opacity="0.14" stroke="#fca5a5" stroke-opacity="0.45"/>
+    <text x="732" y="395" text-anchor="middle" fill="#fca5a5">Python · MIT</text>
+  </g>
+</svg>

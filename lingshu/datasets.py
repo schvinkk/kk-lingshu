@@ -136,6 +136,7 @@ class DataPack:
         comp = self.compounds.copy()
         want = {h.strip() for h in herbs if h and h.strip()}
 
+        hc_keep = None
         if not herb_df.empty:
             mask = pd.Series(False, index=herb_df.index)
             for col in ("herb_cn", "herb", "pinyin", "latin"):
@@ -157,7 +158,8 @@ class DataPack:
             if hc is not None and not hc.empty and {"herb", "compound_id"}.issubset(hc.columns):
                 # 优先用多对多归属表：同一成分可同时属于多味药
                 keep_herbs = set(herb_df.get("herb", pd.Series(dtype=str)).astype(str)) | keys
-                ok_ids = set(hc.loc[hc["herb"].astype(str).str.strip().isin(keep_herbs), "compound_id"].astype(str))
+                hc_keep = hc[hc["herb"].astype(str).str.strip().isin(keep_herbs)].copy()
+                ok_ids = set(hc_keep["compound_id"].astype(str))
                 comp = comp[comp["compound_id"].astype(str).isin(ok_ids)]
             elif "herb_cn" in comp.columns:
                 comp = comp[comp["herb_cn"].astype(str).isin(keys) | comp["herb_cn"].isna()]
@@ -166,15 +168,18 @@ class DataPack:
 
         ids = set(comp["compound_id"])
         ct = self.compound_targets[self.compound_targets["compound_id"].isin(ids)]
+        sub_tables = {
+            "herbs": herb_df,
+            "compounds": comp,
+            "compound_targets": ct,
+            "disease_targets": self.disease_targets,
+        }
+        if hc_keep is not None and not hc_keep.empty:
+            sub_tables["herb_compounds"] = hc_keep.reset_index(drop=True)
         sub = DataPack(
             name=f"{self.name}[{'+'.join(herbs)}]",
             root=self.root,
-            tables={
-                "herbs": herb_df,
-                "compounds": comp,
-                "compound_targets": ct,
-                "disease_targets": self.disease_targets,
-            },
+            tables=sub_tables,
             meta=dict(self.meta, subset_herbs=sorted(want)),
         )
         return sub

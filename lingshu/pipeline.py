@@ -382,12 +382,34 @@ def run_np(opt: NPOptions) -> Dict:
         export_cytoscape(_graph_from_ctp(ctp_nodes, ctp_edges), out, "ctp", node_attrs=ctp_nodes)
 
     # 10) 上下文 + 报告
+    _filters = data.meta.get("filters") or {}
+    _dl_available = _filters.get("dl_available", True)
+    _has_dl_values = bool("dl" in data.compounds.columns and data.compounds["dl"].notna().any())
+    _screen_text_zh = (
+        f"按口服生物利用度 OB ≥ {opt.ob:g}% 筛选活性成分，共获得活性成分 {len(comps)} 个；"
+        f"**该数据源（{data.meta.get('source', '数据包')}）不提供类药性 DL 字段，未施加 DL 筛选**，"
+        f"论文中不得写成做过 DL≥{opt.dl:g} 筛选，结果解读需考虑此局限。"
+        if (_dl_available is False or not _has_dl_values) else
+        f"按口服生物利用度 OB ≥ {opt.ob:g}%、类药性 DL ≥ {opt.dl:g} 为阈值筛选活性成分，共获得活性成分 {len(comps)} 个。"
+    )
     ctx = {
         "title": opt.title,
         "command": " ".join(sys.argv),
         "herbs": opt.herbs or data.herb_names(),
         "pack_name": data.name,
         "pack_source": data.meta.get("source", "内置/导入数据包"),
+        "pack_citation": data.meta.get("citation", ""),
+        "pack_url": data.meta.get("url", ""),
+        "pack_license": data.meta.get("license_note", ""),
+        "pack_retrieved_at": data.meta.get("retrieved_at", ""),
+        "dl_available": bool(_dl_available and _has_dl_values),
+        "screen_text_zh": _screen_text_zh,
+        "data_sources": ([{
+            "source": data.meta.get("source", "数据包"),
+            "url": data.meta.get("url", ""),
+            "retrieved_at": data.meta.get("retrieved_at", ""),
+            "note": f"数据包 {data.name}：" + str(data.meta.get("license_note", ""))[:180],
+        }] if data.meta.get("source") else []),
         "disease": dis_name,
         "disease_source": disease_source,
         "retrieved_date": date.today().isoformat(),

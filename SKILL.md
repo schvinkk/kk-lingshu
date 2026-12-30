@@ -38,6 +38,14 @@ lingshu --json study \
 - 常用开关：`--skip-sensitivity`（赶时间）、`--dock`（加做对接输入准备）、`--run-vina`（本机有 vina/obabel 时真实对接）、`--no-manuscript`、`--disease-genes file1 file2`（自备疾病靶点，替代/优先于 Open Targets）、`--hub-method consensus`
 - `study` 失败时先看 `study_summary.md` 里哪一步标为"失败"，再单独重跑那一步命令
 
+### 免注册自动建包（v0.14，默认开启）
+
+- 用户只给出药味/处方而没有数据包时，**不要先让用户去注册 TCMSP**：`np run` 与 `study` 默认 `--auto-pack`，会把数据包中缺少的药味通过 SymMap v2.0 公开接口（免注册）构建到 `<out>/data_pack_symmap/` 并继续分析；也可显式运行 `lingshu data auto --herbs 黄芪,当归 --out ./my_pack`
+- 药名走 `lingshu/rx/normalize.py` 别名归正（炙甘草→甘草等）；未解析药名会写入 `pack.json` 的 `unresolved_herbs`，交付时必须告诉用户哪些药没查到
+- **SymMap 无 DL 字段**：只做 OB≥阈值筛选；`pack.json` 的 `filters.dl_available=false`，`methods_zh.md`/`methods_en.md` 会自动如实写「未施加 DL 筛选」，**绝不能对用户说做过 DL≥0.18**；需要 DL 口径请让用户用 TCMSP 导出表 `lingshu data import`
+- `--no-auto-pack` 关闭自动建包，只用已有 `--pack`；`run_manifest.json` 的 `data_sources` 会记录 SymMap 来源、URL、时间与许可说明
+- **Word 报告**：`np run` 生成 `网络药理学报告.docx`，`rx run` 生成 `处方分析报告.docx`（与 `report.html` 同源；未安装 python-docx 时仅跳过 docx），交付时把 docx 一并给用户（可直接修改、批注、转 PDF）
+
 ## 网络药理学标准调用
 
 ```bash

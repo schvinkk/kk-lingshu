@@ -52,10 +52,12 @@ def check_pack(
     dl_s = _num(comp.get("dl"))
     n_ob_missing = int(ob_s.isna().sum()) if len(ob_s) else n_comp
     n_dl_missing = int(dl_s.isna().sum()) if len(dl_s) else n_comp
-    have_ob, have_dl = len(ob_s) == n_comp, len(dl_s) == n_comp
-    ob_pass = (ob_s >= ob) if have_ob else pd.Series(False, index=comp.index)
-    dl_pass = (dl_s >= dl) if have_dl else pd.Series(False, index=comp.index)
-    both_pass = int((ob_pass & dl_pass).sum())
+    # 只有该列确实存在"数值"时才视为可筛选；全空列（如 SymMap 无 DL 字段）不参与筛选
+    have_ob = bool(ob_s.notna().any()) if len(ob_s) else False
+    have_dl = bool(dl_s.notna().any()) if len(dl_s) else False
+    ob_pass = (ob_s >= ob).fillna(False) if have_ob else pd.Series(False, index=comp.index)
+    dl_pass = (dl_s >= dl).fillna(False) if have_dl else pd.Series(False, index=comp.index)
+    both_pass = int((ob_pass & dl_pass).sum()) if have_dl else int(ob_pass.sum())
 
     cid_s = comp.get("cid", pd.Series(dtype=str)).astype(str).str.strip()
     smiles_s = comp.get("smiles", pd.Series(dtype=str)).astype(str).str.strip()
@@ -110,8 +112,15 @@ def check_pack(
     herb_names = p.herb_names()
     hc = p.tables.get("herb_compounds")
     cov: Dict[str, int] = {}
-    if hc is not None and not hc.empty and {"herb", "compound_id"}.issubset(hc.columns):
-        cov = hc.groupby(hc["herb"].astype(str).str.strip())["compound_id"].nunique().to_dict()
+    if hc is not None and not hc.empty and {"compound_id"}.issubset(hc.columns) and (
+            {"herb", "herb_cn"} & set(hc.columns)):
+        hcol = "herb_cn" if "herb_cn" in hc.columns else "herb"
+        cov = hc.groupby(hc[hcol].astype(str).str.strip())["compound_id"].nunique().to_dict()
+        # 同时按拉丁名/中文名两个键记录，herb_names() 可能返回任一列
+        for alt in ("herb", "herb_cn"):
+            if alt in hc.columns and alt != hcol:
+                for k, v in hc.groupby(hc[alt].astype(str).str.strip())["compound_id"].nunique().items():
+                    cov.setdefault(str(k), int(v))
     elif "herb_cn" in comp.columns:
         tmp = comp.assign(_h=comp["herb_cn"].astype(str).str.split(";")).explode("_h")
         tmp["_h"] = tmp["_h"].astype(str).str.strip()
@@ -125,7 +134,10 @@ def check_pack(
     if empty_herbs:
         warnings.append(f"{len(empty_herbs)} 味药没有成分数据：{'、'.join(empty_herbs[:10])}")
     if both_pass == 0 and n_comp > 0:
-        warnings.append(f"按 OB ≥ {ob}、DL ≥ {dl} 没有任何成分通过筛选，后续分析会因无活性成分而中止")
+        if have_dl:
+            warnings.append(f"按 OB ≥ {ob}、DL ≥ {dl} 没有任何成分通过筛选，后续分析会因无活性成分而中止")
+        else:
+            warnings.append(f"按 OB ≥ {ob} 没有任何成分通过筛选（数据源无 DL 字段，未做 DL 筛选）")
 
     metrics = {
         "pack": p.name,
@@ -139,6 +151,7 @@ def check_pack(
         "dl": dl,
         "n_ob_pass": int(ob_pass.sum()) if n_comp else 0,
         "n_dl_pass": int(dl_pass.sum()) if n_comp else 0,
+        "dl_available": have_dl,
         "n_both_pass": both_pass,
         "n_target_pairs": n_pairs,
         "n_target_genes": n_target_genes,
@@ -168,10 +181,19 @@ def format_qc(res: Dict) -> str:
     lines = []
     lines.append(f"数据包体检：{res['pack']}")
     lines.append(f"  草药 {m['n_herbs']} 味；成分 {m['n_compounds']} 个；成分-靶点 {m['n_target_pairs']} 条，覆盖基因 {m['n_target_genes']} 个")
-    lines.append(
-        f"  活性筛选（OB ≥ {m['ob']}，DL ≥ {m['dl']}）：OB 通过 {m['n_ob_pass']}，DL 通过 {m['n_dl_pass']}，两者同时通过 {m['n_both_pass']}"
-        f"（占 {m['n_both_pass'] / m['n_compounds'] * 100:.1f}%）" if m["n_compounds"] else "  活性筛选：无成分"
-    )
+    if m["n_compounds"]:
+        if m.get("dl_available", True):
+            lines.append(
+                f"  活性筛选（OB ≥ {m['ob']}，DL ≥ {m['dl']}）：OB 通过 {m['n_ob_pass']}，DL 通过 {m['n_dl_pass']}，两者同时通过 {m['n_both_pass']}"
+                f"（占 {m['n_both_pass'] / m['n_compounds'] * 100:.1f}%）"
+            )
+        else:
+            lines.append(
+                f"  活性筛选（OB ≥ {m['ob']}）：OB 通过 {m['n_ob_pass']}；该数据源未提供 DL 字段，未做 DL 筛选"
+                f"（Methods 会如实写明，论文不得称做过 DL≥{m['dl']} 筛选）"
+            )
+    else:
+        lines.append("  活性筛选：无成分")
     lines.append(
         f"  缺失情况：OB 缺 {m['n_ob_missing']}，DL 缺 {m['n_dl_missing']}，PubChem CID 缺 {m['n_cid_missing']}，SMILES 缺 {m['n_smiles_missing']}"
     )

@@ -48,11 +48,20 @@ def cmd_np_check(args) -> int:
 
 
 def cmd_np(args) -> int:
-    pack = load_pack(args.pack)
     out = Path(args.out)
+    herbs = _herbs(args.herbs) if args.herbs else []
+    auto_info = None
+    if not getattr(args, "no_auto_pack", False):
+        from .sources.symmap import ensure_pack_for_herbs
+
+        pack, auto_info = ensure_pack_for_herbs(
+            args.pack, herbs, auto=True, out_dir=out / "data_pack_symmap", ob=args.ob, dl=args.dl,
+        )
+    else:
+        pack = load_pack(args.pack)
     opt = NPOptions(
         pack=pack,
-        herbs=_herbs(args.herbs) if args.herbs else [],
+        herbs=herbs,
         disease=args.disease,
         out=out,
         disease_genes=args.disease_genes,
@@ -81,6 +90,7 @@ def cmd_np(args) -> int:
                 "counts": ctx["counts"],
                 "disease": ctx["disease"],
                 "figures": {k: str(v) for k, v in res["figures"].items()},
+                "auto_pack": str(auto_info["out"]) if auto_info else None,
             },
             ensure_ascii=False,
         ))
@@ -88,7 +98,7 @@ def cmd_np(args) -> int:
 
     c = ctx["counts"]
     print(f"\n{APP_NAME} · 网络药理学分析完成\n" + "-" * 52)
-    print(f"数据包      : {ctx['pack_name']}")
+    print(f"数据包      : {ctx['pack_name']}" + (f"（SymMap 自动构建：{auto_info['out']}）" if auto_info else ""))
     print(f"药材        : {'、'.join(ctx['herbs'])}")
     print(f"疾病        : {ctx['disease']}（{ctx['disease_source']}）")
     print(f"活性成分    : {c['n_compounds']}    成分靶点: {c['n_target_genes']}")
@@ -298,6 +308,7 @@ def cmd_study(args) -> int:
             liang_grams=args.liang_grams,
             herb_aliases=args.herb_aliases,
             term_overrides=args.overrides,
+            auto_pack=not getattr(args, "no_auto_pack", False),
         )
     except (RuntimeError, SystemExit, ValueError, FileNotFoundError) as exc:
         print(f"[错误] {exc}", file=sys.stderr)
@@ -498,6 +509,32 @@ def cmd_data(args) -> int:
     if args.data_cmd == "list":
         print(f"内置数据包：{list_builtin_packs()}")
         return 0
+    if args.data_cmd == "auto":
+        from .sources.symmap import SymMapError, build_pack
+
+        try:
+            res = build_pack(
+                herbs=[h.strip() for h in str(args.herbs).replace("，", ",").split(",") if h.strip()],
+                out=args.out, ob=args.ob, dl=args.dl,
+                include_ob_missing=getattr(args, "include_ob_missing", False),
+                max_ingredients=getattr(args, "max_ingredients", None),
+                workers=getattr(args, "workers", 4),
+            )
+        except SymMapError as exc:
+            print(f"[错误] {exc}", file=sys.stderr)
+            return 1
+        meta = res["meta"]
+        if getattr(args, "json", False):
+            print(json.dumps({"out": str(res["out"]), "meta": meta}, ensure_ascii=False, default=str))
+            return 0
+        print(f"SymMap 自动数据包已生成：{res['out']}")
+        print(f"  药材 {meta['n_herbs']} 味；成分 {meta['n_compounds']} 个；成分-靶点 {meta['n_pairs']} 条；"
+              f"无靶点成分 {meta['n_compounds_without_targets']} 个")
+        if meta.get("unresolved_herbs"):
+            print(f"  未检索到（已跳过）：{'、'.join(meta['unresolved_herbs'])}")
+        print("  注意：SymMap 不提供 DL 字段，本自动包未执行 DL 筛选（详见 pack.json 的 filters）")
+        print(f"  下一步：lingshu np run --pack {res['out']} --herbs {args.herbs} --disease \"diabetic nephropathy\" --out ./out")
+        return 0
     if args.data_cmd == "import":
         from .sources.importer import import_tables
 
@@ -689,6 +726,8 @@ def build_parser() -> argparse.ArgumentParser:
                        help="用 Enrichr 在线服务交叉验证富集结果（写入 tables/enrichr_check.csv）")
         p.add_argument("--libraries", default="GO_BP,GO_CC,GO_MF,KEGG",
                        help="富集基因集库，逗号分隔，可选 GO_BP,GO_CC,GO_MF,KEGG,Reactome")
+        p.add_argument("--no-auto-pack", action="store_true",
+                       help="关闭自动补建：默认当数据包缺少所需药味时，自动从 SymMap 公开接口构建（免注册）")
         p.set_defaults(func=cmd_np)
 
     ck = np_sub.add_parser("check", help="数据包体检：成分/靶点/覆盖率/阈值通过率质量检查（不联网）")
@@ -850,6 +889,8 @@ def build_parser() -> argparse.ArgumentParser:
     st.add_argument("--liang-grams", type=float, default=None, help="两/钱/分折算：1 两 = 多少 g（不填不换算）")
     st.add_argument("--herb-aliases", default=None, help="追加自定义别名表 CSV")
     st.add_argument("--overrides", default=None, help="人工修正表 CSV（raw_herb, canonical_herb[, processing]）")
+    st.add_argument("--no-auto-pack", action="store_true",
+                    help="关闭自动补建：默认数据包缺少所需药味时自动从 SymMap 公开接口构建（免注册）")
     st.add_argument("--title", default=None, help="研究题目（用于报告与论文草稿）")
     st.add_argument("--out", default="./lingshu_study", help="输出目录")
     st.add_argument("--json", action="store_true")
@@ -894,6 +935,16 @@ def build_parser() -> argparse.ArgumentParser:
     dck.add_argument("--dl", type=float, default=0.18)
     dck.add_argument("--json", action="store_true")
     dck.set_defaults(func=cmd_np_check)
+
+    da = data_sub.add_parser("auto", help="免注册自动建包：按药名从 SymMap v2.0 公开接口抓取药材-成分-靶点（带缓存）")
+    da.add_argument("--herbs", required=True, help="药材中文名，逗号分隔（支持别名/炮制名，如 炙甘草,云苓）")
+    da.add_argument("--out", required=True, help="输出数据包目录")
+    da.add_argument("--ob", type=float, default=DEFAULTS.ob_cutoff, help="OB 阈值（默认 30；只对 SymMap 有 OB_score 的成分生效）")
+    da.add_argument("--dl", type=float, default=DEFAULTS.dl_cutoff, help="仅记录到 pack.json；SymMap 不提供 DL 字段，不执行 DL 筛选")
+    da.add_argument("--include-ob-missing", action="store_true", help="纳入 OB 缺失的成分（默认不纳入）")
+    da.add_argument("--max-ingredients", type=int, default=None, help="每味药最多保留成分数（默认不限）")
+    da.add_argument("--workers", type=int, default=4, help="并发查询数（默认 4，请勿过大）")
+    da.set_defaults(func=cmd_data)
 
     imp = data_sub.add_parser("import", help="从 TCMSP/ETCM 等导出表生成数据包")
     imp.add_argument("--files", nargs="+", required=True, help="成分表 / 靶点表（csv/xlsx，可多个）")

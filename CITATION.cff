@@ -13,11 +13,13 @@ abstract: >
   处方输入与术语标准化（别名/炮制/剂量换算审计、十八反十九畏与马兜铃酸整方拦截）、
   湿实验数据管理（原始文件 SHA-256 只读留痕、ICH Q2(R2) 口径线性/LOD/LOQ、精密度、回收率、Grubbs 异常值仅提示并人工审核留痕）、
   科研流程与报告规范自检（lingshu checklist：按论文/指南步骤核对有证据/缺证据/需人工确认）、
-  分子对接输入准备（np dock）、SCM 0061—2021 合规自检与本地网页界面（lingshu ui）。
+  分子对接输入准备（np dock）、SCM 0061—2021 合规自检与本地网页界面（lingshu ui）；
+  免注册数据源自动建包（缺药味时通过 SymMap v2.0 公开接口自动构建数据包，数据源无 DL 字段时如实写明未施加 DL 筛选）、
+  网络药理学与处方分析同步导出可编辑 Word 报告。
   所有数据来自公开、免密钥接口，不绕过任何登录墙，不重新分发第三方数据库内容。
 type: software
 license: MIT
-version: "0.13.0"
+version: "0.14.0"
 date-released: "2026-12-30"
 url: "https://github.com/schvinkk/lingshu"
 repository-code: "https://github.com/schvinkk/lingshu"

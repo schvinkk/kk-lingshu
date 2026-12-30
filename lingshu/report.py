@@ -78,7 +78,7 @@ def write_manifest(ctx: dict, out_dir: str | Path) -> Path:
             "pandas": pd.__version__,
         },
         "params": ctx.get("params", {}),
-        "data_sources": PROV.to_list(),
+        "data_sources": list(PROV.to_list()) + list(ctx.get("data_sources") or []),
         "counts": ctx.get("counts", {}),
         "command": ctx.get("command", ""),
         "outputs": sorted(str(p.relative_to(out)) for p in out.rglob("*") if p.is_file()),
@@ -123,8 +123,11 @@ def methods_zh(ctx: dict) -> str:
         f"## 资料与方法\n",
         f"### 1. 活性成分筛选",
         f"以「{herbs}」为研究对象，成分与靶点数据来自 {ctx.get('pack_source', '本工具数据包')}"
-        f"（数据包：{ctx.get('pack_name', '-')}）。按口服生物利用度 OB ≥ {p.get('ob', 30):g}%、"
-        f"类药性 DL ≥ {p.get('dl', 0.18):g} 为阈值筛选活性成分，共获得活性成分 {c.get('n_compounds', 0)} 个。",
+        f"（数据包：{ctx.get('pack_name', '-')}；检索/构建时间 {ctx.get('pack_retrieved_at') or ctx.get('retrieved_date', '-')}）。"
+        + (f"数据来源文献：{str(ctx.get('pack_citation')).rstrip('.')}。" if ctx.get("pack_citation") else "")
+        + (ctx.get("screen_text_zh") or
+           f"按口服生物利用度 OB ≥ {p.get('ob', 30):g}%、类药性 DL ≥ {p.get('dl', 0.18):g} 为阈值筛选活性成分，"
+           f"共获得活性成分 {c.get('n_compounds', 0)} 个。"),
         f"\n### 2. 成分靶点与疾病靶点",
         f"成分靶点经统一基因名（HGNC symbol）规范化后共 {c.get('n_compound_targets', 0)} 个，去重后 {c.get('n_target_genes', 0)} 个。"
         f"疾病「{disease}」相关靶点检索自 {ctx.get('disease_source', 'Open Targets Platform')}"
@@ -158,9 +161,14 @@ def methods_en(ctx: dict) -> str:
     return (
         f"## Materials and Methods\n\n"
         f"**Active compound screening.** Compounds of {', '.join(ctx.get('herbs', []))} were retrieved from "
-        f"{ctx.get('pack_source', 'the built-in data pack')} and filtered by OB >= {p.get('ob', 30):g}% and "
-        f"DL >= {p.get('dl', 0.18):g}, yielding {c.get('n_compounds', 0)} active compounds.\n\n"
-        f"**Target collection.** Compound targets were normalized to HGNC symbols "
+        f"{ctx.get('pack_source', 'the built-in data pack')} "
+        + (f"({ctx.get('pack_citation')}) " if ctx.get("pack_citation") else "")
+        + (f"and filtered by OB >= {p.get('ob', 30):g}% (DL data were not available in this source, so no DL filter was applied), "
+           f"yielding {c.get('n_compounds', 0)} active compounds.\n\n"
+           if not ctx.get("dl_available", True) else
+           f"and filtered by OB >= {p.get('ob', 30):g}% and DL >= {p.get('dl', 0.18):g}, "
+           f"yielding {c.get('n_compounds', 0)} active compounds.\n\n")
+        + f"**Target collection.** Compound targets were normalized to HGNC symbols "
         f"({c.get('n_target_genes', 0)} unique genes). Disease targets for {ctx.get('disease', '')} were obtained from "
         f"{ctx.get('disease_source', 'Open Targets Platform')} (retrieved {ctx.get('retrieved_date', '-')}); the top "
         f"{c.get('n_disease_targets', 0)} targets by overall association score were retained. Intersection yielded "
@@ -332,6 +340,30 @@ def html_report(
 
     p = out / "report.html"
     p.write_text("\n".join(parts), "utf-8")
+    try:
+        extra_caps_local = extra_caps
+        fig_list = [(key, cap, figures.get(key)) for key, cap in fig_titles if figures.get(key)]
+        for key, path in figures.items():
+            if key not in shown and Path(path).suffix.lower() != ".pdf" and Path(path).exists():
+                fig_list.append((key, extra_caps_local.get(key, f"{key} 富集"), path))
+        tbl_list = [
+            ("活性成分", tables.get("compounds"), 20),
+            ("共同靶点（按关联成分数排序）", tables.get("shared_targets"), 20),
+            ("枢纽基因", tables.get("hub_genes"), 15),
+            ("KEGG 通路（前 20）", tables.get("kegg"), 20),
+            ("MCODE 模块", tables.get("modules"), 15),
+        ]
+        src_all = list(PROV.to_list()) + list(ctx.get("data_sources") or [])
+        _write_docx_report(
+            out, title=title,
+            subtitle=f"{APP_NAME}（{APP_CN}）v{VERSION} · 数据包 {ctx.get('pack_name', '-')} · 疾病 {ctx.get('disease', '-')}",
+            kpis=kpis, figures=fig_list, tables=tbl_list, methods_md=methods_md,
+            sources=src_all,
+            note="本报告由开源工具自动生成，所有统计量均可在 run_manifest.json 记录的参数与数据源下逐位复现。网络药理学结论属于计算预测，需实验验证后方可作为机制证据。",
+            filename="网络药理学报告.docx",
+        )
+    except Exception:
+        pass
     return p
 
 
@@ -373,4 +405,196 @@ def html_simple(
     parts.append("</div></body></html>")
     p = out / "report.html"
     p.write_text("\n".join(parts), "utf-8")
+    try:
+        _write_docx_report(
+            out, title=title, subtitle=subtitle, kpis=kpis,
+            figures=[(k, captions.get(k, k), figures[k]) for k in figures if figures.get(k)],
+            tables=[(name, df, 20) for name, df in tables.items()],
+            methods_md=methods_md,
+            note="本报告由开源工具自动生成；关联规则与聚类结果属于数据规律，需结合中医理论判读，不可直接等同于临床疗效证据。",
+            filename="处方分析报告.docx",
+        )
+    except Exception:
+        pass
+    return p
+
+
+# --------------------------------------------------------------------------- #
+# Word（.docx）报告导出：与 HTML 报告同源数据，方便导师/合作者直接修改、批注
+# --------------------------------------------------------------------------- #
+def _docx_cn(run, size=None, bold=None, east="宋体"):
+    from docx.oxml.ns import qn
+    from docx.shared import Pt
+
+    run.font.name = "Times New Roman"
+    rpr = run._element.get_or_add_rPr()
+    rpr.rFonts.set(qn("w:eastAsia"), east)
+    if size is not None:
+        run.font.size = Pt(size)
+    if bold is not None:
+        run.bold = bold
+
+
+def _docx_add_df(doc, df: pd.DataFrame, max_rows: int = 20, font_size: float = 8.0) -> None:
+    from docx.shared import Pt
+
+    if df is None or getattr(df, "empty", True):
+        return
+    d = df.head(max_rows)
+    cols = [str(c) for c in d.columns]
+    t = doc.add_table(rows=1, cols=len(cols))
+    try:
+        t.style = "Light Grid Accent 1"
+    except Exception:
+        pass
+    for i, cname in enumerate(cols):
+        t.rows[0].cells[i].text = cname
+        for para in t.rows[0].cells[i].paragraphs:
+            for r in para.runs:
+                _docx_cn(r, size=font_size, bold=True)
+    for _, row in d.iterrows():
+        cells = t.add_row().cells
+        for i, cname in enumerate(d.columns):
+            v = row[cname]
+            try:
+                if pd.isna(v):
+                    v = ""
+            except Exception:
+                pass
+            if isinstance(v, float):
+                v = f"{v:.4g}"
+            cells[i].text = str(v)
+            for para in cells[i].paragraphs:
+                for r in para.runs:
+                    _docx_cn(r, size=font_size)
+    doc.add_paragraph()
+
+
+def _docx_add_methods(doc, text: str) -> None:
+    import re
+
+    for raw in (text or "").splitlines():
+        line = raw.strip()
+        if not line:
+            continue
+        line = re.sub(r"\*\*(.+?)\*\*", r"\1", line)
+        if line.startswith("### "):
+            doc.add_heading(line[4:].strip(), level=2)
+        elif line.startswith("## "):
+            doc.add_heading(line[3:].strip(), level=1)
+        elif line.startswith("# "):
+            doc.add_heading(line[2:].strip(), level=1)
+        elif line.startswith("- "):
+            para = doc.add_paragraph(style="List Bullet")
+            r = para.add_run(line[2:].strip())
+            _docx_cn(r, size=10.5)
+        else:
+            para = doc.add_paragraph()
+            r = para.add_run(line)
+            _docx_cn(r, size=10.5)
+
+
+def _write_docx_report(
+    out_dir,
+    title: str,
+    subtitle: str,
+    kpis: List[tuple],
+    figures: List[tuple],
+    tables: List[tuple],
+    methods_md: str,
+    sources: Optional[List[dict]] = None,
+    note: str = "",
+    filename: str = "report.docx",
+):
+    """把一次分析写成可直接编辑的 Word 报告（标题、KPI、图、表、方法学、数据来源）。"""
+    from docx import Document
+    from docx.enum.text import WD_ALIGN_PARAGRAPH
+    from docx.shared import Inches, Pt
+
+    out = Path(out_dir)
+    doc = Document()
+    sec = doc.sections[0]
+    sec.left_margin = sec.right_margin = Inches(0.85)
+
+    h = doc.add_heading(level=0)
+    r = h.add_run(title)
+    _docx_cn(r, size=20, bold=True, east="黑体")
+
+    if subtitle:
+        para = doc.add_paragraph()
+        r = para.add_run(subtitle)
+        _docx_cn(r, size=9)
+        r.font.color.rgb = None
+
+    if kpis:
+        per_row = 4
+        n_rows = (len(kpis) + per_row - 1) // per_row
+        t = doc.add_table(rows=n_rows, cols=per_row)
+        try:
+            t.style = "Light Grid Accent 1"
+        except Exception:
+            pass
+        for i, (k, v) in enumerate(kpis):
+            cell = t.rows[i // per_row].cells[i % per_row]
+            cell.text = ""
+            p1 = cell.paragraphs[0]
+            p1.alignment = WD_ALIGN_PARAGRAPH.CENTER
+            rv = p1.add_run(str(v))
+            _docx_cn(rv, size=13, bold=True)
+            p2 = cell.add_paragraph()
+            p2.alignment = WD_ALIGN_PARAGRAPH.CENTER
+            rk = p2.add_run(str(k))
+            _docx_cn(rk, size=8)
+        doc.add_paragraph()
+
+    if note:
+        para = doc.add_paragraph()
+        r = para.add_run("说明：" + note)
+        _docx_cn(r, size=9, bold=True)
+
+    fig_shown = 0
+    for key, cap, path in figures:
+        if not path:
+            continue
+        pp = Path(path)
+        if not pp.exists() or pp.suffix.lower() not in (".png", ".jpg", ".jpeg"):
+            continue
+        doc.add_picture(str(pp), width=Inches(6.2))
+        doc.paragraphs[-1].alignment = WD_ALIGN_PARAGRAPH.CENTER
+        pc = doc.add_paragraph()
+        pc.alignment = WD_ALIGN_PARAGRAPH.CENTER
+        rc = pc.add_run(cap or key)
+        _docx_cn(rc, size=9, bold=True)
+        fig_shown += 1
+    if fig_shown:
+        doc.add_page_break()
+
+    if tables:
+        doc.add_heading("核心结果表", level=1)
+        for name, df, max_rows in tables:
+            if df is None or getattr(df, "empty", True):
+                continue
+            doc.add_heading(str(name), level=2)
+            n = len(df)
+            _docx_add_df(doc, df, max_rows=max_rows)
+            if n > max_rows:
+                para = doc.add_paragraph()
+                r = para.add_run(f"（共 {n} 行，此处展示前 {max_rows} 行；完整数据见同目录 Excel 与 tables/ 目录）")
+                _docx_cn(r, size=8, bold=True)
+
+    if methods_md:
+        doc.add_heading("方法学（可直接引用、按投稿格式修改）", level=1)
+        _docx_add_methods(doc, methods_md)
+
+    if sources:
+        doc.add_heading("数据来源与抓取时间", level=1)
+        src_df = pd.DataFrame(sources)
+        _docx_add_df(doc, src_df, max_rows=50, font_size=8)
+
+    foot = doc.add_paragraph()
+    r = foot.add_run(f"由 {APP_NAME} v{VERSION} 生成 · MIT License · https://github.com/schvinkk/lingshu")
+    _docx_cn(r, size=8)
+
+    p = out / filename
+    doc.save(str(p))
     return p

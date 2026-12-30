@@ -241,6 +241,11 @@ def run_checklist(dirs: Dict[str, Optional[Path]]) -> List[Dict]:
         add(stage, "Cytoscape 交换文件（便于复核/出图）", OK if cyto.exists() and any(cyto.iterdir()) else MISS,
             "cytoscape/ 已导出" if cyto.exists() and any(cyto.iterdir()) else "未导出；可在 np run 后由 cytoscape 目录生成",
             cyto)
+        _zh_p = np / "methods_zh.md"
+        if _zh_p.exists() and "未施加 DL 筛选" in _zh_p.read_text("utf-8", errors="ignore"):
+            add(stage, "DL 筛选表述与数据源一致", OK,
+                "数据源不提供类药性 DL 字段，Methods 已如实写明「未施加 DL 筛选」；请在讨论/局限性中说明该数据源无 DL 的局限",
+                _zh_p)
         comp_p = np / "合规自检.md"
         add(stage, "SCM 0061—2021 合规自检表", OK if comp_p.exists() else MISS,
             "合规自检.md 已生成" if comp_p.exists() else "未生成；np run 会自动生成", comp_p)

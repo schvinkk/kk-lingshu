@@ -54,6 +54,7 @@ def run_study(
     liang_grams: Optional[float] = None,
     herb_aliases: Optional[str] = None,
     term_overrides: Optional[str] = None,
+    auto_pack: bool = True,
 ) -> Dict:
     """运行完整研究工作流。返回步骤状态、各输出路径与关键数字。"""
     out = Path(out)
@@ -98,8 +99,26 @@ def run_study(
     # ---------------- 2) 网络药理学（主步骤，必需） ----------------
     np_out = out / "np"
     np_counts: Dict = {}
+    auto_info: Dict = {}
+    pack_spec = pack
     try:
-        data = load_pack(pack)
+        if auto_pack and herbs:
+            from .sources.symmap import ensure_pack_for_herbs
+
+            data, auto_info = ensure_pack_for_herbs(
+                pack, list(herbs), auto=True, out_dir=out / "data_pack_symmap", ob=ob, dl=dl,
+            )
+            if auto_info:
+                pack_spec = str(auto_info["out"])
+                am = auto_info["meta"]
+                _record(
+                    "数据包自动构建（SymMap v2.0）", "完成",
+                    f"{am['n_herbs']} 味药 / {am['n_compounds']} 个成分 / {am['n_pairs']} 条成分-靶点"
+                    "（免注册公开接口；未执行 DL 筛选，见 pack.json）",
+                    Path(pack_spec),
+                )
+        else:
+            data = load_pack(pack)
         opt = NPOptions(
             pack=data,
             herbs=list(herbs) if herbs else [],
@@ -136,7 +155,7 @@ def run_study(
             from .np.sensitivity import run_sensitivity
 
             sres = run_sensitivity(
-                pack_name=pack, herbs=list(herbs) if herbs else None, disease=disease,
+                pack_name=pack_spec, herbs=list(herbs) if herbs else None, disease=disease,
                 out=sen_out, disease_genes=disease_genes, disease_merge=disease_merge,
                 ob=ob, dl=dl, ppi_score=ppi_score, hub_method=hub_method, hub_n=hub_n, fdr=fdr,
             )
@@ -257,7 +276,8 @@ def run_study(
         "tool": f"{APP_NAME} v{VERSION}",
         "created_at": datetime.now().astimezone().isoformat(timespec="seconds"),
         "params": {
-            "pack": pack, "herbs": list(herbs), "disease": disease,
+            "pack": pack_spec, "herbs": list(herbs), "disease": disease,
+            "auto_pack": {"built": bool(auto_info), "out": str(auto_info["out"]) if auto_info else None},
             "disease_genes": [str(x) for x in (disease_genes or [])], "disease_merge": disease_merge,
             "disease_max_targets": disease_max_targets,
             "ob": ob, "dl": dl, "ppi_score": ppi_score, "fdr": fdr,
@@ -348,6 +368,7 @@ def _write_summary(
         "",
         "- `科研流程与报告自检.md` —— 按论文/指南步骤核对：有证据 / 缺证据 / 需人工确认",
         "- `np/report.html` —— 网络药理学单文件报告（图内嵌，浏览器直接打开）",
+        "- `np/网络药理学报告.docx` —— 可编辑 Word 报告（标题/KPI/图/核心表/方法学/数据来源，可批注、转 PDF）",
         "- `np/网络药理学结果.xlsx` —— 多 sheet 结果表",
         "- `np/figures/` —— 每张图均含 PNG(300dpi) + PDF + SVG",
         "- `np/tables/` —— 全部明细 CSV",
@@ -356,7 +377,7 @@ def _write_summary(
     ]
     if rx_counts:
         lines += [
-            "- `rx/report.html` —— 处方分析报告；`rx/处方分析结果.xlsx`；`rx/figures/` 与 `rx/tables/`",
+            "- `rx/report.html` —— 处方分析报告；`rx/处方分析报告.docx` —— 可编辑 Word 报告；`rx/处方分析结果.xlsx`；`rx/figures/` 与 `rx/tables/`",
             "- `rx/tables/herb_attr_combos.csv` —— 性-味 / 性-味-归经组合（PCCMM）统计",
         ]
     if prox_info:
@@ -369,7 +390,7 @@ def _write_summary(
         "",
         "## 四、建议的下一步",
         "",
-        "1. 打开 `np/report.html` 先整体过一遍图表、方法与数字；",
+        "1. 打开 `np/report.html` 或 `np/网络药理学报告.docx` 先整体过一遍图表、方法与数字；",
         ("2. 网络邻近度结果见 `proximity/network_proximity.md`（Guney 2016 方法，置换检验）；" if prox_info else
          "2. 用 `lingshu np proximity --run " + str(out / "np") + " --out " + str(out / "proximity")
          + "` 计算药材靶点与疾病靶点的网络邻近度（Guney 2016 方法，置换检验）；"),
