@@ -216,6 +216,22 @@ lingshu np run --pack ./my_pack --herbs 黄芪,当归 --disease "diabetic nephro
 
 判读、规则与局限性见 [docs/证据分级与分层溯源.md](docs/证据分级与分层溯源.md)。
 
+### 跨工具结果对照 Benchmark（v0.17）
+
+```bash
+# 其他平台/论文导出的共同靶点基因列表 → 与灵素结果做集合比较
+lingshu np benchmark --run ./out \
+  --ref "TCMNPAS=./ref_tcmnpas_genes.csv" \
+  --ref "HerbiV=./herbiv_genes.xlsx" \
+  --kind shared_targets --out ./benchmark
+```
+
+- 支持 `--kind shared_targets / disease_targets / ppi_nodes / hub_genes / compounds`；参考文件支持 csv/xlsx/txt，自动识别 `gene / Gene.symbol / target / symbol` 等列名，`--ref-col` 可显式指定
+- 输出 `benchmark_summary.csv`（n_ours / n_ref / 交集 / 仅灵素 / 仅参考 / Jaccard / 重叠系数 / precision / recall / F1）、`benchmark_report.md`、差异清单（`交集_*.txt` / `仅灵素_*.txt` / `仅参考_*.txt`）与 `benchmark_manifest.json`
+- 诚实边界：参考集由用户提供，灵素不内置/不抓取第三方结果；报告只做集合比较，不评价平台优劣，差异需从数据版本/筛选口径/靶点来源解释
+
+用法、指标定义与 TCMNPAS / HerbiV / BATMAN-TCM 2.0 对照流程见 [docs/跨工具对照与Benchmark.md](docs/跨工具对照与Benchmark.md)。
+
 ### 处方输入规范化 + 湿实验数据管理（v0.12）
 
 ```bash
@@ -414,7 +430,8 @@ lingshu --json np demo --disease "diabetic nephropathy" --out ./out
 - [x] v0.14 免注册 SymMap v2.0 自动建包（`data auto` / `np run` 默认 `--auto-pack`）；Methods 与 Manifest 如实记录数据源、DL 未筛说明；`np`/`rx` 同步导出可编辑 Word 报告；README 重做横幅、工作流图与简介
 - [x] v0.15 处方 MIE 核心药组 → 网络药理学自动联动：`study --herbs-from-rx` 一键选组、`rx to-np` MIE 优先/Louvain 回退/候选新方、候选药味自动 SymMap 建包
 - [x] v0.16 证据分级与分层溯源：成分-靶点四级证据等级（L1 实验实测 / L2 数据库关联 / L3 计算预测 / L4 未标注）贯穿表、Methods、HTML/Word 报告、manifest 与 checklist，另出 `证据分级与分层溯源.md`
-- [ ] 下一步：与 TCMNPAS / HerbiV / BATMAN-TCM 2.0 的 benchmark 对照、古籍知识发现、AI 辅助写作护栏与端到端科研工作流
+- [x] v0.17 跨工具结果对照 `lingshu np benchmark`：与 TCMNPAS / HerbiV / BATMAN-TCM 2.0 / 论文附表的基因或成分集合比较，输出 Jaccard/重叠系数/P/R/F1、差异清单与报告
+- [ ] 下一步：古籍知识发现、AI 辅助写作护栏与端到端科研工作流
 
 各版本变化见 [CHANGELOG.md](CHANGELOG.md)。
 

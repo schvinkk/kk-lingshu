@@ -59,6 +59,12 @@ lingshu --json study \
 - `run_manifest.json` 含 `counts.evidence_by_level` 与 `evidence_summary`；`methods_zh.md` / `methods_en.md` 自动追加证据分级句；HTML 与 Word 报告有「证据分级汇总」表；`lingshu checklist` 会核对是否已生成
 - 回答用户时必须区分：L1 是实测活性证据，**L2 数据库关联（如 SymMap/TCMSP）不等同于实验或临床证据**，L3 是计算预测；不要把数据库关联写成「实验证实」，论文里建议 L1 与 L2 分开报告
 
+### 跨工具对照（v0.17）
+
+- 用户问「为什么和 TCMNPAS / HerbiV / BATMAN-TCM 2.0 / 某论文结果不一样」或要求做方法学对照时，用 `lingshu np benchmark --run <np输出目录> --ref "平台名=参考文件" --kind shared_targets --out ./benchmark`（参考文件由用户提供，支持 csv/xlsx/txt；`--kind` 可选 shared_targets/disease_targets/ppi_nodes/hub_genes/compounds）
+- 交付 `benchmark_summary.csv`、`benchmark_report.md` 与差异清单；解读时按数据版本 → OB/DL 筛选口径（SymMap 自动包无 DL）→ 靶点来源（看 `evidence_summary.csv`）→ 疾病靶点来源与数量 → 基因名规范化顺序找原因，**不要判定谁更准**
+- 灵素不内置/不抓取第三方参考结果；没有参考文件时不要编造对照数字
+
 ## 网络药理学标准调用
 
 ```bash

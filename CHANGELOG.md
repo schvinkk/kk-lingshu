@@ -2,6 +2,23 @@
 
 本文件记录灵素每个公开版本的变化。版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## v0.17.0 — 2026-12-30
+
+**主题：跨工具结果对照 `lingshu np benchmark`（与 TCMNPAS / HerbiV / BATMAN-TCM 2.0 / 论文附表做可复现的集合比较）。**
+
+### 新增
+
+- **`lingshu/benchmark.py`**
+  - `ours_values(run_dir, kind)`：从灵素 `np` 输出读取比较集合，支持 `shared_targets`（默认）/ `disease_targets` / `ppi_nodes` / `hub_genes` / `compounds`
+  - `extract_values(path, kind, explicit_col)`：读取参考文件（csv/xlsx/txt 单列或制表符表），自动识别 `gene / Gene / gene_symbol / Gene.symbol / symbol / target / Target / gene_name` 等列名；`compounds` 大小写不敏感；可 `--ref-col` 指定列
+  - `compare_sets(ours, ref)`：输出 `n_ours, n_ref, n_intersection, n_only_ours, n_only_ref, jaccard, overlap_coefficient, precision, recall, f1` 与 `only_ours/only_ref/intersection` 清单
+  - `run_benchmark(run_dir, refs, out, kind, ref_col)`：支持多个 `名称=文件` 参考集；写出 `benchmark_summary.csv`、`benchmark_report.md`（汇总表 + 解读提醒）、`交集_<平台>.txt` / `仅灵素_<平台>.txt` / `仅参考_<平台>.txt`、`benchmark_manifest.json`
+- **CLI `lingshu np benchmark --run DIR --ref 名称=文件 [--ref ...] [--kind ...] [--ref-col ...] --out DIR [--json]`**
+- **文档 `docs/跨工具对照与Benchmark.md`**：支持口径、命令、指标公式、与 TCMNPAS / HerbiV / BATMAN-TCM 2.0 对照步骤、差异解读顺序、局限（只做集合层面、不内置/不抓取第三方结果、不评价优劣）
+- 测试 `tests/test_v17_benchmark.py` 4 条：集合指标与空集安全、参考文件列名自动识别（csv/txt/compounds/显式列）、多参考集输出文件与各口径、CLI JSON 接口
+
+---
+
 ## v0.16.0 — 2026-12-30
 
 **主题：证据分级与分层溯源（成分-靶点关系按来源性质分级，贯穿表、Methods、报告、manifest 与自检）。**

@@ -391,6 +391,31 @@ def cmd_rx_to_np(args) -> int:
     return 0
 
 
+def cmd_np_benchmark(args) -> int:
+    from .benchmark import run_benchmark
+
+    try:
+        res = run_benchmark(
+            args.run, args.ref, args.out, kind=args.kind, ref_col=args.ref_col,
+        )
+    except Exception as exc:
+        print(f"[错误] {exc}", file=sys.stderr)
+        return 1
+    if args.json:
+        print(json.dumps({
+            "out": res["out"], "summary_path": res["summary_path"], "report_path": res["report_path"],
+            "summary": res["summary"].to_dict("records"),
+        }, ensure_ascii=False))
+        return 0
+    print(f"\n{APP_NAME} · 跨工具结果对照（kind={args.kind}）")
+    _print_df(res["summary"], 20)
+    print(f"汇总表  : {res['summary_path']}")
+    print(f"报告    : {res['report_path']}")
+    print("提示：参考集被视为参考标准时 precision/recall/F1 才有意义；不同平台数据版本/筛选口径不同，"
+          "差异需逐项解释，不能简单判定谁对谁错。")
+    return 0
+
+
 def cmd_rx_demo(args) -> int:
     from .config import data_file
 
@@ -785,6 +810,17 @@ def build_parser() -> argparse.ArgumentParser:
     sen.add_argument("--hub-n", type=int, default=DEFAULTS.hub_top_n)
     sen.add_argument("--fdr", type=float, default=DEFAULTS.fdr_alpha)
     sen.set_defaults(func=cmd_np_sensitivity)
+
+    bm = np_sub.add_parser("benchmark", help="跨工具结果对照：把灵素结果与其他平台/论文参考基因列表或成分列表做集合比较")
+    bm.add_argument("--run", required=True, help="灵素 np 输出目录（读 tables/ 下的结果表）")
+    bm.add_argument("--ref", action="append", required=True, help="参考集，格式 名称=文件路径（csv/xlsx/txt），可重复多次")
+    bm.add_argument("--kind", default="shared_targets",
+                    choices=["shared_targets", "disease_targets", "ppi_nodes", "hub_genes", "compounds"],
+                    help="比较口径（默认 shared_targets：共同靶点基因集）")
+    bm.add_argument("--ref-col", default=None, help="参考文件的列名（默认自动识别 gene/target/symbol 等常见列名）")
+    bm.add_argument("--out", default="./lingshu_benchmark", help="输出目录（summary/report/差异清单）")
+    bm.add_argument("--json", action="store_true")
+    bm.set_defaults(func=cmd_np_benchmark)
 
     dk = np_sub.add_parser("dock", help="分子对接输入准备（UniProt→PDB→Vina 配置，可选调用本机 vina）")
     dk.add_argument("--run", default=None, help="网络药理学结果目录（读 tables/hub_genes.csv 与 compounds.csv）")
