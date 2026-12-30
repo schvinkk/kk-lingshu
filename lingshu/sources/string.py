@@ -103,3 +103,66 @@ def network(
     out = pd.concat(frames, ignore_index=True)
     out = out.drop_duplicates(subset=["preferredName_A", "preferredName_B"])
     return out.reset_index(drop=True)
+
+
+def mapping(genes: Iterable[str], species: int = 9606) -> pd.DataFrame:
+    """核对 STRING 把每个基因名解析成了哪个蛋白（``get_string_ids``，每次 1 条）。
+
+    为什么必须核对：STRING 的模糊匹配偶尔会把一个 symbol 解析到**同家族的另一
+    个蛋白**——真实踩到过的例子是 ``VDR → CYP27B1``、``VEGFA → COL18A1``。
+    若不核对，PPI 网络里会静默混入不属于交集靶点的节点、同时丢掉原本的靶点，
+    审稿人一查基因列表就能发现对不上。
+
+    返回列：``query``（输入基因名）、``preferredName``（STRING 解析结果）、
+    ``stringId``、``exact``（是否与输入一致）。
+    """
+    genes = [g for g in dict.fromkeys(genes) if g]
+    if not genes:
+        return pd.DataFrame(columns=["query", "preferredName", "stringId", "exact"])
+    txt = fetch(
+        f"{API}/get_string_ids",
+        source="STRING",
+        method="POST",
+        form={
+            "identifiers": "\r".join(genes),
+            "species": str(species),
+            "limit": "1",
+            "caller_identity": "lingshu",
+        },
+        note=f"STRING 名称映射核对 (n={len(genes)})",
+    )
+    lines = [ln for ln in txt.splitlines() if ln.strip()]
+    if len(lines) < 2:
+        return pd.DataFrame(columns=["query", "preferredName", "stringId", "exact"])
+    header = lines[0].split("\t")
+    rows = []
+    for ln in lines[1:]:
+        cells = ln.split("\t")
+        rec = dict(zip(header, cells))
+        try:
+            idx = int(rec.get("queryIndex", ""))
+        except ValueError:
+            continue
+        query = genes[idx] if 0 <= idx < len(genes) else ""
+        rows.append(
+            {
+                "query": query,
+                "preferredName": rec.get("preferredName", ""),
+                "stringId": rec.get("stringId", ""),
+                "exact": str(rec.get("preferredName", "")).upper() == query.upper(),
+            }
+        )
+    return pd.DataFrame(rows, columns=["query", "preferredName", "stringId", "exact"])
+
+
+def filter_to(edges: pd.DataFrame, allowed: Iterable[str]) -> tuple:
+    """只保留两端都在 ``allowed`` 里的互作边。
+
+    返回 ``(过滤后的边表, 被剔除的边数)``。用于消除 STRING 名称解析歧义带来的
+    外来节点（如 VDR→CYP27B1），保证 PPI 网络节点与"共同靶点"严格一致。
+    """
+    if edges is None or edges.empty:
+        return edges, 0
+    names = {str(g).upper() for g in allowed}
+    mask = edges["preferredName_A"].str.upper().isin(names) & edges["preferredName_B"].str.upper().isin(names)
+    return edges[mask].reset_index(drop=True), int((~mask).sum())

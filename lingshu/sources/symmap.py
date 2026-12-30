@@ -149,11 +149,13 @@ def resolve_herb(name: str, use_cache: bool = True) -> Optional[Dict]:
     return {
         "query": str(name).strip(), "canonical": canon, "processing": proc,
         "herb_id": hid, "raw_id": hid_num,
-        "herb_cn": str(hit.get("Chinese_name", canon)),
-        "pinyin": hit.get("Pinyin_name") or "",
-        "latin": hit.get("Latin_name") or "",
-        "english": hit.get("English_name") or "",
-        "class_cn": hit.get("Class_Chinese") or "",
+        "herb_cn": _clean_name(hit.get("Chinese_name") or canon),
+        "pinyin": _clean_name(hit.get("Pinyin_name") or ""),
+        # SymMap 的拉丁名里常带换行（如 "Salviae Miltiorrhizae\nRadix Et Rhizoma"），
+        # 直接写进 CSV 会让 Excel 里同一味药被拆成两行、也让按药材分组统计失真
+        "latin": _clean_name(hit.get("Latin_name") or ""),
+        "english": _clean_name(hit.get("English_name") or ""),
+        "class_cn": _clean_name(hit.get("Class_Chinese") or ""),
         "meridian": "",
         "n_matches": len(cands),
         "exact_match": bool(exact),
@@ -281,9 +283,11 @@ def build_pack(
         allr = ing_by_herb.get(r["herb_id"], [])
         kept = _ingredients_for(r["herb_id"])
         n_before += len(allr)
+        # 缓存里可能仍存着旧版未清洗的拉丁名（含换行），写包时统一兜底清洗一次
+        latin = _clean_name(r.get("latin") or "") or _clean_name(r["herb_cn"])
         herb_rows.append({
-            "herb": r["latin"] or r["herb_cn"], "herb_cn": r["herb_cn"], "pinyin": r["pinyin"],
-            "latin": r["latin"], "class_cn": r["class_cn"], "meridian": r["meridian"],
+            "herb": latin, "herb_cn": r["herb_cn"], "pinyin": _clean_name(r.get("pinyin") or ""),
+            "latin": latin, "class_cn": r["class_cn"], "meridian": r["meridian"],
             "source": f"SymMap v2.0 ({r['herb_id']})", "query_name": r["query"],
         })
         for x in kept:
@@ -292,7 +296,7 @@ def build_pack(
                 cid = str(x.get("PubChem_CID") or "").split("|")[0].strip()
                 comp_meta[mid] = {
                     "compound_id": mid, "name": _clean_name(x.get("Molecule_name")),
-                    "name_cn": "", "herb": r["latin"] or r["herb_cn"],
+                    "name_cn": "", "herb": latin,
                     "herb_cn": r["herb_cn"], "ob": _num(x.get("OB_score")), "dl": None,
                     "mw": None, "cid": cid, "smiles": "",
                     "source": "SymMap v2.0",
@@ -300,7 +304,7 @@ def build_pack(
                                  if x.get("TCMSP_id") else "SymMap herb-ingredient association"),
                     "symmap_herb_id": r["herb_id"],
                 }
-            herb_comp_rows.append({"herb": r["latin"] or r["herb_cn"], "herb_cn": r["herb_cn"],
+            herb_comp_rows.append({"herb": latin, "herb_cn": r["herb_cn"],
                                    "compound_id": mid})
         log(f"{r['herb_cn']}（{r['herb_id']}）：药材-成分记录 {len(allr)} 条 → 按 OB≥{ob:g} 保留 {len(kept)} 个"
             + ("" if r["exact_match"] else f"（未精确匹配，采用首条结果 {r['herb_cn']}）"))

@@ -78,6 +78,7 @@ def write_manifest(ctx: dict, out_dir: str | Path) -> Path:
             "pandas": pd.__version__,
         },
         "params": ctx.get("params", {}),
+        "disease_resolution": ctx.get("disease_resolution") or {},
         "data_sources": list(PROV.to_list()) + list(ctx.get("data_sources") or []),
         "counts": ctx.get("counts", {}),
         "evidence_summary": ctx.get("evidence_summary") or [],
@@ -120,6 +121,17 @@ def methods_zh(ctx: dict) -> str:
     p = ctx.get("params", {})
     herbs = "、".join(ctx.get("herbs", []))
     disease = ctx.get("disease", "")
+    _res = ctx.get("disease_resolution") or {}
+    _res_line = ""
+    if _res.get("resolved_id"):
+        if _res.get("method") == "灵素疾病别名表":
+            _res_line = (
+                f"原始输入「{_res.get('query', '')}」经疾病别名表映射为「{_res.get('matched_alias', '')}」，"
+                f"对应条目 {_res['resolved_id']}（{_res.get('resolved_name', '')}）"
+                + (f"；映射口径：{str(_res.get('note', '')).rstrip('。')}。" if _res.get("note") else "。")
+            )
+        elif _res.get("method") == "Open Targets 全文检索":
+            _res_line = f"检索词「{_res.get('query', '')}」由 Open Targets 全文检索解析为 {_res['resolved_id']}。"
     lines = [
         f"## 资料与方法\n",
         f"### 1. 活性成分筛选",
@@ -133,20 +145,35 @@ def methods_zh(ctx: dict) -> str:
         f"成分靶点经统一基因名（HGNC symbol）规范化后共 {c.get('n_compound_targets', 0)} 个，去重后 {c.get('n_target_genes', 0)} 个。"
         f"疾病「{disease}」相关靶点检索自 {ctx.get('disease_source', 'Open Targets Platform')}"
         f"（检索日期 {ctx.get('retrieved_date', '-')}），保留综合关联评分最高的 {c.get('n_disease_targets', 0)} 个靶点。"
-        f"两者取交集，得到共同靶点 {c.get('n_shared', 0)} 个（韦恩图见图 1）。"
+        + (_res_line + " " if _res_line else "")
+        + f"两者取交集，得到共同靶点 {c.get('n_shared', 0)} 个（韦恩图见图 1）。"
         + (f" {ctx.get('evidence_note')}" if ctx.get("evidence_note") else ""),
         f"\n### 3. 蛋白互作（PPI）网络与枢纽基因",
         f"将共同靶点导入 STRING 数据库（物种 Homo sapiens，最低互作置信度 {p.get('ppi_score', 400)/1000:.1f}），"
         f"构建 PPI 网络，得到节点 {c.get('n_ppi_nodes', 0)} 个、边 {c.get('n_ppi_edges', 0)} 条。"
         f"计算 CytoHubba 全套 12 项拓扑指标（Degree、Betweenness、Bottleneck、Closeness、Clustering、"
         f"EcCentricity、Radiality、Stress、MCC、MNC、DMNC、EPC），以 {_hub_method_cn(p.get('hub_method'))} "
-        f"排序前 {p.get('hub_top_n', 10)} 位作为枢纽基因（图 4），"
-        f"并以 MCODE 算法（Node Score Cutoff = 0.2、K-Core = 2）识别功能模块 {c.get('n_modules', 0)} 个。",
+        f"排序前 {p.get('hub_top_n', 10)} 位作为枢纽基因（图 4）"
+        + (f"（{ctx.get('counts', {}).get('hub_tie_note')}）" if ctx.get('counts', {}).get('hub_tie_note') else "")
+        + f"，"
+        f"并以 MCODE 算法（Node Score Cutoff = 0.2、K-Core = 2）识别功能模块 {c.get('n_modules', 0)} 个。"
+        + (f" {c.get('string_mismatch_note')}。" if c.get("string_mismatch_note") else ""),
         f"\n### 4. GO 与 KEGG 富集分析",
         f"采用超几何检验对共同靶点进行基因本体（GO）与京都基因与基因组百科全书（KEGG）通路富集，"
         f"背景集为该注释库全部已注释基因（N = {c.get('background_size', 0)}），"
         f"采用 Benjamini-Hochberg 法校正，以 q ≤ {p.get('fdr', 0.05):g} 为差异显著。"
-        f"共获得显著 GO 条目 {c.get('n_go_sig', 0)} 个、显著 KEGG 通路 {c.get('n_kegg_sig', 0)} 个。",
+        f"共获得显著 GO 条目 {c.get('n_go_sig', 0)} 个、显著 KEGG 通路 {c.get('n_kegg_sig', 0)} 个。"
+        + (f"其中 {c.get('n_kegg_caution')} 条属于 KEGG「人类疾病」大类下的感染性疾病/肿瘤/物质依赖通路；"
+           f"此类通路与人类信号通路共享大量基因（如 TNF、IL6、AKT1），富集显著并不提示相应治疗作用，"
+           f"结果解读时应结合疾病背景讨论，避免直接推断抗感染或抗肿瘤效应（表中 pathway_subclass 列可逐条核对）。"
+           if c.get("n_kegg_caution") else ""),
+        (
+            f"\n需要说明的是，上述 {c.get('n_compounds', 0)} 个成分中有 {c.get('n_review_flagged')} 个被标记为需人工复核"
+            f"（初级代谢物、溶剂、加工产物或疑似跨药材错配，逐条见 tables/compound_review.csv）。"
+            f"这些成分按原样保留在分析中以保证可追溯，但其活性成分身份应结合原始文献与 TCMSP 原表核对；"
+            f"删除后核心结论是否稳定，见敏感性分析（np sensitivity 或 --drop-review 复跑）。"
+            if c.get("n_review_flagged") else ""
+        ),
         f"\n### 5. 成分-靶点-通路网络",
         f"选取富集最显著的前 {p.get('top_pathways', 20)} 条通路，与成分、靶点共同构建成分-靶点-通路（C-T-P）网络"
         f"（节点 {c.get('n_ctp_nodes', 0)} 个、边 {c.get('n_ctp_edges', 0)} 条），以度值评价节点重要性。",

@@ -1,0 +1,87 @@
+alias,efo_id,name_en,name_cn,note
+MAFLD,EFO_1001248,non-alcoholic fatty liver,代谢相关脂肪性肝病,2020 国际共识将 NAFLD 更名为 MAFLD；Open Targets 仍沿用 non-alcoholic fatty liver 条目，二者目标人群高度重叠
+MAFLD,EFO_1001248,non-alcoholic fatty liver,代谢功能障碍相关脂肪性肝病,同上；如需更宽口径（含酒精性脂肪肝）改用 MONDO_0004790 fatty liver disease
+代谢相关脂肪性肝病,EFO_1001248,non-alcoholic fatty liver,代谢相关脂肪性肝病,中文名直接映射
+代谢功能障碍相关脂肪性肝病,EFO_1001248,non-alcoholic fatty liver,代谢功能障碍相关脂肪性肝病,中文名直接映射
+代谢相关性脂肪性肝病,EFO_1001248,non-alcoholic fatty liver,代谢相关性脂肪性肝病,常见异写
+NAFLD,EFO_1001248,non-alcoholic fatty liver,非酒精性脂肪性肝病,旧称
+非酒精性脂肪性肝病,EFO_1001248,non-alcoholic fatty liver,非酒精性脂肪性肝病,旧称
+非酒精性脂肪肝,EFO_1001248,non-alcoholic fatty liver,非酒精性脂肪肝,旧称简写
+脂肪肝,EFO_1001248,non-alcoholic fatty liver,脂肪肝,临床常用简称；严格口径可用 MONDO_0004790 fatty liver disease
+脂肪性肝病,EFO_1001248,non-alcoholic fatty liver,脂肪性肝病,临床常用简称
+NASH,MONDO_0007027,metabolic dysfunction-associated steatohepatitis,代谢相关脂肪性肝炎,可进展为肝纤维化/肝硬化
+代谢相关脂肪性肝炎,MONDO_0007027,metabolic dysfunction-associated steatohepatitis,代谢相关脂肪性肝炎,中文名直接映射
+非酒精性脂肪性肝炎,MONDO_0007027,metabolic dysfunction-associated steatohepatitis,非酒精性脂肪性肝炎,旧称
+脂肪性肝炎,MONDO_0007027,metabolic dysfunction-associated steatohepatitis,脂肪性肝炎,临床常用简称
+T2DM,MONDO_0005148,type 2 diabetes mellitus,2型糖尿病,常用缩写
+2型糖尿病,MONDO_0005148,type 2 diabetes mellitus,2型糖尿病,中文名直接映射
+二型糖尿病,MONDO_0005148,type 2 diabetes mellitus,2型糖尿病,常见异写
+糖尿病,MONDO_0005148,type 2 diabetes mellitus,糖尿病,默认按 2 型处理；1 型请写 type 1 diabetes
+糖尿病肾病,MONDO_0005016,diabetic kidney disease,糖尿病肾病,Open Targets 条目名为 diabetic kidney disease
+DN,MONDO_0005016,diabetic kidney disease,糖尿病肾病,缩写
+痛风,MONDO_0005393,gout,痛风,中文名直接映射
+痛风性关节炎,MONDO_0005393,gout,痛风性关节炎,归入痛风条目
+高尿酸血症,EFO_0009104,hyperuricemia,高尿酸血症,中文名直接映射
+高血压,MONDO_0001134,essential hypertension,高血压,映射至原发性高血压，避免混入肺动脉高压
+原发性高血压,MONDO_0001134,essential hypertension,原发性高血压,中文名直接映射
+高脂血症,MONDO_0021187,hyperlipidemia,高脂血症,中文名直接映射
+血脂异常,MONDO_0021187,hyperlipidemia,血脂异常,中文名直接映射
+肥胖,MONDO_0011122,obesity disorder,肥胖,中文名直接映射
+动脉粥样硬化,MONDO_0005311,atherosclerosis,动脉粥样硬化,中文名直接映射
+冠心病,MONDO_0005010,coronary artery disorder,冠心病,Open Targets 条目名为 coronary artery disorder
+冠状动脉粥样硬化性心脏病,MONDO_0005010,coronary artery disorder,冠状动脉粥样硬化性心脏病,全称
+心力衰竭,MONDO_0005252,heart failure,心力衰竭,中文名直接映射
+心衰,MONDO_0005252,heart failure,心衰,简称
+慢性心力衰竭,MONDO_0005252,heart failure,慢性心力衰竭,归入心力衰竭条目
+缺血性脑卒中,MONDO_1060198,ischemic stroke,缺血性脑卒中,中文名直接映射
+脑梗死,MONDO_1060198,ischemic stroke,脑梗死,临床常用
+脑卒中,MONDO_1060198,ischemic stroke,脑卒中,默认缺血性；出血性需另立条目
+中风,MONDO_1060198,ischemic stroke,中风,中医病名，默认缺血性
+阿尔茨海默病,MONDO_0004975,Alzheimer disease,阿尔茨海默病,中文名直接映射
+老年痴呆,MONDO_0004975,Alzheimer disease,阿尔茨海默病,俗称
+AD,MONDO_0004975,Alzheimer disease,阿尔茨海默病,缩写
+帕金森病,MONDO_0005180,Parkinson disease,帕金森病,中文名直接映射
+抑郁症,MONDO_0002009,major depressive disorder,抑郁症,中文名直接映射
+抑郁障碍,MONDO_0002009,major depressive disorder,抑郁障碍,中文名直接映射
+失眠,MONDO_0013600,insomnia,失眠,中文名直接映射
+失眠症,MONDO_0013600,insomnia,失眠症,中文名直接映射
+类风湿关节炎,MONDO_0008383,rheumatoid arthritis,类风湿关节炎,中文名直接映射
+类风湿性关节炎,MONDO_0008383,rheumatoid arthritis,类风湿关节炎,常见异写
+骨关节炎,MONDO_0005178,osteoarthritis,骨关节炎,中文名直接映射
+膝骨关节炎,MONDO_0005178,osteoarthritis,膝骨关节炎,归入骨关节炎条目
+骨质疏松,MONDO_0005298,osteoporosis,骨质疏松,中文名直接映射
+骨质疏松症,MONDO_0005298,osteoporosis,骨质疏松症,中文名直接映射
+慢性肾脏病,MONDO_0005300,chronic kidney disease,慢性肾脏病,中文名直接映射
+CKD,MONDO_0005300,chronic kidney disease,慢性肾脏病,缩写
+慢性阻塞性肺疾病,MONDO_0005002,chronic obstructive pulmonary disease,慢性阻塞性肺疾病,中文名直接映射
+慢阻肺,MONDO_0005002,chronic obstructive pulmonary disease,慢阻肺,简称
+COPD,MONDO_0005002,chronic obstructive pulmonary disease,慢性阻塞性肺疾病,缩写
+哮喘,MONDO_0004979,asthma,哮喘,中文名直接映射
+支气管哮喘,MONDO_0004979,asthma,支气管哮喘,全称
+慢性胃炎,MONDO_0005001,chronic gastritis,慢性胃炎,中文名直接映射
+溃疡性结肠炎,MONDO_0005101,ulcerative colitis,溃疡性结肠炎,中文名直接映射
+肠易激综合征,MONDO_0005052,irritable bowel syndrome,肠易激综合征,中文名直接映射
+乳腺癌,MONDO_0007254,breast cancer,乳腺癌,中文名直接映射
+肺癌,MONDO_0008903,lung cancer,肺癌,中文名直接映射
+肝癌,MONDO_0007256,hepatocellular carcinoma,肝癌,默认肝细胞癌；胆管细胞癌需另立条目
+肝细胞癌,MONDO_0007256,hepatocellular carcinoma,肝细胞癌,中文名直接映射
+HCC,MONDO_0007256,hepatocellular carcinoma,肝细胞癌,缩写
+胃癌,MONDO_0001056,gastric cancer,胃癌,中文名直接映射
+结直肠癌,MONDO_0005575,colorectal cancer,结直肠癌,中文名直接映射
+大肠癌,MONDO_0005575,colorectal cancer,结直肠癌,常见异写
+银屑病,MONDO_0005083,psoriasis,银屑病,中文名直接映射
+特应性皮炎,MONDO_0004980,atopic eczema,特应性皮炎,Open Targets 条目名为 atopic eczema
+湿疹,MONDO_0004980,atopic eczema,湿疹,临床常用，归入特应性皮炎条目
+痤疮,MONDO_0011438,acne,痤疮,中文名直接映射
+过敏性鼻炎,MONDO_0011786,allergic rhinitis,过敏性鼻炎,中文名直接映射
+变应性鼻炎,MONDO_0011786,allergic rhinitis,变应性鼻炎,常见异写
+多囊卵巢综合征,MONDO_0008487,polycystic ovary syndrome,多囊卵巢综合征,中文名直接映射
+PCOS,MONDO_0008487,polycystic ovary syndrome,多囊卵巢综合征,缩写
+子宫肌瘤,MONDO_0007886,uterine corpus leiomyoma,子宫肌瘤,Open Targets 条目名为 uterine corpus leiomyoma
+子宫内膜异位症,MONDO_0005133,endometriosis,子宫内膜异位症,中文名直接映射
+桥本甲状腺炎,MONDO_0007699,Hashimoto thyroiditis,桥本甲状腺炎,中文名直接映射
+干燥综合征,MONDO_0010030,Sjogren syndrome,干燥综合征,中文名直接映射
+系统性红斑狼疮,MONDO_0007915,systemic lupus erythematosus,系统性红斑狼疮,中文名直接映射
+SLE,MONDO_0007915,systemic lupus erythematosus,系统性红斑狼疮,缩写
+偏头痛,MONDO_0005277,migraine disorder,偏头痛,中文名直接映射
+癫痫,MONDO_0005027,epilepsy,癫痫,中文名直接映射

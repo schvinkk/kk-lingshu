@@ -99,12 +99,14 @@ def _now() -> str:
     return datetime.now(timezone.utc).astimezone().strftime("%Y-%m-%d %H:%M:%S%z")
 
 
-def _key(url: str, params: Optional[dict], body: Optional[dict]) -> str:
+def _key(url: str, params: Optional[dict], body: Optional[dict], files: Optional[dict] = None) -> str:
     raw = url
     if params:
         raw += "?" + urlencode(sorted(params.items()), doseq=True)
     if body:
         raw += "#" + json.dumps(body, sort_keys=True, default=str)
+    if files:
+        raw += "@" + json.dumps({k: str(v) for k, v in sorted(files.items())}, default=str)
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()
 
 
@@ -128,6 +130,7 @@ def fetch(
     json_body: Optional[dict] = None,
     method: str = "GET",
     form: Optional[dict] = None,
+    files: Optional[dict] = None,
     binary: bool = False,
     timeout: int = 90,
     retries: int = 3,
@@ -139,7 +142,7 @@ def fetch(
 
     返回 ``bytes``（binary=True）或 ``str``。
     """
-    key = _key(url, params, form or json_body)
+    key = _key(url, params, form or json_body, files=files)
     cdir = cache_dir()
     fpath: Path = cdir / key[:2] / f"{key}.bin"
     mpath: Path = cdir / key[:2] / f"{key}.json"
@@ -177,7 +180,14 @@ def fetch(
             _throttle(url)
             if method.upper() == "POST":
                 resp = requests.post(
-                    url, data=form, json=json_body, headers=headers, timeout=timeout
+                    url,
+                    data=form,
+                    json=json_body,
+                    headers=headers,
+                    timeout=timeout,
+                    # 有些服务（如 Enrichr 的 addList）只接受 multipart 表单，
+                    # 传 {"list": (None, "a\nb")} 这种无文件名的字段即可
+                    files={k: (None, str(v)) for k, v in files.items()} if files else None,
                 )
             else:
                 resp = requests.get(url, params=params, headers=headers, timeout=timeout)

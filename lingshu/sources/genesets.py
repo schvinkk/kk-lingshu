@@ -105,6 +105,88 @@ def _fill_kegg_ids(df: pd.DataFrame) -> pd.DataFrame:
 
 
 
+
+# KEGG 通路分类（人类疾病类通路常被误读：疟疾、结核等"感染性疾病"通路与人类信号
+# 通路共享大量基因，富集显著并不等于药物有抗感染作用）。用官方 BRITE 层级
+# br08901 给每条通路补上"大类 / 亚类"，并在结果里标记需要谨慎解读的条目。
+KEGG_BRITE_URL = "https://rest.kegg.jp/get/br:br08901"
+_KEGG_CLASS: Optional[Dict[str, tuple]] = None
+
+_CLASS_CN = {
+    "Metabolism": "代谢",
+    "Genetic Information Processing": "遗传信息处理",
+    "Environmental Information Processing": "环境信息处理",
+    "Cellular Processes": "细胞过程",
+    "Organismal Systems": "机体系统",
+    "Human Diseases": "人类疾病",
+    "Drug Development": "药物开发",
+    "Antimicrobial resistance": "抗菌药耐药",
+}
+
+# 这些亚类属于"疾病本体"通路，与药理机制的直接对应关系弱，解读时需交代清楚
+# 只标记与研究药物机制"明显不同域"的条目：感染性疾病、肿瘤、物质依赖。
+# 心血管病、内分泌代谢病等亚类与多数中药适应症相关，保留分类但不打谨慎标记，
+# 否则会把"脂质与动脉粥样硬化""非酒精性脂肪性肝病"这类核心通路也标成需谨慎。
+_CAUTION_SUBCLASS = (
+    "Infectious disease",
+    "Cancer",
+    "Substance dependence",
+)
+
+
+def kegg_class_map(refresh: bool = False) -> Dict[str, tuple]:
+    """返回 {hsa 编号: (大类英文, 亚类英文)}；离线且无缓存时返回空字典。"""
+    global _KEGG_CLASS
+    if _KEGG_CLASS is not None and not refresh:
+        return _KEGG_CLASS
+    out: Dict[str, tuple] = {}
+    try:
+        text = fetch(KEGG_BRITE_URL, source="KEGG", note="KEGG BRITE pathway hierarchy (class annotation)")
+        top = ""
+        sub = ""
+        for line in str(text).splitlines():
+            if not line.strip() or line.startswith(("+", "!", "#")):
+                continue
+            tag, body = line[0], line[1:].strip()
+            if tag == "A":
+                top, sub = body, ""
+            elif tag == "B":
+                sub = body
+            elif tag == "C":
+                m = re.match(r"(\d{5})\s+(.*)$", body)
+                if m and top:
+                    out[f"hsa{m.group(1)}"] = (top, sub)
+    except Exception:
+        out = {}
+    _KEGG_CLASS = out
+    return out
+
+
+def annotate_kegg_class(df: pd.DataFrame) -> pd.DataFrame:
+    """给 KEGG 富集表补 ``pathway_class`` / ``pathway_class_cn`` / ``pathway_subclass`` / ``interpret_caution``。"""
+    if df.empty or "category" not in df.columns:
+        return df
+    if not (df["category"] == "KEGG").any():
+        return df
+    cmap = kegg_class_map()
+    if not cmap:
+        return df
+    df = df.copy()
+    classes, classes_cn, subs, caution = [], [], [], []
+    for raw in df["id"]:
+        pid = "" if pd.isna(raw) else str(raw).strip()
+        top, sub = cmap.get(pid, ("", ""))
+        classes.append(top)
+        classes_cn.append(_CLASS_CN.get(top, top))
+        subs.append(sub)
+        caution.append(bool(top == "Human Diseases" and sub.startswith(_CAUTION_SUBCLASS)))
+    df["pathway_class"] = classes
+    df["pathway_class_cn"] = classes_cn
+    df["pathway_subclass"] = subs
+    df["interpret_caution"] = caution
+    return df
+
+
 def load_library(key: str) -> GeneSetLibrary:
     """下载并解析一个基因集库（本地缓存，二次运行不再联网）。"""
     if key in _CACHE:
@@ -206,6 +288,7 @@ def enrich(
     df["p_adjust"] = bh_adjust(df["pvalue"].values)
     if library_key == "KEGG":
         df = _fill_kegg_ids(df)
+        df = annotate_kegg_class(df)
     df = df.sort_values(["p_adjust", "pvalue"]).reset_index(drop=True)
     df["significant"] = df["p_adjust"] <= fdr_alpha
     return df
@@ -249,11 +332,13 @@ def enrichr_live(genes: Iterable[str], library: str = "KEGG_2021_Human") -> pd.D
     glist = "\n".join([g for g in genes if g])
     if not glist:
         return pd.DataFrame()
+    # Enrichr 的 addList 只接受 multipart 表单（普通 urlencoded 会 400），
+    # 因此用 files 传无文件名文件字段
     add = fetch(
         "https://maayanlab.cloud/Enrichr/addList",
         source="Enrichr",
         method="POST",
-        form={"list": glist, "description": "lingshu cross-check"},
+        files={"list": glist, "description": "lingshu cross-check"},
     )
     uid = json.loads(add)["userListId"]
     txt = fetch(

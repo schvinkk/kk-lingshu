@@ -148,6 +148,7 @@ class NPOptions:
     title: str = "中药网络药理学分析报告"
     drop_isolated: bool = False
     keep_missing: bool = True          # OB/DL 缺失成分是否保留
+    drop_review: bool = False          # 是否删除被标记为"需人工复核"的成分
     verify_enrichr: bool = False       # 是否用 Enrichr 在线服务交叉验证富集结果
 
 
@@ -174,6 +175,14 @@ def run_np(opt: NPOptions) -> Dict:
     )
     if comps.empty:
         raise SystemExit("筛选后没有活性成分，请放宽 OB/DL 阈值。")
+    n_flagged = int(comps.get("review_flag", pd.Series(dtype=bool)).sum()) if "review_flag" in comps else 0
+    if n_flagged:
+        log(f"复核提示：{n_flagged} 个成分被标记为需人工复核（初级代谢物/溶剂/疑似跨药材错配），详见 tables/compound_review.csv")
+    if opt.drop_review and n_flagged:
+        comps = comps[~comps["review_flag"]].reset_index(drop=True)
+        log(f"已按 --drop-review 删除 {n_flagged} 个被标记成分，保留 {len(comps)} 个")
+        if comps.empty:
+            raise SystemExit("删除被标记成分后已无剩余成分，请谨慎使用 --drop-review。")
     log(f"活性成分：{len(comps)} 个（{comps['screen_rule'].iloc[0]}）")
 
     # 2) 成分靶点
@@ -191,6 +200,7 @@ def run_np(opt: NPOptions) -> Dict:
         "，".join(f"{k} {v} 条" for k, v in _ev_counts.items()))
 
     # 3) 疾病靶点
+    disease_resolution: Dict = {}
     if opt.disease_genes:
         merged = load_disease_gene_files(opt.disease_genes, merge=opt.disease_merge)
         if not merged:
@@ -198,22 +208,41 @@ def run_np(opt: NPOptions) -> Dict:
         dis = pd.DataFrame({"gene": merged, "score": 1.0, "source": "user file"})
         dis_name = opt.disease
         disease_source = f"自备基因列表（{len(opt.disease_genes)} 个文件，{opt.disease_merge}）"
+        disease_resolution = {
+            "method": "自备基因列表",
+            "files": [str(p) for p in opt.disease_genes],
+            "merge": opt.disease_merge,
+            "n_genes": len(merged),
+        }
         log(f"疾病靶点：自备列表 {len(merged)} 个基因")
     elif not data.disease_targets.empty:
         dis = data.disease_targets.copy()
         dis["gene"] = dis["gene"].astype(str).str.upper()
         dis_name = opt.disease or (dis.get("disease", pd.Series(["disease"])).iloc[0])
         disease_source = "数据包"
+        disease_resolution = {"method": "数据包内置疾病靶点", "disease": dis_name}
     else:
         log(f"检索疾病靶点：{opt.disease}")
         hit = opentargets.resolve_disease(opt.disease)
         if not hit:
-            raise SystemExit(f"Open Targets 无法解析疾病名：{opt.disease}")
+            raise SystemExit(opentargets.disease_error_message(opt.disease))
         dis_name = hit["name"]
+        resolution = dict(hit.get("resolution") or {})
         dis = opentargets.disease_targets(
             hit["id"], size=max(opt.disease_max_targets, 500), max_targets=opt.disease_max_targets
         )
         disease_source = f"Open Targets Platform ({hit['id']})"
+        resolution.update(
+            {
+                "resolved_id": hit["id"],
+                "resolved_name": hit["name"],
+                "n_targets_kept": int(len(dis)),
+                "max_targets": int(opt.disease_max_targets),
+            }
+        )
+        disease_resolution = resolution
+        if resolution.get("method") == "灵素疾病别名表":
+            log(f"疾病名「{opt.disease}」→ 别名「{resolution.get('matched_alias')}」→ {hit['id']}（{hit['name']}）")
         log(f"疾病：{dis_name} → {len(dis)} 个靶点")
     disease_genes = set(dis["gene"].dropna().astype(str).str.upper())
 
@@ -226,7 +255,30 @@ def run_np(opt: NPOptions) -> Dict:
 
     # 5) PPI
     log("构建 PPI 网络（STRING）…")
-    edges = string.network(shared, score=opt.ppi_score)
+    edges_all = string.network(shared, score=opt.ppi_score)
+    # STRING 偶有"同名不同蛋白"的模糊匹配（真实案例 VDR→CYP27B1、VEGFA→COL18A1），
+    # 会把不属于交集靶点的节点混进网络。这里统一裁掉两端都在交集靶点集合内的边。
+    edges, n_dropped_edges = string.filter_to(edges_all, shared)
+    string_mismatch_note = ""
+    try:
+        if shared:
+            string_check = string.mapping(shared)
+            if not string_check.empty:
+                (out / "tables").mkdir(parents=True, exist_ok=True)
+                string_check.to_csv(out / "tables" / "string_symbol_check.csv", index=False, encoding="utf-8-sig")
+                _mism = string_check[~string_check["exact"]]
+                if len(_mism):
+                    _names = "、".join(f"{r.query}→{r.preferredName}" for r in _mism.itertuples())[:200]
+                    log(f"STRING 名称核对：{len(_mism)} 个基因被解析为其他蛋白（{_names}），已剔除相关边 {n_dropped_edges} 条")
+                    string_mismatch_note = (
+                        f"其中 {len(_mism)} 个基因（" + "、".join(str(x) for x in _mism["query"].tolist())
+                        + "）因 STRING 基因名解析歧义（被解析为 "
+                        + "、".join(str(x) for x in _mism["preferredName"].tolist())
+                        + "）未取得互作边，在网络中度为 0；这些靶点仍保留在交集与富集分析中，"
+                        "逐条核对表见 tables/string_symbol_check.csv"
+                    )
+    except Exception as exc:
+        log(f"STRING 名称核对跳过：{exc}")
     G = core.build_ppi(edges, nodes=shared)
     if opt.drop_isolated:
         isolates = [n for n in G.nodes() if G.degree(n) == 0]
@@ -234,6 +286,18 @@ def run_np(opt: NPOptions) -> Dict:
     topo = core.topology(G)
     modules = core.modules_mcode(G) if G.number_of_edges() else []
     hubs = core.hub_genes(topo, opt.hub_method, opt.hub_n) if not topo.empty else pd.DataFrame()
+    hub_tie_note = ""
+    if not hubs.empty and opt.hub_method in hubs.columns:
+        _vals = hubs[opt.hub_method].round(4)
+        _counts = _vals.value_counts()
+        _tied = int(_counts[_counts > 1].sum())
+        if _tied:
+            _max_tie = int(_counts.max())
+            hub_tie_note = (
+                f"前 {len(hubs)} 位中有 {_tied} 个基因分值并列（最多 {_max_tie} 个同分，"
+                f"多因同处一个极大团），已按度值（Degree）降序排列"
+            )
+            log(f"枢纽基因同分提示：{hub_tie_note}")
     log(f"PPI：{G.number_of_nodes()} 节点 / {G.number_of_edges()} 边；MCODE 模块 {len(modules)} 个")
 
     # 6) 富集
@@ -247,12 +311,18 @@ def run_np(opt: NPOptions) -> Dict:
         try:
             chk = genesets.enrichr_live(shared, library="KEGG_2021_Human")
             if chk is not None and not chk.empty:
-                name_col = "Term" if "Term" in chk.columns else chk.columns[0]
-                p_col = "P-value" if "P-value" in chk.columns else None
-                keep = [c for c in (name_col, p_col, "Overlap") if c]
+                chk = chk.copy()
+                chk["overlap_n"] = chk["genes"].astype(str).str.count("/") + 1
+                keep = [c for c in ("term", "pvalue", "adjusted_pvalue", "overlap_n") if c in chk.columns]
+                chk = chk[keep].head(40)
+                # 与本地超几何结果对照：前 30 条里有多少条同时出现在本地结果的前 30
+                local = enr.get("KEGG", pd.DataFrame())
+                local_top = set(local.nsmallest(30, "p_adjust")["description"].astype(str).str.lower()) if not local.empty else set()
+                chk["in_local_top30"] = chk["term"].astype(str).str.lower().isin(local_top)
                 (out / "tables").mkdir(exist_ok=True)
-                chk[keep].to_csv(out / "tables" / "enrichr_check.csv", index=False, encoding="utf-8-sig")
-                log("Enrichr 交叉验证：已写入 tables/enrichr_check.csv")
+                chk.to_csv(out / "tables" / "enrichr_check.csv", index=False, encoding="utf-8-sig")
+                n_hit = int(chk.head(30)["in_local_top30"].sum()) if len(chk) else 0
+                log(f"Enrichr 交叉验证：本地前 30 条中有 {n_hit} 条与 Enrichr 前 30 重合（tables/enrichr_check.csv）")
         except Exception as exc:  # 在线服务不可达时不应影响主结果
             log(f"Enrichr 交叉验证跳过：{exc}")
 
@@ -364,6 +434,8 @@ def run_np(opt: NPOptions) -> Dict:
         )
     tables: Dict[str, pd.DataFrame] = {
         "compounds": comps,
+        "compound_review": comps[comps["review_flag"]][["name", "herb_cn", "ob", "n_targets", "review_reason"]]
+        if "review_flag" in comps.columns else pd.DataFrame(),
         "compound_targets": ct,
         "disease_targets": dis,
         "shared_targets": shared_df.assign(_is_measured=shared_df.get("evidence_level", pd.Series("", index=shared_df.index)).eq("L1_实验实测"))
@@ -407,7 +479,7 @@ def run_np(opt: NPOptions) -> Dict:
     )
     ctx = {
         "title": opt.title,
-        "command": " ".join(sys.argv),
+        "command": " ".join(["lingshu"] + list(sys.argv[1:])),
         "herbs": opt.herbs or data.herb_names(),
         "pack_name": data.name,
         "pack_source": data.meta.get("source", "内置/导入数据包"),
@@ -425,6 +497,8 @@ def run_np(opt: NPOptions) -> Dict:
         }] if data.meta.get("source") else []),
         "disease": dis_name,
         "disease_source": disease_source,
+        "disease_query": opt.disease,
+        "disease_resolution": disease_resolution,
         "retrieved_date": date.today().isoformat(),
         "params": {
             "ob": opt.ob,
@@ -436,9 +510,12 @@ def run_np(opt: NPOptions) -> Dict:
             "disease_max_targets": opt.disease_max_targets,
             "fdr": opt.fdr,
             "keep_missing": opt.keep_missing,
+            "drop_review": opt.drop_review,
+            "n_review_flagged": n_flagged,
         },
         "counts": {
             "n_compounds": len(comps),
+            "n_review_flagged": n_flagged,
             "n_compound_targets": len(ct),
             "n_target_genes": len(target_genes),
             "n_disease_targets": len(disease_genes),
@@ -446,8 +523,16 @@ def run_np(opt: NPOptions) -> Dict:
             "n_ppi_nodes": G.number_of_nodes(),
             "n_ppi_edges": G.number_of_edges(),
             "n_modules": len(modules),
+            "n_ppi_dropped_edges": int(n_dropped_edges),
+            "hub_tie_note": hub_tie_note,
+            "string_mismatch_note": string_mismatch_note,
             "n_go_sig": int(sum(int(enr[k]["significant"].sum()) for k in enr if k.startswith("GO") and not enr[k].empty)),
             "n_kegg_sig": int(enr["KEGG"]["significant"].sum()) if not enr.get("KEGG", pd.DataFrame()).empty else 0,
+            "n_kegg_caution": (
+                int((enr["KEGG"]["interpret_caution"] & enr["KEGG"]["significant"]).sum())
+                if (not enr.get("KEGG", pd.DataFrame()).empty and "interpret_caution" in enr["KEGG"])
+                else 0
+            ),
             "n_reactome_sig": int(enr["Reactome"]["significant"].sum()) if not enr.get("Reactome", pd.DataFrame()).empty else 0,
             "libraries": list(opt.libraries),
             "n_ctp_nodes": len(ctp_nodes),
@@ -728,7 +813,7 @@ def run_rx(
     }
     ctx = {
         "title": title,
-        "command": " ".join(sys.argv),
+        "command": " ".join(["lingshu"] + list(sys.argv[1:])),
         "params": {
             "min_support": min_support,
             "min_confidence": min_confidence,

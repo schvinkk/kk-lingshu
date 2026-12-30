@@ -28,6 +28,7 @@
 > **处方 / 药味 → 术语规范化 → 频次 · 关联规则 · 熵聚类 → 免注册自动建包 → 成分靶点 ∩ 疾病靶点 → PPI · 枢纽基因 · MCODE 模块 → GO / KEGG 富集 → C-T-P 网络 → 图、表、方法学段落、Word / HTML 报告、溯源清单与科研流程自检。**
 
 - **不用注册 TCMSP 也能开始**：缺药时默认从 SymMap v2.0 公开接口自动建包（`lingshu data auto`），不绕过任何登录墙、不伪造数据；数据源不提供 DL 时，方法学段落会如实写明「未施加 DL 筛选」。
+- **成分不是照单全收**：公开库的成分-药材表常混进氨基酸、溶剂、加工产物、乃至跨药材错配（实测把氯霉素记在丹参名下）。灵素用 54 条人工维护的复核清单给成分打 `review_flag`／`review_reason`，单独出 `tables/compound_review.csv`；要不要剔除由你决定（`--drop-review`），并可用两套口径对比结论是否稳定。见 [《成分可信度复核》](docs/成分可信度复核.md)。
 - **数字说得清**：参数、数据源 URL、抓取时间、输出文件 SHA-256 全写进 `run_manifest.json`，换一台机器同一命令可重跑。
 - **交付能改**：除 HTML 报告与 Excel 外，网络药理学与处方分析都会同步导出可编辑的 **Word 报告（`.docx`）**，方便导师批注、补写讨论、转 PDF 投稿。
 - **投稿前有人替你挑错**：`lingshu checklist` 按 SCM 0061—2021 与常见审稿要求逐项核对，区分「有证据 / 缺证据 / 需人工确认」。
@@ -340,11 +341,17 @@ out/
 | 成分-靶点（免注册默认） | **SymMap v2.0** | 公开接口自动建包（`data auto` / `--auto-pack`） | 免费免注册；**无 DL 字段**，方法学如实写明未筛 DL |
 | 成分-靶点（实测证据） | **ChEMBL** | REST API，免密钥 | pChEMBL ≥ 5 ≈ IC50/Ki ≤ 10 μM，人源实测活性 |
 | 成分身份/结构 | **PubChem** | PUG-REST，免密钥 | CID、SMILES、分子量、XLogP |
-| 疾病靶点 | **Open Targets** | GraphQL API，免密钥 | EFO/MONDO 标准疾病条目 + 综合关联评分 |
+| 疾病靶点 | **Open Targets** | GraphQL API，免密钥 | EFO/MONDO 标准疾病条目 + 综合关联评分；中文病名/缩写（MAFLD、脂肪肝、2型糖尿病…）由内置别名表解析，见 [docs/疾病名解析与结果解读.md](docs/疾病名解析与结果解读.md) |
 | 疾病靶点（备选） | GeneCards / OMIM / TTD / DisGeNET | 用户导出 → `--disease-genes` | 避免依赖需要授权的接口 |
 | PPI | **STRING** | REST API，免密钥 | 置信度阈值可调（默认 0.4 = medium） |
 | 功能富集 | **GO 2023 / KEGG 2021 / Reactome 2022** | Enrichr 基因集库 + 本地超几何 | 统计量由本工具计算，背景集显式 |
 | 分子对接 | AutoDock Vina / RCSB PDB / PubChem | 本地 | 自动选受体结构、定口袋、下配体、生成 Vina 配置与脚本；结果解析出结合能表与 2D 相互作用图 |
+
+**三个实测踩过、现在自动拦住的坑**（详见 [docs/疾病名解析与结果解读.md](docs/疾病名解析与结果解读.md)）：
+
+1. `MAFLD`、`脂肪肝` 这类写法在线接口查不到 → 内置疾病别名表把中文病名/缩写映射到 EFO·MONDO 条目，并把映射口径写进方法学；
+2. STRING 偶有基因名歧义（实测 `VDR`→`CYP27B1`、`VEGFA`→`COL18A1`）→ PPI 边自动裁剪到共同靶点，另出 `string_symbol_check.csv` 逐条可核；
+3. KEGG 富集出现疟疾/结核等感染性疾病通路 → 自动补 `pathway_class`/`interpret_caution` 列，方法学给出解读提示，避免误写成"抗感染作用"。
 
 **证据等级说明**：TCMSP 的靶点是"预测靶点"，ChEMBL 的是"实测活性"。两者不能混着说。`compounds.csv` 里 `evidence` 列会写明每个成分靶点的来源，论文方法学段落也会自动区分。
 

@@ -11,6 +11,7 @@ import numpy as np
 import pandas as pd
 
 from ..config import DEFAULTS
+from .review import flag_review
 
 
 # --------------------------------------------------------------------------- #
@@ -59,6 +60,7 @@ def screen_compounds(
         out["n_targets"] = out["compound_id"].map(target_counts).fillna(0).astype(int)
         out = out[out["n_targets"] >= min_targets]
     out["screen_rule"] = "；".join(rules)
+    out = flag_review(out)
     return out.reset_index(drop=True)
 
 

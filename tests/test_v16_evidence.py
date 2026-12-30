@@ -50,7 +50,7 @@ def test_notes_and_citation_block():
     s = ev.summarize(ev.annotate_targets(ct))
     zh = ev.note_zh(s)
     en = ev.note_en(s)
-    assert "L1_实验实测（实验实测）1 条（50.0%）" in zh
+    assert "L1 实验实测 1 条（50.0%）" in zh
     assert "experimental measurements: 1 (50.0%)" in en
     # 空表安全
     assert ev.note_zh(pd.DataFrame()) == "" and ev.note_en(pd.DataFrame()) == ""

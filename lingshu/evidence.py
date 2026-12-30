@@ -106,7 +106,13 @@ def note_zh(summary: pd.DataFrame) -> str:
     """Methods 用中文证据分级句子（无数据时返回空串）。"""
     if summary is None or summary.empty:
         return ""
-    parts = [f"{r['evidence_level']}（{r['evidence_label']}）{int(r['n_pairs'])} 条（{float(r['pct_pairs']) * 100:.1f}%）"
+    def _tag(level: str, label: str) -> str:
+        # evidence_level 有的数据源已带中文标签（如「L2_数据库关联」），
+        # 此时只把下划线换空格，避免重复括注成「L2_数据库关联（数据库关联）」
+        level, label = str(level), str(label)
+        return level.replace("_", " ") if label in level else f"{level}（{label}）"
+
+    parts = [f"{_tag(r['evidence_level'], r['evidence_label'])} {int(r['n_pairs'])} 条（{float(r['pct_pairs']) * 100:.1f}%）"
              for _, r in summary.iterrows()]
     return ("成分-靶点关系的证据等级按数据包 source/evidence 字段自动分级（"
             + "；".join(parts)

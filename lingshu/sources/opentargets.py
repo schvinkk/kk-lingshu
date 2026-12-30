@@ -6,6 +6,7 @@ from typing import Dict, List, Optional
 
 import pandas as pd
 
+from . import disease_alias
 from ..cache import fetch
 
 API = "https://api.platform.opentargets.org/api/v4/graphql"
@@ -51,12 +52,66 @@ def _gql(query: str, variables: Dict) -> dict:
 
 
 def resolve_disease(query: str) -> Optional[Dict]:
-    """把自由文本疾病名解析成 EFO/MONDO id。"""
-    hits = _gql(_SEARCH, {"q": query}).get("search", {}).get("hits", [])
-    if not hits:
-        return None
-    best = hits[0]
-    return {"id": best["id"], "name": best["name"], "candidates": hits}
+    """把自由文本疾病名解析成 EFO/MONDO id。
+
+    解析顺序（v0.19.6 起）：
+        1. 先查**灵素疾病别名表**（中文名 / MAFLD 等缩写 / 旧称），命中即返回；
+        2. 未命中再走 Open Targets 官方全文检索；
+        3. 官方检索失败时，用归一化后的写法（去连字符、括号）再试一次，
+           避免 ``metabolic dysfunction-associated fatty liver disease``
+           这类带连字符的长名称被接口判为无结果。
+
+    返回值额外带 ``resolution`` 字段，说明这一步是怎么命中的，便于在论文
+    方法学部分如实交代（例如"MAFLD 映射至 EFO_1001248"）。
+    """
+    alias_hit = disease_alias.lookup(query)
+    if alias_hit:
+        return {
+            "id": alias_hit["id"],
+            "name": alias_hit["name"],
+            "candidates": [{"id": alias_hit["id"], "name": alias_hit["name"]}],
+            "resolution": {
+                "method": "灵素疾病别名表",
+                "query": str(query),
+                "matched_alias": alias_hit["matched"],
+                "name_cn": alias_hit.get("name_cn"),
+                "note": alias_hit.get("note", ""),
+            },
+        }
+
+    for probe in (str(query), disease_alias.normalize(query)):
+        if not probe:
+            continue
+        hits = _gql(_SEARCH, {"q": probe}).get("search", {}).get("hits", [])
+        if hits:
+            best = hits[0]
+            return {
+                "id": best["id"],
+                "name": best["name"],
+                "candidates": hits,
+                "resolution": {
+                    "method": "Open Targets 全文检索",
+                    "query": str(query),
+                    "probe": probe,
+                    "note": "",
+                },
+            }
+    return None
+
+
+def disease_error_message(query: str) -> str:
+    """Open Targets 完全无法解析时的可执行提示（含候选名与退路）。"""
+    hints = disease_alias.suggestions(query)
+    msg = f"Open Targets 无法解析疾病名：{query}"
+    if hints:
+        msg += "\n  可能是以下病名之一：" + "；".join(hints)
+    msg += (
+        "\n  三种改法：①改用英文正式名（如 metabolic dysfunction-associated "
+        "fatty liver disease）；②改用中文病名（灵素内置常见病别名表，如 脂肪肝、"
+        "2型糖尿病、痛风）；③用 --disease-genes 直接给 GeneCards/OMIM/DisGeNET "
+        "导出的基因列表（最贴近中文论文的常规做法）。"
+    )
+    return msg
 
 
 def disease_targets(

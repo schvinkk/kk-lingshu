@@ -2,6 +2,82 @@
 
 本文件记录灵素每个公开版本的变化。版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## v0.19.7 — 2026-12-30
+
+**主题：成分可信度复核层（初级代谢物/溶剂/跨药材错配拦截）与"剔除后结论是否稳定"的实证。**
+
+### 背景（为什么必须加这一层）
+
+在七参片 × MAFLD 实测中，SymMap 聚合的成分-药材表把大量初级代谢物与错配条目带进了"活性成分"名单：
+`Alanine`、`Glycine`、`1,3-Propanediol`、`Citric Acid`、`5-Hydroxymethylfurfural`（加工产物）、
+`p-Cresol`（肠菌代谢物，靶点 1150 个）、`Benzoic acid`（663 个），甚至出现**氯霉素**（抗生素）、
+阿托品、青蒿素被记在丹参名下。若照原样写进论文，"活性成分表"会被审稿人一票否决，
+且这些泛靶点条目会把网络规模与富集结果整体抬高。
+
+### 新增
+
+- **成分复核标记 `lingshu/np/review.py` + `lingshu/data/compound_review_cn.csv`（54 条，人工维护）**
+  - categories：初级代谢物 / 溶剂与简单化合物 / 简单芳香化合物 / 糖类 / 脂肪酸 / 内源性物质 / 加工产物 / 微生物代谢物 / 疑似跨药材错配 / 已知非植物成分
+  - 匹配用词边界正则（`\bpattern\b`），避免 `Ethanol` 误伤 `2-Phenylethanol`、`Benzoic acid` 误伤 `2,6-Dihydroxybenzoic acid`
+  - 跨药材规则带"合法药材"白名单：`Baicalin` 记在黄芩名下不标记，记在丹参名下才标记
+  - **只标记不删除**：筛选表新增 `review_flag` / `review_reason` 两列，原始数据一字不动，保证可追溯
+- **`tables/compound_review.csv`**：单独一张复核清单（名称/药材/OB/靶点数/原因），答辩或投稿时可逐条核对
+- **CLI `--drop-review`**：需要"严格口径"复跑时一键剔除被标记成分；`run_manifest.json` 记录 `n_review_flagged` 与是否启用
+- **方法学自动声明**：`methods_zh.md` 写明"共 N 个成分中 M 个被标记为需人工复核……删除后结论是否稳定见敏感性分析"，避免论文里出现"未加说明的成分表"
+
+### 实测（七参片 × MAFLD，同一数据包）
+
+| 口径 | 活性成分 | 共同靶点 | PPI 节点/边 | 显著 KEGG | 枢纽基因 Top10 重合 |
+| --- | --- | --- | --- | --- | --- |
+| 基线（保留并标记） | 78 | 339 | 339 / 8336 | 121 | — |
+| 剔除 29 个复核成分 | 49 | 101 | 101 / 1564 | 105 | 7/10 |
+
+两套口径下 `Lipid and atherosclerosis`、`AGE-RAGE signaling pathway`、`PI3K-Akt signaling pathway`、
+`Non-alcoholic fatty liver disease` 始终位居前列，说明"七参片经炎症-脂代谢网络作用于 MAFLD"的核心结论
+不依赖那些可疑成分——这正是论文里该写的话，而不是把 78 个成分全部当作药效物质。
+
+### 测试
+
+- 新增 `tests/test_v19_7_compound_review.py`（4 项）：标记命中、跨药材白名单、原因可读、词边界不误伤
+
+---
+
+## v0.19.6 — 2026-12-30
+
+**主题：中文疾病名/缩写解析、STRING 基因名歧义拦截、KEGG 通路分类与跨平台交叉验证（七参片 MAFLD 网络药理学实测驱动）。**
+
+### 新增
+
+- **疾病名别名层（中文病名 / 缩写 / 旧称 → EFO·MONDO）**（`lingshu/sources/disease_alias.py` + `lingshu/data/disease_aliases_cn.csv`）
+  - 收录 80+ 条逐条核对过条目 ID 的映射：`MAFLD`/`脂肪肝`/`代谢相关脂肪性肝病` → `EFO_1001248`，`T2DM`/`2型糖尿病` → `MONDO_0005148`，`痛风` → `MONDO_0005393` 等；每条带 `note` 说明映射口径
+  - `resolve_disease()` 改为「别名表 → Open Targets 全文检索 → 归一化长名重试」，`MAFLD`、`脂肪肝`、带连字符的长英文名都能解析
+  - 解析来源写入 `run_manifest.json` 的 `disease_resolution`，并自动写进 `methods_zh.md`（可直接粘进论文方法学）
+  - 无法解析时给出候选病名与三条退路（英文正式名 / 中文病名 / `--disease-genes` 自备基因列表），不再只抛一句"无法解析"
+- **STRING 基因名歧义拦截 + 名称核对表**（`lingshu/sources/string.py` 新增 `mapping()`、`filter_to()`）
+  - 实测踩到 STRING 把 `VDR` 解析成 `CYP27B1`、`VEGFA` 解析成 `COL18A1`：旧版会把这两个外来蛋白混进 PPI 网络，同时丢掉原本的靶点，且不留痕迹
+  - 现在 PPI 边一律裁剪到"共同靶点"集合内，并输出 `tables/string_symbol_check.csv` 逐条核对；方法学段落自动写明哪些基因因此度为 0
+  - 主流程与参数敏感性分析共用同一裁剪函数，避免同一篇论文里两张表口径不一致
+- **KEGG 通路分类与"谨慎解读"标记**（`lingshu/sources/genesets.py`）
+  - 用 KEGG 官方 BRITE（`br08901`）补 `pathway_class` / `pathway_class_cn` / `pathway_subclass` / `interpret_caution` 四列
+  - 感染性疾病、肿瘤、物质依赖类通路自动标记，方法学段落给出条数与解读提示；`Lipid and atherosclerosis`、`Non-alcoholic fatty liver disease` 等与研究适应症直接相关的通路不会被误标
+- **Enrichr 交叉验证修复**（`lingshu/cache.py` 支持 multipart 表单、`genesets.enrichr_live`）
+  - 旧版 `addList` 用 urlencoded 提交会被 Enrichr 返回 400，`--verify-enrichr` 一直静默失败；现在用 multipart 提交，并输出 `tables/enrichr_check.csv`（含与本地超几何结果前 30 条的重合标记）
+  - 实测：七参片 MAFLD 数据本地前 30 条通路有 27 条与 Enrichr 前 30 条重合
+- **`python -m lingshu` 入口**（`lingshu/__main__.py`）：仓库根目录直接跑最新源码，不必重装
+
+### 修复
+
+- `data auto` 生成的药材表拉丁名含换行（`Salviae Miltiorrhizae\nRadix Et Rhizoma`），Excel 里同一味药被拆成两行、按药材分组统计失真；现在解析与写包两处都做空白归一
+- 敏感性分析表新增 `note` 列：数据包构建时已按 OB 过滤的情况会明确写出"本场景实际与基线相同"，不再让人误以为放宽 OB 有效
+- 证据分级句子重复括注（`L2_数据库关联（数据库关联）`）改为 `L2 数据库关联`
+- `run_manifest.json` 的 `command` 字段在使用 `python -m lingshu` 时记录为 `lingshu …`，不再是 `__main__.py` 路径
+
+### 测试
+
+- 新增 `tests/test_v19_6_disease_alias_and_ppi.py`（7 项，全部离线）：别名解析、归一化、未收录病名不给错误候选、STRING 名称核对、PPI 裁剪、KEGG 分类、multipart 缓存键
+
+---
+
 ## v0.19.5 — 2026-12-30
 
 **主题：真实医院点评处方表兼容 + 药名/性味归经表扩充 + 核心药组支持率约束（临沧痛风处方实测驱动）。**

@@ -35,7 +35,7 @@ def _resolve_disease(pack, disease: str, disease_genes: Optional[Sequence[str]],
         return set(dis["gene"].astype(str).str.upper()), "数据包"
     hit = opentargets.resolve_disease(disease)
     if not hit:
-        raise SystemExit(f"Open Targets 无法解析疾病名：{disease}")
+        raise SystemExit(opentargets.disease_error_message(disease))
     dis = opentargets.disease_targets(hit["id"], size=1500, max_targets=1200)
     return set(dis["gene"].astype(str).str.upper()), f"Open Targets ({hit['id']})"
 
@@ -78,6 +78,16 @@ def run_sensitivity(
     dis_genes, dis_src = _resolve_disease(pack, disease, disease_genes, disease_merge)
     _log(f"敏感性分析：数据包 {data.name}，疾病靶点 {len(dis_genes)} 个（{dis_src}）")
 
+    # 数据包构建时可能已经按 OB 过滤（如 `lingshu data auto` 默认 OB≥30），
+    # 这种情况下"放宽 OB"其实不会带来新成分，必须在表里写明，否则属于误导。
+    _pack_ob = None
+    try:
+        _pack_ob = float((data.meta.get("filters") or {}).get("ob") or 0) or None
+    except Exception:
+        _pack_ob = None
+    # 数据包是否提供 DL（SymMap 等来源不提供）：没有 DL 时"放宽/收紧 DL"其实不会筛掉任何成分
+    _has_dl = bool("dl" in data.compounds.columns and data.compounds["dl"].notna().any())
+
     # 场景表：(标签, ob, dl, ppi_score)
     scenarios = [
         (f"基线 OB≥{ob:g}% DL≥{dl:g} · STRING {ppi_score}", ob, dl, ppi_score),
@@ -98,7 +108,7 @@ def run_sensitivity(
             target_counts=counts_per_compound, keep_missing=True,
         )
         if comps.empty:
-            rows.append({"scenario": label, "ob": s_ob, "dl": s_dl, "ppi_score": s_ppi,
+            rows.append({"scenario": label, "ob": s_ob, "dl": s_dl, "ppi_score": s_ppi, "note": "",
                          "n_compounds": 0, "n_target_genes": 0, "n_shared": 0,
                          "n_ppi_nodes": 0, "n_ppi_edges": 0, "n_kegg_sig": 0,
                          "hub_top": "", "hub_jaccard": 0.0, "kegg_jaccard": 0.0})
@@ -107,6 +117,8 @@ def run_sensitivity(
         tgenes = sorted(ct["gene"].unique())
         shared_df, shared = core.intersect(ct, dis_genes)
         edges = string.network(shared, score=s_ppi) if shared else pd.DataFrame()
+        # 与主流程保持一致：剔除 STRING 名称歧义带来的外来节点
+        edges, _ = string.filter_to(edges, shared) if not edges.empty else (edges, 0)
         G = core.build_ppi(edges, nodes=shared)
         topo = core.topology(G)
         hubs = core.hub_genes(topo, hub_method, hub_n) if not topo.empty else pd.DataFrame()
@@ -120,8 +132,14 @@ def run_sensitivity(
         hub_j = 1.0 if i == 0 else _jaccard(base_hubs, hub_list)
         kegg_j = 1.0 if i == 0 else _jaccard(base_kegg, kegg_list)
 
+        _note = ""
+        if _pack_ob and s_ob < _pack_ob:
+            _note = f"数据包构建时已按 OB≥{_pack_ob:g}% 过滤，本场景实际与基线相同"
+        if (not _has_dl) and s_dl != dl:
+            _note = (f"本数据包不含 DL 字段（来源未提供），DL 阈值 {s_dl:g} 实际未参与过滤，"
+                     f"本场景结果与基线相同")
         rows.append({
-            "scenario": label, "ob": s_ob, "dl": s_dl, "ppi_score": s_ppi,
+            "scenario": label, "ob": s_ob, "dl": s_dl, "ppi_score": s_ppi, "note": _note,
             "n_compounds": int(len(comps)), "n_target_genes": len(tgenes), "n_shared": len(shared),
             "n_ppi_nodes": int(G.number_of_nodes()), "n_ppi_edges": int(G.number_of_edges()),
             "n_kegg_sig": int(len(sig)),
@@ -147,6 +165,7 @@ def run_sensitivity(
         stable_lines.append(
             f"- {r['scenario']}：共同靶点 {r['n_shared']}（基线 {df.iloc[0]['n_shared']}），"
             f"枢纽基因重合 {r['hub_jaccard']:.0%}，Top5 通路重合 {r['kegg_jaccard']:.0%}"
+            + (f"；注：{r['note']}" if str(r.get('note') or '') else "")
         )
     md = [
         "# 参数敏感性分析",
