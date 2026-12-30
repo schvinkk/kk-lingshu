@@ -1,0 +1,6 @@
+include 使用说明.md
+include CHANGELOG.md
+include CITATION.cff
+recursive-include examples *.csv *.txt *.md
+recursive-include scripts *.sh *.ps1 *.py
+recursive-include docs *.md *.svg

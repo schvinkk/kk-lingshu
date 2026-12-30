@@ -131,41 +131,71 @@ def load_formulas(path: str | Path, normalize: bool = False) -> pd.DataFrame:
     df = _read_formula_table(p)
 
     cols = {str(c).strip().lower(): c for c in df.columns}
-    id_col = cols.get("formula_id")
-    name_col = cols.get("formula_name")
-    herb_col = cols.get("herb")
+    # 同时兼容旧长表（formula_id/formula_name/herb）与 v0.12 输入契约（prescription_id/prescription_name/herb_name）
+    id_col = next((cols[k] for k in ("formula_id", "prescription_id", "方剂编号", "处方编号") if k in cols), None)
+    name_col = next((cols[k] for k in ("formula_name", "prescription_name", "方名", "方剂名称", "处方名称") if k in cols), None)
+    herb_col = next((cols[k] for k in ("herb", "herb_name", "药名", "药物", "药味", "药物名称", "中药", "药材") if k in cols), None)
     dose_col = None
     for k in ("dose", "剂量", "用量", "克数", "剂量(g)", "剂量（g）"):
         if k in cols:
             dose_col = cols[k]
             break
+    unit_col = next((cols[k] for k in ("unit", "单位") if k in cols), None)
+    proc_col = next((cols[k] for k in ("processing", "炮制", "炮制规格") if k in cols), None)
 
     rows: List[Dict] = []
     if herb_col is not None and (id_col is not None or name_col is not None):
-        # ---- 长表 ----
+        # ---- 长表（旧长表 / 输入契约） ----
+        name_to_id: Dict[str, str] = {}
+        auto_i = 0
         for i, r in df.iterrows():
             raw_h = r.get(herb_col)
             h, dose_from_cell = parse_herb_cell(raw_h)
             if not h:
                 continue
+            # 契约的 processing 列：与药名联合（如 甘草 + 炙 → 炙甘草）；药名里已带炮制前缀则不重复
+            if proc_col is not None and not pd.isna(r.get(proc_col)):
+                proc = str(r.get(proc_col)).strip()
+                if proc and proc.lower() != "nan" and not h.startswith(proc):
+                    h = proc + h
             dose = None
+            unit = str(r.get(unit_col)).strip().lower() if unit_col is not None and not pd.isna(r.get(unit_col)) else ""
             if dose_col is not None and not pd.isna(r.get(dose_col)):
                 txt_d = str(r.get(dose_col)).strip()
                 try:
                     dose = float(txt_d)
+                    if unit in ("mg", "毫克"):
+                        dose = dose / 1000.0
+                    elif unit in ("kg", "千克", "公斤"):
+                        dose = dose * 1000.0
+                    elif unit and unit not in ("g", "克", "gram", "grams"):
+                        dose = None  # 片/枚/两/钱等非克单位不自动换算为克
                 except ValueError:
                     mm = re.search(r"(\d+(?:\.\d+)?)", txt_d)
                     if mm:
                         dose = float(mm.group(1))
+                        if unit in ("mg", "毫克"):
+                            dose = dose / 1000.0
+                        elif unit and unit not in ("g", "克", "gram", "grams"):
+                            dose = None
             if dose is None:
                 dose = dose_from_cell
-            fid = str(r.get(id_col)).strip() if id_col is not None and not pd.isna(r.get(id_col)) else f"F{i+1}"
-            fname = str(r.get(name_col)).strip() if name_col is not None and not pd.isna(r.get(name_col)) else fid
+            fid = str(r.get(id_col)).strip() if id_col is not None and not pd.isna(r.get(id_col)) else ""
+            fname = str(r.get(name_col)).strip() if name_col is not None and not pd.isna(r.get(name_col)) else ""
             if not fid or fid.lower() == "nan":
-                fid = f"{fname or 'F'}" if fname and fname.lower() != "nan" else f"F{i+1}"
+                if fname and fname.lower() != "nan":
+                    if fname not in name_to_id:
+                        auto_i += 1
+                        name_to_id[fname] = f"F{auto_i:03d}"
+                    fid = name_to_id[fname]
+                else:
+                    auto_i += 1
+                    fid = f"F{auto_i:03d}"
+            if not fname or fname.lower() == "nan":
+                fname = fid
             if normalize:
                 h = normalize_processing(h)
-            rows.append({"formula_id": fid, "formula_name": fname if fname and fname.lower() != "nan" else fid,
+            rows.append({"formula_id": fid, "formula_name": fname,
                          "herb": h, "dose": dose})
     else:
         # ---- 宽表 ----
@@ -737,7 +767,7 @@ def check_formulas(path: str | Path, normalize: bool = False,
         "n_herbs": int(df["herb"].nunique()),
         "n_records": int(len(df)),
         "avg_herbs_per_formula": round(len(df) / max(df["formula_id"].nunique(), 1), 2),
-        "has_dose": "dose" in df.columns,
+        "has_dose": bool("dose" in df.columns and df["dose"].notna().any()),
         "n_dose_records": int(df["dose"].notna().sum()) if "dose" in df.columns else 0,
         "suspicious_herbs": suspicious,
         "missing_in_attr_table": missing_attr,

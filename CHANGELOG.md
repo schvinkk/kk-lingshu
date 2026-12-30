@@ -2,6 +2,36 @@
 
 本文件记录灵素每个公开版本的变化。版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## v0.18.0 — 2026-12-30
+
+**主题：面向普通用户的使用说明与可分发包（wheel / sdist / 使用包 zip / 一键安装脚本），并修复输入契约在 `rx check` 与普通 `rx run` 中的解析缺口。**
+
+### 新增
+
+- **`使用说明.md`（根目录，给第一次使用的用户）**
+  - 三种入口怎么选（`lingshu ui` / `lingshu study` / 交给 AI 用 `SKILL.md`）
+  - 安装三条路：Release wheel、源码 `pip install -e .`、`scripts/install.sh` / `scripts/install.ps1` 一键虚拟环境
+  - 5 分钟跑通示例与输出打开方式
+  - 自己的处方（输入契约列说明、模板、`rx check` 体检、`rx run` / `rx normalize` / `study --rx-input --herbs-from-rx`）与自己的药味（自动建包 / 自备疾病靶点 / TCMSP 导入）
+  - `study` 输出目录逐项解读（哪个文件给导师、哪个给论文 Methods、哪个给审稿/复现），以及科研解读边界
+  - 把项目交给 AI 时的三套指令模板（直接分析 / 解读已有结果 / 写 Methods Results）+ 给 AI 的硬性要求
+  - FAQ（找不到命令、安装慢、药名未解析、TCMSP/SymMap DL 口径、在线接口不可达、可疑药名、宽表/带剂量、Word 转 PDF、跨平台对照、更新/卸载）与命令速查表
+- **`examples/处方模板.csv`**：输入契约格式模板（3 首示例方、17 条用药、含炮制/君臣佐使/出处/片剂单位演示）
+- **`examples/疾病靶点示例.txt`**：自备疾病靶点文件格式示例（每行一个基因，`#` 注释）
+- **一键安装脚本 `scripts/install.sh` / `scripts/install.ps1`**：在仓库目录创建 `.venv`、安装依赖与灵素、运行 `lingshu doctor`；不修改系统 Python；支持 `LINGSHU_WHEEL` 指定离线 wheel 与 `PIP_INDEX_URL` 镜像
+- **可分发包**：GitHub Release 附件提供 `lingshu-0.18.0-py3-none-any.whl`、`lingshu-0.18.0.tar.gz` 与 `lingshu-0.18.0-使用包.zip`（wheel + 使用说明 + 示例模板 + 安装脚本）
+- `README.md` 顶部新增《使用说明》显著入口
+
+### 修复
+
+- **输入契约在 `rx check`与普通 `rx run` 中解析错误**：`lingshu/rx/core.py::load_formulas` 之前只认旧长表 `formula_id/formula_name/herb` 与宽表，遇到 `prescription_id/prescription_name/herb_name/dose/unit/processing` 契约列会把表头当药名（17 首方、30 味“药”、DEMO01/佐/使 等全部误识）。现统一识别中英文契约列名：
+  - 支持 `prescription_id` / `formula_id` / `方剂编号`，`prescription_name` / `formula_name` / `方名`，`herb_name` / `herb` / `药名/药物/药味`、`dose/剂量/用量`、`unit/单位`、`processing/炮制`
+  - 无编号列时按方名聚合自动编号（之前逐行编号会把同一首方拆成多首）；`dose` 与 `unit` 自动合并，`mg/kg` 换算为克，片/枚/两/钱等非克单位不强行换算（保留缺失）、`processing` 与药名联合（甘草+炙 → 炙甘草）
+  - `check_formulas` 的 `has_dose` 改为「确有剂量值」判断（之前恒为 True）
+- 新增测试 `tests/test_v18_packaging.py`：契约模板可被 `rx check` 正常解析（3 首方 / 17 条 / 剂量 16 条 / 无 DEMO 可疑药名）、方名聚合、剂量与单位换算、`使用说明` 关键章节与 README 入口存在
+
+---
+
 ## v0.17.0 — 2026-12-30
 
 **主题：跨工具结果对照 `lingshu np benchmark`（与 TCMNPAS / HerbiV / BATMAN-TCM 2.0 / 论文附表做可复现的集合比较）。**
