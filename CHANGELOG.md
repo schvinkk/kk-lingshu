@@ -19,7 +19,7 @@
 - **`examples/处方模板.csv`**：输入契约格式模板（3 首示例方、17 条用药、含炮制/君臣佐使/出处/片剂单位演示）
 - **`examples/疾病靶点示例.txt`**：自备疾病靶点文件格式示例（每行一个基因，`#` 注释）
 - **一键安装脚本 `scripts/install.sh` / `scripts/install.ps1`**：在仓库目录创建 `.venv`、安装依赖与灵素、运行 `lingshu doctor`；不修改系统 Python；支持 `LINGSHU_WHEEL` 指定离线 wheel 与 `PIP_INDEX_URL` 镜像
-- **可分发包**：GitHub Release 附件提供 `lingshu-0.18.0-py3-none-any.whl`、`lingshu-0.18.0.tar.gz` 与 `lingshu-0.18.0-使用包.zip`（wheel + 使用说明 + 示例模板 + 安装脚本）
+- **可分发包**：GitHub Release 附件提供 `lingshu-0.18.0-py3-none-any.whl`、`lingshu-0.18.0.tar.gz` 与 `lingshu-0.18.0-bundle.zip`（使用包：wheel + 使用说明 + 示例模板 + 安装脚本）
 - `README.md` 顶部新增《使用说明》显著入口
 
 ### 修复
