@@ -12,6 +12,7 @@ description: 中药网络药理学（成分-靶点-通路）、中药处方分�
 - "帮我做黄芪-丹参治疗糖尿病肾病的网络药理学"
 - "我要复现这篇论文的分析流程，图要能改"
 - "我有一批方剂，想做用药规律分析，出频次图和关联规则"
+- "我是学生/老师，想用真实数据学做科研/带学生做实验课"（同时读 `学习与教学指南.md`，按路径 A/B/C 真实运行示例并逐步讲解，不代写答案、不编造结果）
 
 **不要给流程、不要给教程、不要只写代码片段。** 直接调用 CLI 跑出结果，再交付图、表、报告与方法学段落。
 
@@ -275,3 +276,4 @@ lingshu data import --files ingredients.xlsx targets.xlsx --source TCMSP --out .
 - "处方里的性味归经组合有什么规律 / PCCMM" → 直接读 `rx_out/tables/herb_attr_combos.csv`（`dimension` 为 `性-味` 或 `性-味-归经`，`n_formulas`/`formula_freq` 是方剂层面覆盖率）
 - "和 XX 软件结果不一样" → 先核对数据版本（TCMSP 年份）、阈值、背景集，再谈算法；参考 `docs/复现与对照.md`（里有 MNC ±1、Stress ×2、EcCentricity 取倒数等已知口径差）。
 - "我要投英文期刊" → 交付 `methods_en.md`，图注用英文，标签保留拉丁学名 + 中文。
+- "学生/老师想系统学习/教学/做课程实验" → 先读 `学习与教学指南.md`，选择路径 A（`lingshu rx demo`）/ B（`lingshu np demo`）/ C（`lingshu study`），真实运行 demo 后逐步骤讲解并给检查问题；`rx demo` 会导出 `demo_input.csv` 可直接接 `study --rx-input`；不要替学生编造作业结果。

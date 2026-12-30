@@ -427,9 +427,21 @@ def cmd_np_benchmark(args) -> int:
 
 
 def cmd_rx_demo(args) -> int:
+    import shutil
+
     from .config import data_file
 
-    args.input = str(data_file("formulas_insomnia.csv"))
+    src = data_file("formulas_insomnia.csv")
+    out_dir = Path(args.out)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    # 导出可复用的示例处方文件，方便继续 study --rx-input 或替换成自己的数据做对比
+    target = out_dir / "demo_input.csv"
+    try:
+        if Path(src).resolve() != target.resolve():
+            shutil.copyfile(src, target)
+    except OSError:
+        pass
+    args.input = str(src)
     return cmd_rx(args)
 
 
@@ -736,7 +748,10 @@ def cmd_doctor(args) -> int:
         cache_note = f"不可用：{exc}"
         rows.insert(0, {"组件": "Windows 非 C 盘保护", "状态": "FAIL", "详情": str(exc)[:120]})
     df = pd.DataFrame(rows)
+    install_dir = Path(__file__).resolve().parent.parent
     print(f"{APP_NAME} v{VERSION} 环境体检")
+    print(f"安装位置：{install_dir}")
+    print(f"当前目录：{Path.cwd()}")
     _print_df(df, 12)
     print(f"\n缓存目录：{cache_note}")
     return 0 if (df["状态"] == "OK").all() else 2

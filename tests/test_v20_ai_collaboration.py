@@ -27,7 +27,9 @@ def test_readme_and_manual_link_ai_guide():
     assert "AI协作指南.md" in manual and "不想安装" in manual
     assert "Q0：我不会安装" in manual
     assert "5.1 直接复制这段话给 AI" in manual
-    assert "v0.19.2" in manual
+    import re
+    version = re.search(r'VERSION = "([0-9.]+)"', _read("lingshu/config.py")).group(1)
+    assert f"v{version}" in manual
 
 
 def test_skill_has_zero_install_bootstrap():
@@ -118,3 +120,29 @@ def test_ui_out_root_avoids_windows_c_drive(tmp_path):
     # 非 Windows 保持原行为
     r3 = ui.resolve_out_root(Path("/work/repo"), env_value="", platform_name="posix")
     assert r3 == Path("/work/repo/lingshu_ui_runs")
+
+
+def test_learning_guide_exists_and_linked():
+    text = _read("学习与教学指南.md")
+    for key in ("路径 A", "路径 B", "路径 C", "lingshu rx demo", "lingshu np demo",
+                "lingshu study", "demo_input.csv", "给老师的教学设计", "评分", "AI 软件当学习伙伴"):
+        assert key in text, key
+    assert "禁止安装到 C 盘" in text
+    for doc in ("README.md", "使用说明.md", "AI协作指南.md", "SKILL.md"):
+        assert "学习与教学指南.md" in _read(doc), doc
+    assert "学习与教学指南.md" in _read("MANIFEST.in")
+
+
+def test_install_sh_guards_windows_c_drive():
+    sh = _read("scripts/install.sh")
+    assert "/mnt/c/*" in sh and "/c/*" in sh
+    assert "禁止安装到 C 盘系统盘" in sh
+    assert "PIP_CACHE_DIR" in sh and "LINGSHU_HOME" in sh and "TMPDIR" in sh
+
+
+def test_install_ps1_has_utf8_bom_and_rx_demo_export_code():
+    assert (ROOT / "scripts/install.ps1").read_bytes()[:3] == b"\xef\xbb\xbf"
+    cli = _read("lingshu/cli.py")
+    assert "demo_input.csv" in cli
+    assert 'target = out_dir / "demo_input.csv"' in cli
+    assert "安装位置：" in cli and "当前目录：" in cli

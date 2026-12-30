@@ -6,6 +6,33 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 REPO_DIR="$(pwd)"
+
+# Windows 硬性规则：禁止安装到 C 盘系统盘。Git Bash / MSYS / Cygwin 路径为 /c/...，WSL 为 /mnt/c/...
+case "$REPO_DIR" in
+  /c/*|/C/*|/mnt/c/*|/mnt/C/*)
+    echo "[错误] 检测到仓库位于 Windows C 盘（$REPO_DIR）。灵素禁止安装到 C 盘系统盘。" >&2
+    echo "       请把仓库移动到 D:/E: 等非系统盘（例如 E:\Lingshu\kk-lingshu）后重试；" >&2
+    echo "       Windows 推荐直接运行 scripts\install.ps1（会自动拒绝 C 盘并配置非 C 盘缓存）。" >&2
+    exit 1
+    ;;
+esac
+
+# 在 Git Bash / MSYS / Cygwin / WSL 下：把 pip 缓存、LINGSHU_HOME、临时目录也放到仓库旁（非 C 盘）
+IS_WINDOWS_SHELL=0
+OS_NAME="$(uname -s 2>/dev/null || echo unknown)"
+case "$OS_NAME" in
+  MINGW*|MSYS*|CYGWIN*) IS_WINDOWS_SHELL=1 ;;
+esac
+if [ "$IS_WINDOWS_SHELL" -eq 0 ] && grep -qi microsoft /proc/version 2>/dev/null; then
+  IS_WINDOWS_SHELL=1
+fi
+if [ "$IS_WINDOWS_SHELL" -eq 1 ]; then
+  export LINGSHU_HOME="${LINGSHU_HOME:-$REPO_DIR/.lingshu_home}"
+  export PIP_CACHE_DIR="${PIP_CACHE_DIR:-$REPO_DIR/.pip-cache}"
+  export TMPDIR="$REPO_DIR/.tmp"
+  mkdir -p "$LINGSHU_HOME" "$PIP_CACHE_DIR" "$TMPDIR"
+fi
+
 PYTHON_BIN="${PYTHON:-python3}"
 if ! command -v "$PYTHON_BIN" >/dev/null 2>&1; then
   echo "[错误] 找不到 Python（$PYTHON_BIN）。请先安装 Python 3.9+，或用环境变量 PYTHON 指定解释器。" >&2

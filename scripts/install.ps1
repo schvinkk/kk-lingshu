@@ -1,4 +1,4 @@
-# 灵素 Lingshu 一键安装脚本（Windows PowerShell）
+﻿# 灵素 Lingshu 一键安装脚本（Windows PowerShell）
 # 功能：在仓库目录下创建独立虚拟环境 .venv，安装依赖与灵素，并运行环境自检。
 # 不会修改系统 Python；不想用时删除 .venv 即可。
 #

@@ -2,6 +2,34 @@
 
 本文件记录灵素每个公开版本的变化。版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## v0.19.3 — 2026-12-30
+
+**主题：学习与教学 + 零安装协同细节打磨（让更多学生/老师能用灵素学做科研）。**
+
+### 新增
+
+- **`学习与教学指南.md`（根目录）**
+  - 3 条学习路径：A 处方数据分析入门（60–90 分钟）、B 网络药理学入门（2–3 小时）、C 完整科研流程 `study`（半天），每步给命令、要看哪些文件、要回答的检查问题与小作业
+  - 「用 AI 软件当学习伙伴」提示词：要求 AI 真实运行 demo、逐步讲解、出检查问题，不直接代写作业、不编造数字
+  - 给老师的 2 小时实验课教案、提交/验收建议、防代写办法、评分参考与 4 个课程大作业题目
+  - 学习常见问题（不会安装、没有数据、Windows 禁装 C 盘、在线接口失败等）
+- **`lingshu rx demo` 自动导出 `demo_input.csv`**：`rx demo --out ./demo_rx` 会把内置 30 首安神方复制到输出目录，可直接用于 `lingshu study --rx-input ./demo_rx/demo_input.csv --herbs-from-rx 1 ...`，学习完整流程不再需要手找内置文件
+- README、使用说明、AI 协作指南、SKILL.md 同步加入《学习与教学指南》入口与模板 E 指引
+- `MANIFEST.in` 纳入 `学习与教学指南.md`
+
+### 安装与自检加固
+
+- **`scripts/install.sh`**：新增 Git Bash / MSYS / Cygwin / WSL 的 C 盘守卫（路径 `/c/...`、`/mnt/c/...` 直接拒绝），并把 `LINGSHU_HOME` / `PIP_CACHE_DIR` / `TMPDIR` 指到仓库旁非 C 盘目录
+- **`scripts/install.ps1`**：改为 UTF-8 BOM，Windows PowerShell 5.1 下中文提示不再乱码
+- **`lingshu doctor`**：额外打印安装位置与当前目录，方便 AI 协作与排查「仓库是否在 C 盘」
+
+### 测试与文档
+
+- 测试补充：学习与教学指南存在与链接、`install.sh` C 盘守卫、`install.ps1` BOM、`rx demo` 导出 `demo_input.csv` 逻辑
+- 版本号与使用说明下载文件名更新到 0.19.3
+
+---
+
 ## v0.19.2 — 2026-12-30
 
 **主题：零安装 AI 协同——不会安装的用户可以把仓库链接直接发给 AI 助手，由 AI 与灵素仓库协同完成真实科研 / 学习任务。**
