@@ -20,6 +20,7 @@
 3. 按 `SKILL.md` 运行 `rx` / `study` / `np` 等真实命令；需要规范化用 `--normalize-terms`，两/钱换算需用户给出的 `--liang-grams`
 4. 交付真实存在的 HTML/Word/Excel 报告、`study_summary.md`、`科研流程与报告自检.md` 与 `run_manifest.json`，如实说明未解析药名、被阻断方剂、未做 DL 等局限；**不得编造数字**
 5. 当前环境不能执行命令时，明确说明限制，只做文档/数据格式/已有结果的解读，不假装运行；用户只是要分析时不要修改仓库源码、不要提交 commit/tag
+6. 用户要写论文/按大纲/参考例文/润色草稿时，读 `AI协作指南.md` 第 1 节第 8 步：先用真实结果跑 `manuscript --outline <大纲> --examples <例文> --target-journal "<期刊>"`，按 `写作工作包.md` / `事实台账.csv`（fact_id）/ `文献核验清单.csv` 写；不得编造文献/DOI/引语，例文只学结构不照抄，缺证据标 `[待补证据：……]`，不覆盖用户原稿
 
 ## 目录约定
 

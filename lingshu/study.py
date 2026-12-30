@@ -48,6 +48,9 @@ def run_study(
     top_compounds: int = 5,
     manuscript: bool = True,
     title: Optional[str] = None,
+    outline: Optional[str] = None,
+    examples: Optional[Sequence[str]] = None,
+    target_journal: Optional[str] = None,
     normalize_processing: bool = False,
     herb_properties: Optional[str] = None,
     normalize_terms: bool = False,
@@ -269,6 +272,9 @@ def run_study(
                 dock_dir=dock_out if (dock_out is not None and dock_out.exists()) else None,
                 out_dir=ms_out,
                 title=title,
+                outline=outline,
+                examples=examples,
+                target_journal=target_journal,
             )
             ms_info = {
                 "markdown": str(mres["markdown"]),
@@ -276,10 +282,18 @@ def run_study(
                 "bibtex": str(mres["bibtex"]),
                 "n_figures": int(mres["n_figures"]),
                 "n_tables": int(mres["n_tables"]),
+                "writing_pack_md": str(mres["writing_pack_md"]),
+                "writing_pack_docx": str(mres["writing_pack_docx"]) if mres.get("writing_pack_docx") else None,
+                "facts_csv": str(mres["facts_csv"]),
+                "materials_csv": str(mres["materials_csv"]),
+                "references_check_csv": str(mres["references_check_csv"]),
+                "claim_map_template_csv": str(mres["claim_map_template_csv"]),
+                "n_facts": int(mres["n_facts"]),
+                "n_materials": int(mres["n_materials"]),
             }
             _record(
                 "论文素材包", "完成",
-                f"中文草稿 + BibTeX；收录 {ms_info['n_figures']} 张图、{ms_info['n_tables']} 个表",
+                f"中文草稿 + BibTeX + 写作工作包；收录 {ms_info['n_figures']} 张图、{ms_info['n_tables']} 个表、{ms_info['n_facts']} 条事实",
                 ms_out,
             )
         except BaseException as exc:  # noqa: BLE001
@@ -319,6 +333,9 @@ def run_study(
             "proximity_permutations": proximity_permutations, "dock": dock, "run_vina": run_vina,
             "top_genes": top_genes, "top_compounds": top_compounds,
             "manuscript": manuscript, "rx_input": str(rx_input) if rx_input else None,
+            "outline": str(outline) if outline else None,
+            "examples": [str(x) for x in (examples or [])],
+            "target_journal": target_journal,
         },
         "steps": steps,
         "outputs": outputs,
@@ -418,7 +435,10 @@ def _write_summary(
     if dock_info:
         lines += ["- `dock/docking/` —— 对接输入、配置、运行脚本；实际执行后有 `analysis/` 亲和力表与 2D 相互作用图"]
     if ms_info:
-        lines += ["- `manuscript/论文素材包.md`（及 `.docx`）、`references.bib`、`figures/`、`tables/`"]
+        lines += [
+            "- `manuscript/论文素材包.md`（及 `.docx`）、`references.bib`、`figures/`、`tables/`",
+            "- `manuscript/写作工作包.md`（及 `.docx`）、`事实台账.csv`、`用户材料登记.csv`、`文献核验清单.csv` —— 论文写作时逐条核对数字与文献，不得编造",
+        ]
     lines += [
         "",
         "## 四、建议的下一步",

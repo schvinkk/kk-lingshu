@@ -13,12 +13,13 @@ description: 中药网络药理学（成分-靶点-通路）、中药处方分�
 - "我要复现这篇论文的分析流程，图要能改"
 - "我有一批方剂，想做用药规律分析，出频次图和关联规则"
 - "我是学生/老师，想用真实数据学做科研/带学生做实验课"（同时读 `学习与教学指南.md`，按路径 A/B/C 真实运行示例并逐步讲解，不代写答案、不编造结果）
+- "帮我写论文 / 按我的大纲写 / 参考这几篇例文写 / 润色我的草稿"（必须先跑或读取真实结果，再用 `manuscript --outline --examples --target-journal` 生成 `写作工作包` + `事实台账.csv`；按第 8 步规则写，不编造文献/数字、不照抄例文）
 
 **不要给流程、不要给教程、不要只写代码片段。** 直接调用 CLI 跑出结果，再交付图、表、报告与方法学段落。
 
 > 如果用户只发来仓库链接（<https://github.com/schvinkk/kk-lingshu>）和数据/学习要求、没有本地安装环境，先读 `AI协作指南.md`，按下面「零安装协同」自己安装并继续执行，**不要让用户先手动装 Python**。
 
-## 零安装协同（用户只给仓库链接 / 本机未安装时，v0.19.2）
+## 零安装协同（用户只给仓库链接 / 本机未安装时，v0.19.2 起）
 
 用户把仓库链接连同处方数据、药味/疾病或学习要求发来，且 `lingshu` 不可用时，在你有终端权限的环境里按顺序自举：
 
@@ -54,6 +55,7 @@ New-Item -ItemType Directory -Force $env:LINGSHU_HOME, $env:PIP_CACHE_DIR, $env:
 - 若机器只有 C 盘：停下来告诉用户需要非 C 盘/外接盘或云主机，**不能擅自装到 C 盘**；Windows 上 `LINGSHU_HOME`/缓存默认也会自动选择非 C 盘，显式指到 C 盘会被拒绝
 - 安装后先按本 SKILL 正常流程跑分析；用户数据格式不确定时先 `lingshu rx check --input 文件`（支持中文契约/旧长表/宽表/组成字符串/单列处方/HIS 列名/Excel 多工作表标题行/GBK，不要要求用户先改表格模板）
 - 交付必须包含真实生成的 HTML/Word/Excel 报告路径、`study_summary.md`、`科研流程与报告自检.md`、`run_manifest.json`，并说明局限与待人工确认项
+- 用户发来论文大纲/研究思路、参考例文或已有论文草稿时：把它们与真实结果一起交给 `manuscript --outline/--examples/--target-journal`（或 `study` 同名参数）生成 `写作工作包.md`、`事实台账.csv`、`用户材料登记.csv`、`文献核验清单.csv`、`事实引文对照表模板.csv`，再按本文件「论文写作」规则写作；不得只凭大纲/例文编结果或文献
 - 若你的运行环境**不能执行命令或读写文件**：明确告诉用户无法代跑，不能编造结果；改为给出可复现命令/检查清单，或让用户用能执行代码的 AI 助手（详见 `AI协作指南.md` 第 5 节）
 
 ## 前置检查（每次会话第一次调用前）
@@ -76,7 +78,7 @@ lingshu --json study \
 
 - 依次执行：处方分析（给了 `--rx-input` 才做）→ 网络药理学 `np run` → 参数敏感性 `np sensitivity` → 分子对接准备 `np dock`（加 `--dock`）→ 论文素材包 `manuscript`，最后写 `study_summary.md`（步骤状态、核心数字、文件导航、下一步建议）与 `study_manifest.json`
 - 输出结构：`study/rx/`、`study/np/`、`study/sensitivity/`、`study/dock/`、`study/manuscript/`、`study/study_summary.md`、`study/study_manifest.json`
-- 常用开关：`--skip-sensitivity`（赶时间）、`--dock`（加做对接输入准备）、`--run-vina`（本机有 vina/obabel 时真实对接）、`--no-manuscript`、`--disease-genes file1 file2`（自备疾病靶点，替代/优先于 Open Targets）、`--hub-method consensus`
+- 常用开关：`--skip-sensitivity`（赶时间）、`--dock`（加做对接输入准备）、`--run-vina`（本机有 vina/obabel 时真实对接）、`--no-manuscript`、`--disease-genes file1 file2`（自备疾病靶点，替代/优先于 Open Targets）、`--hub-method consensus`、`--outline 我的大纲.md`、`--examples 例文1.pdf 例文2.docx`、`--target-journal "目标期刊/要求"`（写作工作包）
 - `study` 失败时先看 `study_summary.md` 里哪一步标为"失败"，再单独重跑那一步命令
 
 ### 免注册自动建包（v0.14，默认开启）
@@ -212,13 +214,39 @@ lingshu --json np dock-analyze --dir ./dock_out          # 对接结果：亲和
 lingshu rx to-np --rx-run ./rx_out --pack <包> --disease "失眠" --out ./rx2np  # 处方药对/核心药组 → 网络药理学批量任务（--spec-only 只出表）
 lingshu np check --pack ./my_pack                          # 数据体检：成分/靶点/覆盖率/阈值通过率
 lingshu np proximity --run ./out --out ./proximity         # 网络邻近度：药材靶点与疾病靶点在 PPI 上是否显著靠近（Guney 2016，置换检验）
-lingshu manuscript --np ./np_out --rx ./rx_out --dock ./dock_out --out ./manuscript  # 论文素材包：中文草稿(md/docx)+BibTeX+图表副本
+lingshu manuscript --np ./np_out --rx ./rx_out --dock ./dock_out --out ./manuscript  # 论文素材包：中文草稿(md/docx)+BibTeX+图表副本+写作工作包
+lingshu manuscript --np ./np_out --rx ./rx_out --outline ./我的大纲.md --examples ./例文1.pdf ./例文2.docx --target-journal "目标期刊" --out ./manuscript  # 按作者大纲+例文结构生成写作工作包（事实台账/文献核验清单/对照表模板）
 ```
 - `sensitivity` 输出七档阈值扰动的共同靶点/PPI/显著 KEGG 与 Jaccard 重合度（对应 SCM 0061—2021 B3.4.2）
 - `proximity` 读取 `--run` 目录的 `tables/compound_targets.csv` 与 `tables/disease_targets.csv`，用 STRING 网络（单次 POST 取全量边）计算平均最近距离 d(A,B)、集合内间距 d(A,A)/d(B,B)、分离度 s = d(A,B) − [d(A,A)+d(B,B)]/2，并做 1000 次随机置换给出 z 分数与经验 p 值（默认种子 42）；输出 `proximity.csv`、`proximity_null.csv`、`network_proximity.md`、`figures/proximity_null_*.png|pdf|svg`、`proximity_manifest.json`。z ≤ −1.645 且 p ≤ 0.05 判为显著邻近，z ≥ 1.645 且 p ≤ 0.05 判为显著分离；也可用 `--herb-targets` + `--disease-genes` 独立跑，或用 `--ppi-edges` 传本地边表离线复算
 - `dock` 生成 Vina 输入与脚本（receptor PDB、配体 SDF、config、run_dock.sh）；装好 `obabel`（openbabel-wheel）与 `vina`（pip install vina，兼容 Python API）时加 `--run-vina` 会真实对接；**没有实际对接就不要给结合能数字**
 - `dock-analyze` 读取 `*_out.pdbqt` / `*_log.txt`，输出 `analysis/docking_results.csv`、`analysis/docking_report.md`、`analysis/interactions/<GENE>__<CID>.png|pdf|svg`（接触阈值：氢键 3.5 Å、疏水 4.0 Å、卤键 3.5 Å、离子 4.0 Å、范德华 4.0 Å；自动排除水/共晶配体）
 - 每次 `np run/demo` 会生成 `合规自检.md`，交付时提醒用户看
+
+## 论文写作工作包与作者大纲 / 参考例文协同（v0.19.4）
+
+用户要求写论文、按作者大纲写、参考例文写或润色已有草稿时，**必须先有真实结果**（已有 `np`/`rx`/`dock` 输出，或先运行 `rx`/`np`/`study`）：
+
+```bash
+# 已有结果
+lingshu manuscript --np ./study/np --rx ./study/rx --dock ./study/dock --out ./manuscript \
+  --title "研究题目" --outline ./我的论文大纲.md --examples ./例文1.pdf ./例文2.docx \
+  --target-journal "目标期刊与投稿要求"
+# 还没分析：study 一遍生成（同样支持 --outline/--examples/--target-journal）
+lingshu study --rx-input ./处方.xlsx --herbs-from-rx 1 --disease "insomnia" --out ./study \
+  --outline ./我的论文大纲.md --examples ./例文1.pdf --target-journal "目标期刊"
+```
+
+输出（`manuscript/` 或 `study/manuscript/`）：`写作工作包.md/.docx`、`事实台账.csv`、`用户材料登记.csv`、`文献核验清单.csv`、`事实引文对照表模板.csv`（另有 `论文素材包.md/.docx`、`references.bib`、`figures/`、`tables/`）。写作时必须：
+
+1. **先读** `写作工作包.md`、`事实台账.csv`、`用户材料登记.csv`、`文献核验清单.csv`、`论文素材包.md`、`references.bib`；
+2. **数字只用事实台账**：正文/摘要/表格每个数字对应 `事实台账.csv` 的 `fact_id`（句末标 `[Fxxx]`）或本次结果文件；不改写、外推或编造 P 值/靶点数/通路数/样本量/结合能；
+3. **文献必须可核验**：只引用 `references.bib` 已登记方法学条目或用户提供并核对过原文的文献；**严禁编造作者/年份/期刊/DOI/PMID/引语**；只读标题/摘要不得写成“全文研究发现”；未核对文献写入 `文献核验清单.csv` 标「待核对」，正文用 `[待核对文献]` 占位；
+4. **例文只学结构**：借鉴章节顺序、论证推进、图表表达，不整句照抄、不搬运例文数据/结果/结论；
+5. **作者大纲优先**：按作者的分节和核心观点写；证据不足写 `[待补证据：……]`，不擅自替换作者观点；有异议单独说明；
+6. **区分三类表述**：本研究结果（有 fact_id）/ 文献报道（有已核对文献）/ 推测或假说（需验证）；计算预测和候选新方必须写局限；
+7. **不改用户原稿**：修改/润色时另存修改稿，保留原意与原有数字，不新增未核对文献/数据；
+8. **交付**：可编辑 Word 草稿、填好的事实/引文对照表、待补证据与待核对文献清单、写作依据说明（用了哪些结果/大纲/例文/期刊要求）；完整规则见 `AI协作指南.md` 第 1 节第 8 步。
 
 ## 网页界面（给不想用命令行的用户）
 
@@ -251,6 +279,7 @@ lingshu data import --files ingredients.xlsx targets.xlsx --source TCMSP --out .
 - `dock_out/docking/analysis/`：`docking_results.csv`、`docking_report.md`、`interactions/*.png|pdf|svg`、`affinity_heatmap.png|pdf|svg`
 - `out/cytoscape/*` —— SIF/节点/边/GraphML，供 Cytoscape 复核
 - `out/run_manifest.json` —— 数据源、参数、版本、时间
+- `manuscript/写作工作包.md/.docx`、`事实台账.csv`、`用户材料登记.csv`、`文献核验清单.csv`、`事实引文对照表模板.csv` —— 论文写作底稿与核查台账
 - `study/study_summary.md`、`study/study_manifest.json` —— 一键全流程的步骤状态、核心数字与文件导航
 - `proximity/proximity.csv`、`proximity/network_proximity.md`、`proximity/proximity_manifest.json` —— 网络邻近度结果表、中文报告与方法参数
 - `rx_out/tables/herb_attr_combos.csv`、`rx_out/figures/08_attr_combos.*` —— 性-味 与 性-味-归经 组合（PCCMM）方剂覆盖率
@@ -277,3 +306,4 @@ lingshu data import --files ingredients.xlsx targets.xlsx --source TCMSP --out .
 - "和 XX 软件结果不一样" → 先核对数据版本（TCMSP 年份）、阈值、背景集，再谈算法；参考 `docs/复现与对照.md`（里有 MNC ±1、Stress ×2、EcCentricity 取倒数等已知口径差）。
 - "我要投英文期刊" → 交付 `methods_en.md`，图注用英文，标签保留拉丁学名 + 中文。
 - "学生/老师想系统学习/教学/做课程实验" → 先读 `学习与教学指南.md`，选择路径 A（`lingshu rx demo`）/ B（`lingshu np demo`）/ C（`lingshu study`），真实运行 demo 后逐步骤讲解并给检查问题；`rx demo` 会导出 `demo_input.csv` 可直接接 `study --rx-input`；不要替学生编造作业结果。
+- "帮我写论文 / 按我的大纲写 / 参考例文写 / 润色草稿" → 见上「论文写作工作包」：先有真实结果，再 `manuscript --outline --examples --target-journal`，按 `事实台账.csv` 写数字、按 `文献核验清单.csv` 核文献，不编造、不照抄、不覆盖原稿。

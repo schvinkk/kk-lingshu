@@ -7,10 +7,13 @@
 - ``论文素材包.docx``（已安装 python-docx 时）：同一内容的 Word 版；
 - ``references.bib``：方法学引用 BibTeX，可直接导入 Zotero / EndNote；
 - ``tables/`` 与 ``figures/``：关键表格与图片的副本，按论文用编号命名；
-- ``manifest.json``：本素材包收录了哪些数据、来自哪次运行。
+- ``manifest.json``：本素材包收录了哪些数据、来自哪次运行；
+- ``写作工作包.md`` / ``写作工作包.docx``：事实台账 + 作者大纲 + 例文结构 + 写作红线 + 待补清单 + AI 写作提示词；
+- ``事实台账.csv`` / ``用户材料登记.csv`` / ``文献核验清单.csv``：可逐条核查的事实与材料来源。
 
 所有数字均取自各目录的 ``run_manifest.json`` 与 ``tables/*.csv``，不做任何编造；
-缺失的部分会标注「本次未提供」。
+缺失的部分会标注「本次未提供」。用户可通过 ``outline`` / ``examples`` 传入作者大纲与参考例文
+（例文只抽取结构信息，不复制原文）。
 """
 
 from __future__ import annotations
@@ -19,7 +22,7 @@ import json
 import shutil
 from datetime import datetime
 from pathlib import Path
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Sequence
 
 import pandas as pd
 
@@ -533,10 +536,15 @@ def build_manuscript(
     out_dir: str | Path = "./manuscript",
     title: Optional[str] = None,
     author: Optional[str] = None,
+    outline: Optional[str | Path] = None,
+    examples: Optional[Sequence[str | Path]] = None,
+    target_journal: Optional[str] = None,
 ) -> Dict:
     np_dir = Path(np_dir) if np_dir else None
     rx_dir = Path(rx_dir) if rx_dir else None
     dock_dir = Path(dock_dir) if dock_dir else None
+    outline_path = Path(outline) if outline else None
+    example_paths = [Path(x) for x in (examples or [])]
     if np_dir is None and rx_dir is None and dock_dir is None:
         raise ValueError("至少提供 --np / --rx / --dock 之一")
     if np_dir is not None and not np_dir.exists():
@@ -545,6 +553,11 @@ def build_manuscript(
         raise FileNotFoundError(f"目录不存在：{rx_dir}")
     if dock_dir is not None and not dock_dir.exists():
         raise FileNotFoundError(f"目录不存在：{dock_dir}")
+    if outline_path is not None and not outline_path.exists():
+        raise FileNotFoundError(f"大纲文件不存在：{outline_path}")
+    for _ex in example_paths:
+        if not _ex.exists():
+            raise FileNotFoundError(f"参考例文不存在：{_ex}")
 
     collected: Dict = {"figures": [], "tables": []}
     d = _Doc()
@@ -626,6 +639,22 @@ def build_manuscript(
     # references.bib
     (out / "references.bib").write_text("\n\n".join(ref_by_key[k]["bib"] for k in dict.fromkeys(used_keys)) + "\n", "utf-8")
 
+    # 论文写作工作包（事实台账 / 用户大纲 / 例文结构 / 文献核验清单 / 写作规则）
+    from .writing import write_writing_pack
+
+    writing_info = write_writing_pack(
+        out_dir=out,
+        np_dir=np_dir,
+        rx_dir=rx_dir,
+        dock_dir=dock_dir,
+        outline_path=outline_path,
+        example_paths=example_paths,
+        target_journal=target_journal,
+        title=main_title,
+        author=author,
+        internal_refs=[{"key": k, "citation": ref_by_key[k]["gb"]} for k in dict.fromkeys(used_keys)],
+    )
+
     # 复制图（png+pdf）与表
     for i, (f, m) in enumerate(zip([x for x in collected["figures"] if x["ext"] == ".png"], fig_manifest), start=1):
         dst = out / f"figures/图{i}_{f['caption']}.png".replace("/", "／") if False else out / "figures" / f"图{i}_{f['caption']}.png"
@@ -645,16 +674,31 @@ def build_manuscript(
         "tool": "lingshu",
         "version": VERSION,
         "generated_at": datetime.now().isoformat(timespec="seconds"),
-        "inputs": {"np": str(np_dir) if np_dir else None, "rx": str(rx_dir) if rx_dir else None, "dock": str(dock_dir) if dock_dir else None},
+        "inputs": {
+            "np": str(np_dir) if np_dir else None,
+            "rx": str(rx_dir) if rx_dir else None,
+            "dock": str(dock_dir) if dock_dir else None,
+            "outline": str(outline_path) if outline_path else None,
+            "examples": [str(x) for x in example_paths],
+            "target_journal": target_journal,
+        },
         "outputs": {
             "markdown": str(md_path),
             "docx": str(docx_path) if docx_ok else None,
             "bibtex": str(out / "references.bib"),
             "figures": fig_manifest,
             "tables": tbl_manifest,
+            "writing_pack_md": str(writing_info["writing_pack_md"]),
+            "writing_pack_docx": str(writing_info["writing_pack_docx"]) if writing_info.get("writing_pack_docx") else None,
+            "facts_csv": str(writing_info["facts_csv"]),
+            "materials_csv": str(writing_info["materials_csv"]),
+            "references_check_csv": str(writing_info["references_check_csv"]),
+            "claim_map_template_csv": str(writing_info["claim_map_template_csv"]),
         },
         "n_figures": len(fig_manifest),
         "n_tables": len(tbl_manifest),
+        "n_facts": writing_info.get("n_facts", 0),
+        "n_materials": writing_info.get("n_materials", 0),
     }
     (out / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2), "utf-8")
     return {
@@ -665,4 +709,12 @@ def build_manuscript(
         "manifest": out / "manifest.json",
         "n_figures": len(fig_manifest),
         "n_tables": len(tbl_manifest),
+        "writing_pack_md": writing_info["writing_pack_md"],
+        "writing_pack_docx": writing_info.get("writing_pack_docx"),
+        "facts_csv": writing_info["facts_csv"],
+        "materials_csv": writing_info["materials_csv"],
+        "references_check_csv": writing_info["references_check_csv"],
+        "claim_map_template_csv": writing_info["claim_map_template_csv"],
+        "n_facts": writing_info.get("n_facts", 0),
+        "n_materials": writing_info.get("n_materials", 0),
     }

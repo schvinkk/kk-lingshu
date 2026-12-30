@@ -260,6 +260,9 @@ def cmd_manuscript(args) -> int:
         res = build_manuscript(
             np_dir=args.np, rx_dir=args.rx, dock_dir=args.dock,
             out_dir=args.out, title=args.title, author=args.author,
+            outline=getattr(args, "outline", None),
+            examples=getattr(args, "examples", None),
+            target_journal=getattr(args, "target_journal", None),
         )
     except (ValueError, FileNotFoundError) as exc:
         print(f"[错误] {exc}", file=sys.stderr)
@@ -272,6 +275,14 @@ def cmd_manuscript(args) -> int:
             "bibtex": str(res["bibtex"]),
             "n_figures": res["n_figures"],
             "n_tables": res["n_tables"],
+            "writing_pack_md": str(res["writing_pack_md"]),
+            "writing_pack_docx": str(res["writing_pack_docx"]) if res.get("writing_pack_docx") else None,
+            "facts_csv": str(res["facts_csv"]),
+            "materials_csv": str(res["materials_csv"]),
+            "references_check_csv": str(res["references_check_csv"]),
+            "claim_map_template_csv": str(res["claim_map_template_csv"]),
+            "n_facts": res["n_facts"],
+            "n_materials": res["n_materials"],
         }
         print(json.dumps(payload, ensure_ascii=False))
         return 0
@@ -280,7 +291,14 @@ def cmd_manuscript(args) -> int:
     print(f"Word     : {res['docx'] if res['docx'] else '未生成（安装 python-docx 后可输出 .docx）'}")
     print(f"BibTeX   : {res['bibtex']}")
     print(f"收录图片 : {res['n_figures']} 张；关键表格 : {res['n_tables']} 个")
-    print(f"说明     : 方法/结果数字均取自运行 manifest 与 tables，请在此基础上结合文献改写。")
+    print(f"写作工作包: {res['writing_pack_md']}")
+    if res.get("writing_pack_docx"):
+        print(f"Word 工作包: {res['writing_pack_docx']}")
+    print(f"事实台账 : {res['facts_csv']}（{res['n_facts']} 条）")
+    print(f"材料登记 : {res['materials_csv']}（{res['n_materials']} 份）")
+    print(f"文献核验 : {res['references_check_csv']}")
+    print(f"对照表模板: {res['claim_map_template_csv']}")
+    print(f"说明     : 方法/结果数字均取自运行 manifest 与 tables；写作时每个数字须引用事实台账 fact_id，不得编造文献。")
     return 0
 
 
@@ -313,6 +331,9 @@ def cmd_study(args) -> int:
             top_compounds=args.top_compounds,
             manuscript=not args.no_manuscript,
             title=args.title,
+            outline=args.outline,
+            examples=args.examples,
+            target_journal=args.target_journal,
             normalize_processing=args.normalize_processing,
             normalize_terms=args.normalize_terms,
             liang_grams=args.liang_grams,
@@ -780,6 +801,9 @@ def build_parser() -> argparse.ArgumentParser:
     ms.add_argument("--out", default="./manuscript", help="输出目录")
     ms.add_argument("--title", help="论文题目（默认自动生成）")
     ms.add_argument("--author")
+    ms.add_argument("--outline", default=None, help="作者论文大纲/思路文件（md/txt/docx/pdf）")
+    ms.add_argument("--examples", nargs="+", default=None, help="参考例文（可多个；md/txt/docx/pdf；只抽取结构，不复制原文）")
+    ms.add_argument("--target-journal", default=None, help="目标期刊/写作要求（可选）")
     ms.add_argument("--json", action="store_true")
     ms.set_defaults(func=cmd_manuscript)
 
@@ -984,6 +1008,9 @@ def build_parser() -> argparse.ArgumentParser:
     st.add_argument("--top-genes", type=int, default=5)
     st.add_argument("--top-compounds", type=int, default=5)
     st.add_argument("--no-manuscript", action="store_true", help="不生成论文素材包")
+    st.add_argument("--outline", default=None, help="作者论文大纲/思路文件（传入论文素材包与写作工作包）")
+    st.add_argument("--examples", nargs="+", default=None, help="参考例文（可多个；只抽取结构，不复制原文）")
+    st.add_argument("--target-journal", default=None, help="目标期刊/写作要求（可选）")
     st.add_argument("--normalize-processing", action="store_true", help="处方分析时归一炮制名（炙甘草→甘草 等）")
     st.add_argument("--normalize-terms", action="store_true",
                     help="处方分析前做术语规范化+剂量换算+禁忌拦截（阻断方剂自动排除）")
