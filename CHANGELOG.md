@@ -2,6 +2,43 @@
 
 本文件记录灵素每个公开版本的变化。版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## v0.19.8 — 2026-12-30
+
+**主题：双口径对照一条命令搞定（`--compare-review`）、敏感性分析内置「剔除复核成分」场景、Release 资产一键构建。**
+
+### 新增
+
+- **`lingshu np run --compare-review`（双口径对照）**（`lingshu/pipeline.py`、`lingshu/viz/plots.py`）
+  - 主口径跑完后自动以「剔除全部复核标记成分」的严格口径**完整重跑一遍**（写到 `结果目录/review_strict/`），
+    无需手动跑两次、也不会忘掉其中一次
+  - 结果目录新增：`review_compare.md`（对比表 + 一句话结论 + 重合通路）、`tables/review_compare.csv`
+    （进 Excel 与 report.html）、`figures/10_review_compare.png/pdf/svg`（7 个核心指标并排柱状图）；
+    `methods_zh.md` 自动补一句结论、`run_manifest.json` 记录 `params.compare_review` 与 `review_compare` 摘要
+  - 实测（七参片 × MAFLD）：活性成分 78→49、共同靶点 339→101、PPI 边 8336→1564、显著 KEGG 121→105，
+    枢纽基因前 10 位重合 7/10、KEGG 前 20 条通路重合 13/20，全程约 69 秒
+- **`lingshu np sensitivity` 新增标准场景「剔除复核成分（成分可信度口径）」**（`build_scenarios`）
+  - 排在基线之后第 2 位，结果表新增 `n_review_dropped` 列；场景说明写明"这是成分口径变更而非阈值扰动，
+    Top 名单重合度下降属预期，重点看核心通路是否仍居前列"
+  - 实测该场景与独立 `--drop-review` 运行完全一致（49 成分 / 101 共同靶点 / 1564 边 / 105 显著 KEGG）
+- **合规自检 +2 项**（`lingshu/compliance.py`）：「成分可信度复核（review_flag）」与「双口径对照（全量 vs 剔除复核成分）」
+- **本地 Web UI**（`lingshu ui`）：高级参数区新增「剔除复核标记成分（严格口径）」与「双口径对照」两个勾选框，后端 `NPOptions` 已接通
+- **`scripts/build_release.py`**：一条命令构建 wheel + sdist + bundle（使用包）并可 `--upload` 到对应 GitHub Release；
+  补上 v0.19.6/v0.19.7 两次 Release 漏传安装包资产的口子
+
+### 文档
+
+- `SKILL.md`：参数表补 `--drop-review` / `--compare-review` / `--verify-enrichr`，新增「成分可信度复核」一节（含对用户怎么回答）
+- `docs/成分可信度复核.md`：补第 5–7 条（`--compare-review` 产物清单、敏感性场景、合规自检）
+- `使用说明.md` / `README.md` / `CITATION.cff` / `pyproject.toml` / `lingshu/config.py` 版本同步到 0.19.8
+
+### 测试
+
+- 新增 `tests/test_v19_8_compare_review.py`（6 项）：场景表顺序与唯一性、`NPOptions.compare_review` 默认值、
+  合规自检两项（有/无 `review_compare.md` 两种状态）、对比图三格式输出、`np sensitivity` 的复核场景被正确识别、
+  `np check` 复核计数（`n_review_flagged`）
+
+---
+
 ## v0.19.7 — 2026-12-30
 
 **主题：成分可信度复核层（初级代谢物/溶剂/跨药材错配拦截）与"剔除后结论是否稳定"的实证。**

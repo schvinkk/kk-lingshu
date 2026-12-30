@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import sys
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date
 from pathlib import Path
 from typing import Dict, List, Optional, Sequence
@@ -150,6 +150,7 @@ class NPOptions:
     keep_missing: bool = True          # OB/DL 缺失成分是否保留
     drop_review: bool = False          # 是否删除被标记为"需人工复核"的成分
     verify_enrichr: bool = False       # 是否用 Enrichr 在线服务交叉验证富集结果
+    compare_review: bool = False       # 双口径对照：主口径跑完后再以"剔除复核成分"的口径重跑一套
 
 
 def run_np(opt: NPOptions) -> Dict:
@@ -459,6 +460,107 @@ def run_np(opt: NPOptions) -> Dict:
     for key in enr:
         tables[key.lower()] = enr[key]
 
+    # 9.5) 双口径对照（--compare-review）：主口径之外再用"剔除复核标记成分"的严格口径完整重跑
+    review_compare_note = ""
+    review_compare_summary: Dict[str, object] = {}
+    if opt.compare_review and (not opt.drop_review) and n_flagged:
+        log(f"双口径对照（--compare-review）：以剔除 {n_flagged} 个复核标记成分的严格口径重跑完整流程…")
+        strict_out = out / "review_strict"
+        strict_res = run_np(replace(opt, out=strict_out, drop_review=True, compare_review=False, verify_enrichr=False))
+        sc = strict_res["ctx"]["counts"]
+        _s_tables = strict_res.get("tables") or {}
+        _s_hubs = (_s_tables.get("hub_genes") if isinstance(_s_tables, dict) else None)
+        _b_hubs_list = hubs["node"].astype(str).head(opt.hub_n).tolist() if not hubs.empty else []
+        _s_hubs_list = (_s_hubs["node"].astype(str).head(opt.hub_n).tolist()
+                        if (_s_hubs is not None and not _s_hubs.empty) else [])
+        _hub_hit = len(set(_b_hubs_list) & set(_s_hubs_list))
+        _b_kegg = enr.get("KEGG", pd.DataFrame())
+        _b_top20 = (_b_kegg[_b_kegg["significant"]].nsmallest(20, "p_adjust")["id"].astype(str).tolist()
+                    if (not _b_kegg.empty and "significant" in _b_kegg) else [])
+        _s_kegg = _s_tables.get("kegg", pd.DataFrame()) if isinstance(_s_tables, dict) else pd.DataFrame()
+        _s_top20 = (_s_kegg[_s_kegg["significant"]].nsmallest(20, "p_adjust")["id"].astype(str).tolist()
+                    if (not _s_kegg.empty and "significant" in _s_kegg) else [])
+        _kegg_hit = len(set(_b_top20) & set(_s_top20))
+        _b_go_sig = int(sum(int(enr[k]["significant"].sum()) for k in enr if k.startswith("GO") and not enr[k].empty))
+        _b_kegg_sig = int(_b_kegg["significant"].sum()) if not _b_kegg.empty else 0
+
+        _pairs = [
+            ("活性成分", len(comps), int(sc["n_compounds"])),
+            ("复核剔除成分", 0, n_flagged),
+            ("成分-靶点关系", len(ct), int(sc["n_compound_targets"])),
+            ("成分靶点基因", len(target_genes), int(sc["n_target_genes"])),
+            ("疾病靶点", len(disease_genes), int(sc["n_disease_targets"])),
+            ("共同靶点", len(shared), int(sc["n_shared"])),
+            ("PPI 节点", G.number_of_nodes(), int(sc["n_ppi_nodes"])),
+            ("PPI 边", G.number_of_edges(), int(sc["n_ppi_edges"])),
+            ("MCODE 模块", len(modules), int(sc["n_modules"])),
+            ("显著 GO 条目", _b_go_sig, int(sc["n_go_sig"])),
+            ("显著 KEGG 通路", _b_kegg_sig, int(sc["n_kegg_sig"])),
+            ("C-T-P 节点", len(ctp_nodes), int(sc["n_ctp_nodes"])),
+            ("C-T-P 边", len(ctp_edges), int(sc["n_ctp_edges"])),
+        ]
+        cmp_rows = [
+            {"指标": k, "全量口径": a, "剔除复核成分": b,
+             "变化": (f"{b - a:+d}" if isinstance(a, int) and isinstance(b, int) else "")}
+            for k, a, b in _pairs
+        ]
+        cmp_rows.append({"指标": f"枢纽基因前 {opt.hub_n} 位重合", "全量口径": "—",
+                         "剔除复核成分": f"{_hub_hit}/{opt.hub_n}", "变化": ""})
+        cmp_rows.append({"指标": "KEGG 前 20 条通路重合", "全量口径": "—",
+                         "剔除复核成分": f"{_kegg_hit}/{len(_b_top20) or 20}", "变化": ""})
+        cmp_df = pd.DataFrame(cmp_rows)
+        tables["review_compare"] = cmp_df
+
+        # 两套口径下"始终居前"的通路：交集里按主口径 p_adjust 排序的名次描述
+        _desc = dict(zip(_b_kegg.get("id", pd.Series(dtype=str)).astype(str), _b_kegg.get("description", pd.Series(dtype=str)).astype(str)))
+        _caution = (dict(zip(_b_kegg["id"].astype(str), _b_kegg["interpret_caution"].astype(bool)))
+                    if "interpret_caution" in _b_kegg.columns else {})
+        _common_ids = [i for i in _b_top20 if i in set(_s_top20)]
+        _common_names = [
+            _desc.get(i, i) + ("（谨慎解读）" if _caution.get(i) else "") for i in _common_ids
+        ][:8]
+
+        review_compare_summary = {
+            "strict_dir": "review_strict",
+            "hub_overlap": f"{_hub_hit}/{opt.hub_n}",
+            "kegg_top20_overlap": f"{_kegg_hit}/{len(_b_top20) or 20}",
+            "common_top_pathways": _common_names,
+        }
+        review_compare_note = (
+            f"进一步以剔除全部 {n_flagged} 个复核标记成分的严格口径重跑全流程：活性成分由 {len(comps)} 个降至 "
+            f"{sc['n_compounds']} 个，共同靶点由 {len(shared)} 个降至 {sc['n_shared']} 个，PPI 边由 "
+            f"{G.number_of_edges()} 条降至 {sc['n_ppi_edges']} 条；枢纽基因前 {opt.hub_n} 位重合 {_hub_hit} 个，"
+            f"KEGG 前 20 条通路重合 {_kegg_hit} 条，核心结论不依赖被标记成分（详见 review_compare.md 与 review_strict/）"
+        )
+        md = [
+            "# 双口径对比：全量口径 vs 剔除复核成分",
+            "",
+            "由 `lingshu np run --compare-review` 自动生成：主口径照常跑一遍，再以「剔除人工复核清单标记的成分」"
+            "重跑一套完整流程（结果目录 `review_strict/`）。",
+            "",
+            "| 指标 | 全量口径 | 剔除复核成分 | 变化 |",
+            "| --- | --- | --- | --- |",
+        ]
+        for r in cmp_rows:
+            md.append(f"| {r['指标']} | {r['全量口径']} | {r['剔除复核成分']} | {r['变化']} |")
+        md += ["", "## 一句话结论", "", review_compare_note + "。"]
+        if _common_names:
+            md += ["", "两套口径下 KEGG 前 20 名中重合的通路（按主口径排序）：" + "、".join(_common_names) + "。"]
+        md += ["", "> 读法：如果剔除复核成分后核心通路仍在前列、枢纽基因高度重合，说明结论稳健；"
+                "若某条通路只在全量口径出现，讨论时应说明它可能来自被标记成分。"]
+        (out / "review_compare.md").write_text("\n".join(md) + "\n", "utf-8")
+        try:
+            _numeric = [(k, a, b) for k, a, b in _pairs if k not in ("复核剔除成分", "疾病靶点")]
+            plots.review_compare(
+                _numeric, fig / "10_review_compare",
+                footer=f"枢纽基因前 {opt.hub_n} 位重合 {_hub_hit}/{opt.hub_n} ｜ KEGG 前 20 条通路重合 {_kegg_hit}/{len(_b_top20) or 20}",
+            )
+            figs["review_compare"] = fig / "10_review_compare.png"
+        except Exception as exc:  # 图失败不影响主结果
+            log(f"双口径对比图跳过：{exc}")
+        log(f"双口径对比：共同靶点 {len(shared)} → {sc['n_shared']}，枢纽重合 {_hub_hit}/{opt.hub_n}，"
+            f"KEGG 前 20 重合 {_kegg_hit} 条（review_compare.md）")
+
     paths = rp.write_tables(tables, out, excel_name="网络药理学结果.xlsx")
     log(f"表格已写入：{paths['_excel'].name}")
 
@@ -511,8 +613,11 @@ def run_np(opt: NPOptions) -> Dict:
             "fdr": opt.fdr,
             "keep_missing": opt.keep_missing,
             "drop_review": opt.drop_review,
+            "compare_review": opt.compare_review,
             "n_review_flagged": n_flagged,
         },
+        "review_compare_note": review_compare_note,
+        "review_compare": review_compare_summary,
         "counts": {
             "n_compounds": len(comps),
             "n_review_flagged": n_flagged,

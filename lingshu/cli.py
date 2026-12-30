@@ -78,6 +78,7 @@ def cmd_np(args) -> int:
         title=args.title,
         keep_missing=not args.drop_missing,
         drop_review=getattr(args, "drop_review", False),
+        compare_review=getattr(args, "compare_review", False),
         verify_enrichr=args.verify_enrichr,
         libraries=tuple(x.strip() for x in args.libraries.split(",") if x.strip()),
     )
@@ -838,6 +839,9 @@ def build_parser() -> argparse.ArgumentParser:
                        help="严格丢弃 OB/DL 缺失的成分（默认保留并在表中标记）")
         p.add_argument("--drop-review", action="store_true",
                        help="删除被标记为需人工复核的成分（初级代谢物/溶剂/疑似跨药材错配，见 tables/compound_review.csv）")
+        p.add_argument("--compare-review", action="store_true",
+                       help="双口径对照：主口径跑完后再以「剔除复核成分」的严格口径重跑一套，"
+                            "生成 review_compare.md / tables/review_compare.csv / figures/10_review_compare.png（结果在 review_strict/）")
         p.add_argument("--verify-enrichr", action="store_true",
                        help="用 Enrichr 在线服务交叉验证富集结果（写入 tables/enrichr_check.csv）")
         p.add_argument("--libraries", default="GO_BP,GO_CC,GO_MF,KEGG",

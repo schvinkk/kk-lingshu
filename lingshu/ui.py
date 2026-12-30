@@ -128,6 +128,10 @@ _PAGE = r"""<!doctype html>
       </div>
       <div><label>枢纽基因数</label><input id="npHubN" type="number" value="10"></div>
       <div><label>FDR 阈值</label><input id="npFdr" type="number" step="0.01" value="0.05"></div>
+      <div style="grid-column:1/-1"><label>成分复核选项</label>
+        <label style="font-weight:400"><input type="checkbox" id="npDropReview"> 剔除复核标记成分（严格口径）</label>
+        <label style="font-weight:400"><input type="checkbox" id="npCompareReview"> 双口径对照（全量 + 剔除复核各跑一遍）</label>
+      </div>
       <div style="grid-column:1/-1"><label>富集基因集库</label>
         <label style="font-weight:400"><input type="checkbox" class="npLib" value="GO_BP" checked> GO 生物过程</label>
         <label style="font-weight:400"><input type="checkbox" class="npLib" value="GO_CC" checked> GO 细胞组分</label>
@@ -247,6 +251,8 @@ async function runNP(){
       hub_method: document.getElementById('npHubMethod').value,
       hub_n: +document.getElementById('npHubN').value,
       fdr: +document.getElementById('npFdr').value,
+      drop_review: document.getElementById('npDropReview').checked,
+      compare_review: document.getElementById('npCompareReview').checked,
       libraries: Array.from(document.querySelectorAll('.npLib:checked')).map(x => x.value)
     });
     if(!res.ok){ document.getElementById('resultErr').textContent = res.error || '运行失败'; btn.disabled=false; st.textContent=''; return; }
@@ -472,6 +478,8 @@ class Handler(BaseHTTPRequestHandler):
                     hub_method=str(body.get("hub_method", "mcc")),
                     fdr=float(body.get("fdr", 0.05)),
                     libraries=tuple(body.get("libraries") or ("GO_BP", "GO_CC", "GO_MF", "KEGG")),
+                    drop_review=bool(body.get("drop_review", False)),
+                    compare_review=bool(body.get("compare_review", False)),
                 )
                 res = run_np(opt)
             c = res["ctx"]["counts"]

@@ -108,6 +108,28 @@ def check_pack(
     if no_target:
         warnings.append(f"{len(no_target)} 个成分没有任何有效靶点（例：{', '.join(no_target[:5])}）")
 
+    # 成分可信度复核：按当前阈值通过的成分里，有多少会被人工复核清单标记
+    n_review_flagged = 0
+    _review_cats = ""
+    try:
+        from .np.review import flag_review
+
+        _passed = comp[ob_pass & dl_pass] if have_dl else comp[ob_pass]
+        # 与 np run 口径一致：没有靶点的成分会被 min_targets=1 过滤，不进入活性成分表
+        _passed = _passed[_passed["compound_id"].astype(str).isin(ct_ids)]
+        if len(_passed):
+            _rv = flag_review(_passed)
+            n_review_flagged = int(_rv["review_flag"].sum())
+            if n_review_flagged:
+                _cats = _rv.loc[_rv["review_flag"], "review_reason"].astype(str).str.split("：").str[0].value_counts()
+                _review_cats = "、".join(f"{k} {v}" for k, v in _cats.head(4).items())
+                warnings.append(
+                    f"通过筛选且有靶点的 {len(_passed)} 个成分中有 {n_review_flagged} 个被成分可信度复核清单标记"
+                    f"（{_review_cats}）；np run 会另出 tables/compound_review.csv，严格口径可加 --drop-review"
+                )
+    except Exception as exc:  # 复核失败不影响体检主流程
+        warnings.append(f"成分复核检查跳过：{exc}")
+
     # ---------------- 草药覆盖 ----------------
     herb_names = p.herb_names()
     hc = p.tables.get("herb_compounds")
@@ -163,6 +185,7 @@ def check_pack(
         "n_invalid_genes": invalid_gene,
         "n_empty_genes": empty_gene,
         "n_compounds_without_targets": len(no_target),
+        "n_review_flagged": n_review_flagged,
         "n_empty_herbs": len(empty_herbs),
         "herb_coverage": {str(k): int(v) for k, v in cov.items()},
     }
@@ -205,6 +228,11 @@ def format_qc(res: Dict) -> str:
     lines.append(
         f"  覆盖情况：无靶点成分 {m['n_compounds_without_targets']} 个；无成分药材 {m['n_empty_herbs']} 味"
     )
+    if m.get("n_review_flagged"):
+        lines.append(
+            f"  成分复核：按当前阈值通过的成分中有 {m['n_review_flagged']} 个被复核清单标记"
+            f"（初级代谢物/溶剂/跨药材错配等，见 np run 的 tables/compound_review.csv）"
+        )
     if res["errors"]:
         lines.append("错误：")
         lines += [f"  ✗ {e}" for e in res["errors"]]

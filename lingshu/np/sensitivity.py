@@ -47,6 +47,24 @@ def _jaccard(a: Sequence[str], b: Sequence[str]) -> float:
     return len(sa & sb) / max(len(sa | sb), 1)
 
 
+def build_scenarios(ob: float, dl: float, ppi_score: int) -> List[Tuple[str, float, float, int, bool]]:
+    """敏感性分析的标准场景表：(标签, ob, dl, ppi_score, 是否剔除复核标记成分)。
+
+    "剔除复核成分"是 v0.19.8 起的标准场景：把人工复核清单（初级代谢物/溶剂/跨药材错配）
+    命中的成分整批去掉后重跑，用来回答"结论是不是靠那些可疑成分撑起来的"。
+    """
+    return [
+        (f"基线 OB≥{ob:g}% DL≥{dl:g} · STRING {ppi_score}", ob, dl, ppi_score, False),
+        ("剔除复核成分（成分可信度口径）", ob, dl, ppi_score, True),
+        (f"放宽 OB≥{max(ob - 10, 5):g}%", max(ob - 10, 5), dl, ppi_score, False),
+        (f"放宽 DL≥{max(dl - 0.04, 0.05):g}", ob, round(max(dl - 0.04, 0.05), 2), ppi_score, False),
+        (f"收紧 OB≥{ob + 10:g}%", ob + 10, dl, ppi_score, False),
+        (f"收紧 DL≥{dl + 0.04:g}", ob, round(dl + 0.04, 2), ppi_score, False),
+        (f"PPI 中置信 {ppi_score + 300}", ob, dl, ppi_score + 300, False),
+        (f"PPI 高置信 {min(ppi_score + 500, 900)}", ob, dl, min(ppi_score + 500, 900), False),
+    ]
+
+
 def run_sensitivity(
     pack_name: str,
     herbs: Optional[Sequence[str]],
@@ -88,27 +106,23 @@ def run_sensitivity(
     # 数据包是否提供 DL（SymMap 等来源不提供）：没有 DL 时"放宽/收紧 DL"其实不会筛掉任何成分
     _has_dl = bool("dl" in data.compounds.columns and data.compounds["dl"].notna().any())
 
-    # 场景表：(标签, ob, dl, ppi_score)
-    scenarios = [
-        (f"基线 OB≥{ob:g}% DL≥{dl:g} · STRING {ppi_score}", ob, dl, ppi_score),
-        (f"放宽 OB≥{max(ob - 10, 5):g}%", max(ob - 10, 5), dl, ppi_score),
-        (f"放宽 DL≥{max(dl - 0.04, 0.05):g}", ob, round(max(dl - 0.04, 0.05), 2), ppi_score),
-        (f"收紧 OB≥{ob + 10:g}%", ob + 10, dl, ppi_score),
-        (f"收紧 DL≥{dl + 0.04:g}", ob, round(dl + 0.04, 2), ppi_score),
-        (f"PPI 中置信 {ppi_score + 300}", ob, dl, ppi_score + 300),
-        (f"PPI 高置信 {min(ppi_score + 500, 900)}", ob, dl, min(ppi_score + 500, 900)),
-    ]
+    scenarios = build_scenarios(ob, dl, ppi_score)
 
     rows: List[dict] = []
     base_hubs: List[str] = []
     base_kegg: List[str] = []
-    for i, (label, s_ob, s_dl, s_ppi) in enumerate(scenarios):
+    for i, (label, s_ob, s_dl, s_ppi, s_drop_review) in enumerate(scenarios):
         comps = core.screen_compounds(
             data.compounds, s_ob, s_dl, min_targets=1,
             target_counts=counts_per_compound, keep_missing=True,
         )
+        n_review_dropped = 0
+        if s_drop_review and not comps.empty and "review_flag" in comps.columns:
+            n_review_dropped = int(comps["review_flag"].sum())
+            comps = comps[~comps["review_flag"]].reset_index(drop=True)
         if comps.empty:
             rows.append({"scenario": label, "ob": s_ob, "dl": s_dl, "ppi_score": s_ppi, "note": "",
+                         "n_review_dropped": n_review_dropped,
                          "n_compounds": 0, "n_target_genes": 0, "n_shared": 0,
                          "n_ppi_nodes": 0, "n_ppi_edges": 0, "n_kegg_sig": 0,
                          "hub_top": "", "hub_jaccard": 0.0, "kegg_jaccard": 0.0})
@@ -138,8 +152,14 @@ def run_sensitivity(
         if (not _has_dl) and s_dl != dl:
             _note = (f"本数据包不含 DL 字段（来源未提供），DL 阈值 {s_dl:g} 实际未参与过滤，"
                      f"本场景结果与基线相同")
+        if s_drop_review:
+            _note = (f"剔除 {n_review_dropped} 个被人工复核清单标记的成分（初级代谢物/溶剂/跨药材错配等）后重跑；"
+                     f"这是成分口径变更而非阈值扰动，Top 名单重合度下降属预期，重点看核心通路是否仍居前列"
+                     f"（--compare-review 或 review_compare.md 给出逐条对照）"
+                     if n_review_dropped else "本数据包没有被标记的成分，本场景与基线相同")
         rows.append({
             "scenario": label, "ob": s_ob, "dl": s_dl, "ppi_score": s_ppi, "note": _note,
+            "n_review_dropped": n_review_dropped,
             "n_compounds": int(len(comps)), "n_target_genes": len(tgenes), "n_shared": len(shared),
             "n_ppi_nodes": int(G.number_of_nodes()), "n_ppi_edges": int(G.number_of_edges()),
             "n_kegg_sig": int(len(sig)),
@@ -174,12 +194,12 @@ def run_sensitivity(
         "",
         f"基线：OB ≥ {ob:g}%、DL ≥ {dl:g}、STRING 置信度 {ppi_score}、枢纽基因方法 `{hub_method}`、BH q ≤ {fdr}。",
         "",
-        "| 场景 | 成分 | 成分靶点 | 共同靶点 | PPI 节点 | PPI 边 | 显著 KEGG | 枢纽 Top5 | 枢纽重合 | 通路重合 |",
-        "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
+        "| 场景 | 成分 | 复核剔除 | 成分靶点 | 共同靶点 | PPI 节点 | PPI 边 | 显著 KEGG | 枢纽 Top5 | 枢纽重合 | 通路重合 |",
+        "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
     ]
     for _, r in df.iterrows():
         md.append(
-            f"| {r['scenario']} | {r['n_compounds']} | {r['n_target_genes']} | {r['n_shared']} | "
+            f"| {r['scenario']} | {r['n_compounds']} | {int(r.get('n_review_dropped') or 0)} | {r['n_target_genes']} | {r['n_shared']} | "
             f"{r['n_ppi_nodes']} | {r['n_ppi_edges']} | {r['n_kegg_sig']} | {r['hub_top']} | "
             f"{r['hub_jaccard']:.0%} | {r['kegg_jaccard']:.0%} |"
         )

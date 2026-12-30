@@ -761,3 +761,41 @@ def rx_combo_bar(df: pd.DataFrame, out: str | Path, top: int = 15,
     ax.set_axisbelow(True)
     fig.tight_layout()
     theme.save(fig, out)
+
+
+# --------------------------------------------------------------------------- #
+# 双口径对比（全量 vs 剔除复核成分）
+# --------------------------------------------------------------------------- #
+def review_compare(rows: Sequence[Tuple[str, int, int]], out: str | Path, footer: str = "") -> None:
+    """每个核心指标一对柱：全量口径 vs 剔除复核成分。
+
+    rows: [(指标名, 全量值, 剔除复核值), ...]
+    """
+    theme.setup_style()
+    rows = [(str(k), int(a), int(b)) for k, a, b in rows]
+    if not rows:
+        return
+    ncols = min(4, len(rows))
+    nrows = int(math.ceil(len(rows) / ncols))
+    fig, axes = plt.subplots(nrows, ncols, figsize=(2.55 * ncols + 0.6, 2.5 * nrows + (0.75 if footer else 0.45)))
+    axes = np.atleast_1d(axes).ravel()
+    for ax, (label, a, b) in zip(axes, rows):
+        ax.bar([0, 1], [a, b], width=0.62,
+               color=[theme.PALETTE["navy"], theme.PALETTE["green"]], alpha=0.9)
+        ax.set_xticks([0, 1])
+        ax.set_xticklabels(["全量口径", "剔除复核"], fontsize=7)
+        ax.set_title(label, fontsize=9)
+        top = max(a, b, 1)
+        ax.set_ylim(0, top * 1.30)
+        for x, v in enumerate([a, b]):
+            ax.text(x, v + top * 0.035, f"{v}", ha="center", va="bottom", fontsize=7.2)
+        ax.tick_params(axis="y", labelsize=6.5)
+        ax.grid(axis="y", ls=":", lw=0.5, alpha=0.5)
+        ax.set_axisbelow(True)
+    for ax in axes[len(rows):]:
+        ax.axis("off")
+    if footer:
+        fig.text(0.5, 0.015, footer, ha="center", fontsize=7.5, color="#555555")
+    fig.suptitle("全量口径 vs 剔除复核成分：核心指标对比", fontsize=11)
+    fig.tight_layout(rect=(0, 0.05 if footer else 0.0, 1, 0.95))
+    theme.save(fig, out)
