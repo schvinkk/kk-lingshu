@@ -490,6 +490,10 @@ def run_rx(
     mie: bool = True,
     corr_degree: int = 6,
     penalty_degree: int = 2,
+    normalize_terms: bool = False,
+    liang_grams: Optional[float] = None,
+    herb_aliases: Optional[str | Path] = None,
+    term_overrides: Optional[str | Path] = None,
 ) -> Dict:
     from .rx import core as rxc
 
@@ -498,7 +502,21 @@ def run_rx(
     fig = out / "figures"
     fig.mkdir(exist_ok=True)
 
-    df = rxc.load_formulas(input_path, normalize=normalize_processing)
+    norm_info = None
+    if normalize_terms:
+        from .rx import normalize as rxn
+        norm_info = rxn.normalize_file(
+            input_path, out / "normalization", extra_alias_path=herb_aliases,
+            overrides_path=term_overrides, liang_grams=liang_grams,
+        )
+        nc = norm_info["counts"]
+        log(f"术语规范化：{nc['n_records']} 条记录；匹配率 {nc['match_rate']:.1%}；"
+            f"阻断方剂 {nc['n_blocked_formulas']} 首；待人工复核 {nc['n_needs_review']} 条")
+        df = rxc.load_formulas(norm_info["analysis_path"])
+        if df.empty:
+            raise ValueError("经术语规范化与配伍禁忌拦截后没有可分析的方剂（全部被阻断或为空）")
+    else:
+        df = rxc.load_formulas(input_path, normalize=normalize_processing)
     log(f"读入方剂：{df['formula_id'].nunique()} 首，药物记录 {len(df)} 条")
     dose_stats = rxc.herb_dose_stats(df)
 
@@ -657,6 +675,9 @@ def run_rx(
         "n_core_groups": int(len(core_df)),
         "n_new_formulas": int(len(new_formula_df)),
         "n_dose_herbs": int(len(dose_stats)),
+        **({"n_blocked_formulas": int(norm_info["counts"]["n_blocked_formulas"]),
+            "n_needs_review": int(norm_info["counts"]["n_needs_review"]),
+            "term_match_rate": float(norm_info["counts"]["match_rate"])} if norm_info else {}),
         "n_formula_clusters": int(formula_sim["clusters"]["cluster"].nunique()) if formula_sim else 0,
     }
     ctx = {
@@ -671,12 +692,27 @@ def run_rx(
             "mie": bool(mie),
             "corr_degree": corr_degree,
             "penalty_degree": penalty_degree,
+            "normalize_terms": bool(normalize_terms),
+            "liang_grams": liang_grams,
         },
         "counts": counts,
     }
     top3 = freq.head(3)["herb"].tolist()
+    norm_method = ""
+    if norm_info:
+        nc = norm_info["counts"]
+        norm_method = (
+            f"原始处方先经术语规范化与配伍禁忌筛查：按《中国药典》/《中药学》通行正名归并别名与炮制品"
+            f"（药名归正名、炮制规格单独保留在 processing 列，生熟异用不合并且歧义名不自动选择），"
+            f"原始记录 {nc['n_records']} 条，规范匹配率 {nc['match_rate']:.1%}，待人工复核 {nc['n_needs_review']} 条；"
+            f"剂量仅换算无歧义单位（g/mg/kg/μg），两/钱/分需显式指定折算系数，枚/片/条等非计量单位与区间剂量保留原文不换算。"
+            f"按十八反、十九畏及含马兜铃酸风险药材规则整方拦截，共阻断 {nc['n_blocked_formulas']} 首方剂"
+            f"（不纳入后续统计；审计见 normalization/ 目录），最终纳入分析 {counts['n_formulas']} 首。"
+            f"**本规范化仅用于科研数据清洗，不替代执业药师审方。**\n\n"
+        )
     methods = (
         f"## 资料与方法\n\n"
+        + norm_method +
         f"共纳入方剂 {counts['n_formulas']} 首，涉及药物 {counts['n_herbs']} 味，用药记录 {counts['n_records']} 条，"
         f"平均每首方剂用药 {counts['n_records'] / max(counts['n_formulas'], 1):.1f} 味。"
         f"使用频次最高的药物为{'、'.join(top3)}。\n\n"

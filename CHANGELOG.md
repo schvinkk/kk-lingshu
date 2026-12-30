@@ -2,6 +2,33 @@
 
 本文件记录灵素每个公开版本的变化。版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## v0.12.0 — 2026-12-30
+
+**主题：处方输入与术语标准化（可审计地清洗真实处方）+ 湿实验数据管理（只管理不生成、统计口径透明、异常值人工确认留痕）。**
+
+### 新增 · 处方规范化
+
+- **`lingshu/data/herb_aliases_cn.csv`**（358 条）：炮制名→基原正名（保留炮制标签）、处方异名/地区名、异体俗写；对照内置 190 味药性表，歧义（芍药/术/沙参/二地/二冬/花粉/姜）不自动选择
+- **`lingshu/rx/normalize.py`**：四层归一（字符清洗+`raw_span` 原位置、别名并查集归并、炮制前缀/别名抽取、禁忌拦截）；支持契约输入（`prescription_id/name/herb_name/dose/unit/processing/role/source_book/source_edition/notes`）、旧长表、宽表
+- **剂量解析**：`g/mg/kg/μg` 换算，`ml/L` 不折质量；`两/钱/分` 需显式 `--liang-grams`；非计量单位（枚/片/条/…）与区间剂量保留原文；无单位数字记 `assumed_g`；所有换算写 `dose_note`，绝不静默换算
+- **整方拦截 `ROUTE_BLOCKED_CONTRAINDICATION`**：十八反（乌头类反半夏/瓜蒌/贝母/白蔹/白及；甘草反海藻/京大戟/芫花/甘遂；藜芦反诸参/细辛/赤白芍）、十九畏（9 组）、马兜铃酸风险药材（关木通/广防己/青木香等 13 种）；命中即整方阻断并写 `contraindication_audit.csv`；细辛/朱砂/雄黄/附子/半夏只警告（`safety_warnings.csv`）
+- **CLI**：新增 `lingshu rx normalize`（`--liang-grams --herb-aliases --overrides --fail-on-block`）；`rx run` 与 `study` 新增 `--normalize-terms --liang-grams --herb-aliases --overrides`；`summary.json` 增 `n_blocked_formulas/n_needs_review/term_match_rate`，`methods.md` 自动写规范化方法段
+- **文档 `docs/处方规范化.md`**：输入契约、四层规则、剂量表、十八反十九畏/马兜铃酸来源、输出文件、局限与"不替代执业药师审方"
+- 测试 `tests/test_v12_features.py` 5 条全过；合成契约数据 5 方实测：放行 2、阻断 3（甘草+海藻、附子+半夏、关木通），匹配率 90%
+
+### 新增 · 湿实验数据管理
+
+- **`lingshu/wet.py`** + CLI `lingshu wet validate|review|import|log`：
+  - 项目目录 `raw/`（SHA-256 命名只读副本，同哈希幂等）、`derived/`、`figures/`、`audit_log.jsonl`（追加式事件：`register_raw`/`validate`/`outlier_review`）
+  - **标准曲线**：OLS，`R²`、残差标准差 `s(y/x)=sqrt(SS_res/(n−2))`、`LOD=3.3σ/S`、`LOQ=10σ/S`、残差游程数、残差明细表、标准曲线+残差图；水平 <5、R²<0.99 复核提示
+  - **精密度**：按浓度 n/均值/SD/RSD%；重复性 = 日内自由度加权 pooled SD / 总均值；中间精密度 = 各日日均值 SD / 总均值；>2% 提示
+  - **加样回收率**：可扣样品本底；按水平汇总；均值超出 80–120% 提示
+  - **Grubbs 双侧检验**（n 3–30，α 可调）：只写入 `derived/outliers.csv` 作候选提示，**不自动剔除**（统计表按全部数据计算）；`wet review --outlier --decision keep|exclude --reason` 理由必填，追加 `outlier_reviews.jsonl` 与审计日志；再次 validate 报告保留人工审核记录
+  - **报告 `derived/validation_report.md`**：方法、表、复核提示、人工审核、边界声明（参考阈值非法规判定；不生成/补造实验数据）
+- **文档 `docs/方法学验证.md`**（ICH Q2(R2) 公式、列名、口径、局限）；测试 `tests/test_v12_wet.py` 4 条全过（合成数据，仅测试用）
+
+---
+
 ## v0.11.0 — 2026-12-30
 
 **主题：处方数据挖掘补齐"改进互信息（MIE）→ 核心药组 → 候选新方"链条。**

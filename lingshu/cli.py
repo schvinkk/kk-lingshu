@@ -121,6 +121,10 @@ def cmd_rx(args) -> int:
         mie=not getattr(args, "no_mie", False),
         corr_degree=getattr(args, "corr_degree", 6),
         penalty_degree=getattr(args, "penalty_degree", 2),
+        normalize_terms=getattr(args, "normalize_terms", False),
+        liang_grams=getattr(args, "liang_grams", None),
+        herb_aliases=getattr(args, "herb_aliases", None),
+        term_overrides=getattr(args, "overrides", None),
     )
     if args.json:
         print(json.dumps({"out": str(args.out), "counts": res["counts"]}, ensure_ascii=False))
@@ -135,6 +139,9 @@ def cmd_rx(args) -> int:
         print(f"性味归经    : 匹配 {c['n_attr_herbs']} 味药（属性表可自定义 --herb-properties）；PMI 药对 {c.get('n_pmi_pairs', 0)} 对")
     if c.get("n_mie_pairs"):
         print(f"改进互信息  : {c['n_mie_pairs']} 对药对；核心药组 {c.get('n_core_groups', 0)} 个；候选新方 {c.get('n_new_formulas', 0)} 首")
+    if getattr(args, "normalize_terms", False):
+        print(f"术语规范化  : 匹配率 {c.get('term_match_rate', 0):.1%}；待复核 {c.get('n_needs_review', 0)} 条；"
+              f"阻断方剂 {c.get('n_blocked_formulas', 0)} 首（已排除，见 {Path(args.out) / 'normalization' / 'normalization_report.md'}）")
     print("-" * 52)
     print("高频药物（前 10）:")
     _print_df(res["tables"].get("herb_frequency"), 10)
@@ -164,6 +171,39 @@ def cmd_np_batch(args) -> int:
     print(f"\n{APP_NAME} · 批量网络药理学分析完成")
     _print_df(res["summary"], 30)
     print(f"\n汇总表: {res['summary_path']}")
+    return 0
+
+
+def cmd_rx_normalize(args) -> int:
+    from .rx import normalize as rxn
+
+    res = rxn.normalize_file(
+        input_path=args.input, out_dir=Path(args.out),
+        extra_alias_path=getattr(args, "herb_aliases", None),
+        overrides_path=getattr(args, "overrides", None),
+        liang_grams=getattr(args, "liang_grams", None),
+    )
+    c = res["counts"]
+    if args.json:
+        print(json.dumps({"out": str(args.out), "counts": c, "report": str(res["report"])}, ensure_ascii=False))
+        return (3 if (getattr(args, "fail_on_block", False) and c["n_blocked_formulas"] > 0) else 0)
+    print(f"\n{APP_NAME} · 处方术语规范化完成\n" + "-" * 52)
+    print(f"方剂数      : {c['n_formulas']}（放行 {c['n_pass_formulas']} / 阻断 {c['n_blocked_formulas']}）")
+    print(f"用药记录    : {c['n_records']}    规范匹配率: {c['match_rate']:.1%}    待人工复核: {c['n_needs_review']} 条")
+    print(f"药名匹配    : " + "、".join(f"{k}={v}" for k, v in res["records"]["match_type"].value_counts().items()))
+    print(f"剂量状态    : " + ("、".join(f"{k}={v}" for k, v in res["records"]["dose_status"].value_counts().items())))
+    if c["n_blocked_formulas"]:
+        print(f"⚠ 禁忌阻断  : {c['n_blocked_formulas']} 首（ROUTE_BLOCKED_CONTRAINDICATION，未进入分析输入）")
+        for _, r in res["contraindications"].drop_duplicates("formula_id").head(10).iterrows():
+            print(f"   - {r['formula_name']}（{r['formula_id']}）：{r['rule_detail']} → {r['matched_herbs']}")
+    if c["n_warnings"]:
+        print(f"安全警告    : {c['n_warnings']} 条（见 safety_warnings.csv）")
+    print("-" * 52)
+    print(f"报告        : {res['report']}")
+    print(f"分析输入    : {res['analysis_path']}（已排除阻断方剂）")
+    print(f"审计明细    : {Path(args.out) / 'normalization_audit.csv'}")
+    if getattr(args, "fail_on_block", False) and c["n_blocked_formulas"] > 0:
+        return 3
     return 0
 
 
@@ -254,6 +294,10 @@ def cmd_study(args) -> int:
             manuscript=not args.no_manuscript,
             title=args.title,
             normalize_processing=args.normalize_processing,
+            normalize_terms=args.normalize_terms,
+            liang_grams=args.liang_grams,
+            herb_aliases=args.herb_aliases,
+            term_overrides=args.overrides,
         )
     except (RuntimeError, SystemExit, ValueError, FileNotFoundError) as exc:
         print(f"[错误] {exc}", file=sys.stderr)
@@ -472,6 +516,64 @@ def cmd_data(args) -> int:
     return 1
 
 
+def cmd_wet(args) -> int:
+    from . import wet
+
+    if args.wet_cmd == "validate":
+        res = wet.run_validation(args.project, calibration=args.calibration, precision=args.precision,
+                                 recovery=args.recovery, analyte=args.analyte, alpha=args.alpha)
+        if getattr(args, "json", False):
+            print(json.dumps({
+                "project": str(res["project"]), "report": str(res["report"]),
+                "outliers": int(len(res["outliers_df"])), "review_flags": res["review_flags"],
+                "tables": {k: (v.to_dict(orient="records") if hasattr(v, "to_dict") else v)
+                           for k, v in res["tables"].items()},
+            }, ensure_ascii=False, default=str))
+            return 0
+        print(f"\n{APP_NAME} · 湿实验方法学验证完成\n" + "-" * 52)
+        t = res["tables"]
+        if "slope" in t:
+            print(f"标准曲线    : y = {t['slope']:.6g} x + {t['intercept']:.6g}；R² = {t['r2']:.4f}；"
+                  f"LOD = {('NA' if t['lod'] is None else format(t['lod'], '.4g'))}；LOQ = {('NA' if t['loq'] is None else format(t['loq'], '.4g'))}")
+        if "precision" in t:
+            print(f"精密度      : {len(t['precision'])} 个浓度组；" +
+                  "；".join(f"{r['concentration']:g}: RSD {r['rsd_pct']:.2f}%" for _, r in t["precision"].iterrows()))
+        if "recovery" in t:
+            print(f"回收率      : " + "；".join(f"{r['level']}: {r['mean_recovery_pct']:.1f}% (RSD {r['rsd_pct']:.2f}%)"
+                                              for _, r in t["recovery"].iterrows()))
+        print(f"异常值提示  : {len(res['outliers_df'])} 个（Grubbs，仅提示不剔除；见 derived/outliers.csv）")
+        if res["review_flags"]:
+            print("提示        : " + "；".join(res["review_flags"]))
+        print("-" * 52)
+        print(f"报告        : {res['report']}")
+        print(f"原始数据    : {res['project'] / 'raw'}（只读副本 + SHA-256）")
+        print(f"审计日志    : {res['project'] / 'audit_log.jsonl'}")
+        return 0
+    if args.wet_cmd == "review":
+        rec = wet.review_outlier(args.project, args.outlier, args.decision, args.reason, args.reviewer)
+        if getattr(args, "json", False):
+            print(json.dumps(rec, ensure_ascii=False, default=str))
+            return 0
+        print(f"已记录人工审核：{rec['outlier_id']} → {rec['decision']}（审核人：{rec['reviewer'] or '未填写'}）")
+        print(f"审计日志：{Path(args.project) / 'audit_log.jsonl'}")
+        return 0
+    if args.wet_cmd == "import":
+        rec = wet.register_raw(args.project, args.file, kind=args.kind)
+        print(f"已登记原始文件：{rec['raw_file']}（SHA-256 {rec['sha256'][:16]}…，只读）")
+        return 0
+    if args.wet_cmd == "log":
+        p = Path(args.project) / "audit_log.jsonl"
+        if not p.exists():
+            print(f"未找到审计日志：{p}")
+            return 1
+        lines = p.read_text("utf-8").splitlines()
+        for ln in lines[-args.last:]:
+            ev = json.loads(ln)
+            print(f"{ev.get('time')}  {ev.get('action')}  " + json.dumps({k: v for k, v in ev.items() if k not in ('time', 'action', 'version')}, ensure_ascii=False)[:180])
+        return 0
+    return 1
+
+
 def cmd_doctor(args) -> int:
     """体检：检查网络、关键 API 与缓存状态。"""
     from .cache import cache_dir
@@ -649,7 +751,25 @@ def build_parser() -> argparse.ArgumentParser:
     r.add_argument("--penalty-degree", type=int, default=2,
                    help="改进互信息的惩罚度：药对共现少于该次数时施加联合熵惩罚，核心药组支持数下限（默认 2）")
     r.add_argument("--no-mie", action="store_true", help="跳过改进互信息、核心药组与候选新方")
+    r.add_argument("--normalize-terms", action="store_true",
+                   help="先做术语规范化（别名/炮制/剂量/十八反十九畏/马兜铃酸拦截），再分析；被阻断方剂自动排除")
+    r.add_argument("--liang-grams", type=float, default=None,
+                   help="“两/钱/分”折算系数：1 两 = 多少 g（不填则不换算，保留原文并标 ambiguous）")
+    r.add_argument("--herb-aliases", default=None,
+                   help="追加自定义别名表 CSV（列：alias, canonical[, kind, note]）")
+    r.add_argument("--overrides", default=None,
+                   help="人工修正表 CSV（列：raw_herb, canonical_herb[, processing]）")
     r.set_defaults(func=cmd_rx)
+
+    rn = rx_sub.add_parser("normalize", help="处方术语规范化 + 剂量换算 + 配伍禁忌拦截（只审计不改原文件）")
+    rn.add_argument("--input", required=True, help="处方数据（CSV/XLSX；契约长表/旧长表/宽表）")
+    rn.add_argument("--out", default="./lingshu_terms", help="输出目录")
+    rn.add_argument("--herb-aliases", default=None, help="追加自定义别名表 CSV")
+    rn.add_argument("--overrides", default=None, help="人工修正表 CSV（raw_herb, canonical_herb[, processing]）")
+    rn.add_argument("--liang-grams", type=float, default=None,
+                   help="“两/钱/分”折算系数：1 两 = 多少 g（如汉制约 15.625、市制约 30/50；不填不换算）")
+    rn.add_argument("--fail-on-block", action="store_true", help="有方剂被禁忌规则阻断时以退出码 3 结束")
+    rn.set_defaults(func=cmd_rx_normalize)
 
     rd = rx_sub.add_parser("demo", help="用内置 30 首安神方跑一遍")
     rd.add_argument("--out", default="./lingshu_rx_demo", help="输出目录")
@@ -693,6 +813,11 @@ def build_parser() -> argparse.ArgumentParser:
     st.add_argument("--top-compounds", type=int, default=5)
     st.add_argument("--no-manuscript", action="store_true", help="不生成论文素材包")
     st.add_argument("--normalize-processing", action="store_true", help="处方分析时归一炮制名（炙甘草→甘草 等）")
+    st.add_argument("--normalize-terms", action="store_true",
+                    help="处方分析前做术语规范化+剂量换算+禁忌拦截（阻断方剂自动排除）")
+    st.add_argument("--liang-grams", type=float, default=None, help="两/钱/分折算：1 两 = 多少 g（不填不换算）")
+    st.add_argument("--herb-aliases", default=None, help="追加自定义别名表 CSV")
+    st.add_argument("--overrides", default=None, help="人工修正表 CSV（raw_herb, canonical_herb[, processing]）")
     st.add_argument("--title", default=None, help="研究题目（用于报告与论文草稿）")
     st.add_argument("--out", default="./lingshu_study", help="输出目录")
     st.add_argument("--json", action="store_true")
@@ -747,6 +872,34 @@ def build_parser() -> argparse.ArgumentParser:
     imp.add_argument("--preset", default="auto", choices=["auto", "tcmsp", "batman", "herb", "etcm", "symmap"],
                      help="导出表来源预设（自动识别失败时指定：batman=BATMAN-TCM、herb=HERB、etcm=ETCM、symmap=SymMap）")
     imp.set_defaults(func=cmd_data)
+
+    # --- 湿实验数据管理 ---
+    wt = sub.add_parser("wet", help="湿实验数据管理：原始数据登记(SHA-256)/方法学验证统计/异常值人工审核/审计日志")
+    wt_sub = wt.add_subparsers(dest="wet_cmd", required=True)
+    wv = wt_sub.add_parser("validate", help="方法学验证：线性/LOD/LOQ、精密度、加样回收率、Grubbs 异常值提示")
+    wv.add_argument("--project", required=True, help="项目目录（自动建 raw/derived/figures/audit_log.jsonl）")
+    wv.add_argument("--calibration", default=None, help="标准曲线 CSV/XLSX（列 concentration, response）")
+    wv.add_argument("--precision", default=None, help="精密度 CSV/XLSX（列 concentration, measured[, day]）")
+    wv.add_argument("--recovery", default=None, help="回收率 CSV/XLSX（列 added, found[, sample, level]）")
+    wv.add_argument("--analyte", default="", help="分析物名称（写入报告）")
+    wv.add_argument("--alpha", type=float, default=0.05, help="Grubbs 检验显著性水平（默认 0.05）")
+    wv.set_defaults(func=cmd_wet)
+    wr = wt_sub.add_parser("review", help="人工审核异常值（keep/exclude + 理由，写入审计日志）")
+    wr.add_argument("--project", required=True)
+    wr.add_argument("--outlier", required=True, help="outliers.csv 中的 outlier_id，如 O001")
+    wr.add_argument("--decision", required=True, choices=["keep", "exclude"])
+    wr.add_argument("--reason", required=True, help="人工判断依据（必填）")
+    wr.add_argument("--reviewer", default="", help="审核人")
+    wr.set_defaults(func=cmd_wet)
+    wi = wt_sub.add_parser("import", help="登记任意原始文件（仪器导出/色谱图等）：只读副本 + SHA-256")
+    wi.add_argument("--project", required=True)
+    wi.add_argument("--file", required=True)
+    wi.add_argument("--kind", default="raw", help="文件类别（hplc/谱图/原始记录等）")
+    wi.set_defaults(func=cmd_wet)
+    wl = wt_sub.add_parser("log", help="查看审计日志（最近 N 条）")
+    wl.add_argument("--project", required=True)
+    wl.add_argument("--last", type=int, default=20)
+    wl.set_defaults(func=cmd_wet)
 
     sub.add_parser("doctor", help="检查网络与依赖").set_defaults(func=cmd_doctor)
     return ap

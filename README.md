@@ -34,7 +34,7 @@
 
 ---
 
-## 两个模块
+## 三个模块
 
 ### 1. 网络药理学（`lingshu np`）
 
@@ -61,6 +61,17 @@
         ──► Apriori 关联规则（支持度/置信度/提升度）
         ──► Jaccard 距离 + 层次聚类（药组发现）
         ──► 频次图 / 网络图 / 规则气泡图 / 聚类树 + Excel + 报告
+```
+
+### 3. 湿实验数据管理（`lingshu wet`，v0.12）
+
+```
+标准曲线 / 精密度 / 加样回收率 ──► 原始文件 SHA-256 只读留痕 + 追加式审计日志
+                              ──► OLS 线性 + R² + 残差标准差 + LOD(3.3σ/S) / LOQ(10σ/S) + 残差图
+                              ──► 重复性（日内 pooled SD）与中间精密度（日间）RSD%
+                              ──► 加样回收率（可扣样品本底）
+                              ──► Grubbs 双侧异常值只提示不剔除 → 人工 review（keep/exclude + 理由）入审计
+                              ──► validation_report.md（方法、表、复核提示、局限）
 ```
 
 ---
@@ -147,6 +158,24 @@ lingshu rx run --input ./我的处方.xlsx --out ./rx_out --corr-degree 6 --pena
 - 方法学边界写清楚：本实现为对称归一化的公开实现，**数值与闭源中医传承辅助平台可能不完全相同**；公式、参数、输入输出全部可复现、可审计
 
 详细公式、判读与实测见 [docs/改进互信息与核心药组.md](docs/改进互信息与核心药组.md)。
+
+### 处方输入规范化 + 湿实验数据管理（v0.12）
+
+```bash
+# 处方：术语归一（繁简/别名/炮制/歧义不猜）→ 剂量换算（不静默换算）→ 十八反/十九畏/马兜铃酸整方拦截
+lingshu rx normalize --input ./我的处方.xlsx --out ./norm_out --liang-grams 30
+lingshu rx run --input ./我的处方.xlsx --out ./rx_out --normalize-terms --liang-grams 30
+
+# 湿实验：原始数据登记（SHA-256、只读）→ 线性/LOD/LOQ、精密度、回收率 → Grubbs 提示 → 人工审核留痕
+lingshu wet validate --project ./wet_proj --calibration 标准曲线.csv --precision 精密度.xlsx --recovery 回收率.csv --analyte 黄芪甲苷
+lingshu wet review --project ./wet_proj --outlier O001 --decision exclude --reason "进样瓶破损，复测替代" --reviewer 张三
+```
+
+- **术语规范化（`lingshu/rx/normalize.py` + `lingshu/data/herb_aliases_cn.csv`，358 条）**：字符清洗（繁简/全半角/煎服注记，保留 `raw_span` 原位置）→ 别名归并（异名/俗写/炮制名，歧义如 `芍药`、`术`、`生地熟地` 不猜并标 `needs_review`）→ 炮制规格单独保留（不丢炮制信息、生熟不合）→ **整方拦截**：十八反、十九畏、马兜铃酸风险药材命中即 `blocked` 不得进入分析并生成 `contraindication_audit.csv`；细辛/朱砂/雄黄/附子/半夏只警告。剂量 `g/mg/kg` 直接换算，`两/钱/分` 需显式 `--liang-grams`，`枚/片/条/枚` 与区间剂量保留原文不换算；所有换算写 `dose_note`。输出 `normalized_records.csv / normalization_audit.csv / contraindication_audit.csv / safety_warnings.csv / blocked_formulas.csv / analysis_input.csv / normalization_report.md`。`rx run --normalize-terms` 自动只分析放行方，`counts` 多 `n_blocked_formulas / n_needs_review / term_match_rate`
+- **湿实验模块（`lingshu/wet.py`）**：`wet validate` 三表（标准曲线/精密度/回收率）至少一项；ICH Q2(R2) 口径 OLS、`s(y/x)=sqrt(SS_res/(n−2))`、`LOD=3.3σ/S`、`LOQ=10σ/S`；精密度给出重复性（日内自由度加权 pooled SD）与日间 RSD%；回收率可扣本底；每组 Grubbs 双侧（n 3–30）候选异常值写 `derived/outliers.csv` **只提示不剔除**；`wet review` 必须填 `keep/exclude` + 理由，追加进 `audit_log.jsonl` 与 `outlier_reviews.jsonl`；原始文件进 `raw/` 只读副本带 SHA-256；报告 `derived/validation_report.md` + 标准曲线/残差图 `figures/calibration_curve.*`
+- **诚实边界**：不会生成或补造实验数据；接受标准（R²≥0.99、RSD≤2%、回收率 80–120%）仅为参考提示；不替代执业药师审方；不提供机构级 RBAC/电子签名
+
+详细文档：[docs/处方规范化.md](docs/处方规范化.md) · [docs/方法学验证.md](docs/方法学验证.md)。
 
 ### 用自己的数据
 
@@ -308,7 +337,8 @@ lingshu --json np demo --disease "diabetic nephropathy" --out ./out
 - [x] v0.9 数据体检 `np check` + 多药归属 `herb_compounds.csv` + 基因名标准化 + KEGG hsa 编号补全
 - [x] v0.10 一键全流程 `study` + 网络邻近度 `np proximity` + 性味归经组合（PCCMM）+ STRING 单次 POST 修复
 - [x] v0.11 处方改进互信息（MIE）关联度 + 核心药组（MIE 团枚举）+ 候选新方 + MIE 关联网络图
-- [ ] 下一步：与 TCMNPAS / HerbiV / BATMAN-TCM 2.0 的更多网络邻近度/反向网络药理学对照，处方数据挖掘的互信息熵与复杂熵聚类补充
+- [x] v0.12 处方术语规范化/剂量换算/十八反十九畏与马兜铃酸整方拦截 + 湿实验数据管理（原始数据 SHA-256、方法学统计、Grubbs 异常值人工审核、审计日志）
+- [ ] 下一步：与 TCMNPAS / HerbiV / BATMAN-TCM 2.0 的更多网络邻近度/反向网络药理学对照；处方数据挖掘的复杂熵聚类补充；古籍知识发现、证据分级与端到端科研工作流
 
 各版本变化见 [CHANGELOG.md](CHANGELOG.md)。
 

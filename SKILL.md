@@ -1,6 +1,6 @@
 ---
 name: lingshu
-description: 中药网络药理学（成分-靶点-通路）与中药处方分析（频次/关联规则/聚类/共现网络）的开源分析引擎。当用户要求做网络药理学分析、复现某篇中药网络药理学论文的流程、从药材/复方/药对出发找潜在靶点与通路、或做中医处方用药规律数据挖掘（频次统计、Apriori 关联规则、聚类、共现网络）并需要出版级图表时使用。
+description: 中药网络药理学（成分-靶点-通路）、中药处方分析（频次/关联规则/聚类/共现网络）与湿实验方法学验证统计的开源分析引擎。当用户要求做网络药理学分析、复现某篇中药网络药理学论文的流程、从药材/复方/药对出发找潜在靶点与通路、或做中医处方用药规律数据挖掘（频次统计、Apriori 关联规则、聚类、共现网络）并需要出版级图表时使用。
 ---
 
 # 灵素 Lingshu —— 中药网络药理学与处方分析
@@ -93,6 +93,34 @@ lingshu rx run --input formulas.csv --out ./rx_out --corr-degree 6 --penalty-deg
 - `new_formulas.csv`：new_formula_id、n_herbs、herbs、source_groups、source_herbs、mean_mie、min_mie、max_jaccard_existing、nearest_formula；配对要求互不重叠、合并方内所有药对 MIE>0、不与任何原有方剂完全相同、按药集去重、每个核心药组最多用一次。
 - **回答口径**：MIE 是"对称 min-熵归一化"实现，数值可能与闭源中医传承辅助平台的"改进互信息"不完全一致，但可复现、可审计；候选新方是假说，**不能直接作为临床处方**，必须提示验证。
 - 若用户提到"中医传承辅助平台的核心组合/新方"，要说明：本工具用 MIE 图剪枝 + 团枚举近似核心组合、核心药组配对近似新方，流程可比，但闭源平台算法未公开，不能承诺逐条一致。
+
+## 处方术语规范化与禁忌拦截（v0.12）
+
+```bash
+# 先只规范化、人工审查，再分析；或一步到位
+lingshu rx normalize --input 我的处方.xlsx --out ./norm_out --liang-grams 30
+lingshu --json rx run --input 处方.csv --out ./rx_out --normalize-terms --liang-grams 30
+```
+
+- 输入契约：`prescription_id/prescription_name/herb_name/dose/unit/processing/role/source_book/source_edition/notes`（也兼容旧长表/宽表）。输出 7 个文件在 `out/` 或 `rx_out/normalization/`：`normalized_records.csv`（逐味原词→正名→炮制→剂量换算+`raw_span`+`needs_review`）、`normalization_audit.csv`、`contraindication_audit.csv`、`safety_warnings.csv`、`blocked_formulas.csv`、`analysis_input.csv`、`normalization_report.md`。
+- 别名/炮制词典 358 条：`--herb-aliases` 追加自定义，`--overrides` 人工逐条确认（`raw_herb,canonical_herb[,processing]`，优先级最高）；歧义（芍药/术/沙参/二地/二冬/花粉/姜）不猜，标 `ambiguous` 待确认；未收录不丢弃，标 `unmatched`。
+- 剂量：`g/mg/kg/μg` 换算；`ml/L` 不折质量；`两/钱/分` **必须显式** `--liang-grams N`（如 30 或 15），否则保留原文；`枚/片/条/…` 与区间剂量保留原文；无单位数字记 `assumed_g` 并注明。绝不静默换算。
+- **整方拦截**：十八反、十九畏、马兜铃酸风险药材（关木通/广防己/青木香等）命中 → 整方 `blocked`，不得进入分析，审计单 `action=ROUTE_BLOCKED_CONTRAINDICATION`；细辛/朱砂/雄黄/附子/半夏仅警告。`rx run --normalize-terms` 自动只用 `analysis_input.csv` 放行方，`counts` 加 `n_blocked_formulas/n_needs_review/term_match_rate`。
+- 回答口径：规范化结果必须提醒研究者复核 `needs_review` 与 `unmatched` 行；本模块**不替代执业药师审方**，不能宣称处方"合法/可用"。详见 `docs/处方规范化.md`。
+
+## 湿实验数据管理（v0.12）
+
+```bash
+lingshu wet validate --project ./wet_proj --calibration 标曲.csv --precision 精密度.csv --recovery 回收率.csv --analyte 黄芪甲苷
+lingshu wet review --project ./wet_proj --outlier O001 --decision exclude --reason "进样瓶破损，复测替代" --reviewer 张三
+lingshu wet import --project ./wet_proj --file 谱图.pdf --kind hplc   # 任意原始文件只读登记
+lingshu wet log --project ./wet_proj --last 20
+```
+
+- 列名：标曲 `concentration/响应(area/response)`；精密度 `concentration, measured[, day]`；回收率 `added, found[, sample, level]`。
+- 统计：OLS + `R²` + `s(y/x)`（自由度 n−2）+ `LOD=3.3σ/S` + `LOQ=10σ/S`；精密度输出总 RSD、日内 pooled 重复性 RSD、日间 RSD；回收率可扣本底 `(测得−本底)/加入×100`；每组 Grubbs 双侧（n 3–30）候选异常值只提示**不剔除**；`wet review` 必填 `--reason`，审计不可变追加。
+- 产物：`raw/`（SHA-256 只读副本）、`derived/validation_report.md`、`outliers.csv`、`outlier_reviews.jsonl`、`calibration_residuals.csv`、`precision_summary.csv`、`recovery_summary.csv`、`figures/calibration_curve.*`、`audit_log.jsonl`。
+- **红线**：只管理/统计用户导入的真实数据，**不生成、不补造实验数据**；示例/测试数据均为合成；阈值提示（R²≥0.99、RSD≤2%、回收率 80–120%）仅供参考，是否合格按方法标准；无 RBAC/电子签名。详见 `docs/方法学验证.md`。
 
 ## 敏感性分析 / 分子对接准备
 

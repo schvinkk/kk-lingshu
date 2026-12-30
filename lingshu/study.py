@@ -50,6 +50,10 @@ def run_study(
     title: Optional[str] = None,
     normalize_processing: bool = False,
     herb_properties: Optional[str] = None,
+    normalize_terms: bool = False,
+    liang_grams: Optional[float] = None,
+    herb_aliases: Optional[str] = None,
+    term_overrides: Optional[str] = None,
 ) -> Dict:
     """运行完整研究工作流。返回步骤状态、各输出路径与关键数字。"""
     out = Path(out)
@@ -76,11 +80,15 @@ def run_study(
                 input_path=rx_input, out=rx_out,
                 title=(title + " · 处方用药规律") if title else "中药处方用药规律分析报告",
                 normalize_processing=normalize_processing, herb_properties=herb_properties,
+                normalize_terms=normalize_terms, liang_grams=liang_grams,
+                herb_aliases=herb_aliases, term_overrides=term_overrides,
             )
             rx_counts = rres["counts"]
             _record(
                 "处方分析", "完成",
-                f"方剂 {rx_counts['n_formulas']} 首 / 药物 {rx_counts['n_herbs']} 味 / 规则 {rx_counts['n_rules']} 条",
+                f"方剂 {rx_counts['n_formulas']} 首 / 药物 {rx_counts['n_herbs']} 味 / 规则 {rx_counts['n_rules']} 条"
+                + (f"（术语规范化排除阻断方剂 {rx_counts.get('n_blocked_formulas', 0)} 首）"
+                   if normalize_terms else ""),
                 rx_out,
             )
         except Exception as exc:  # 处方分析失败不阻断网络药理学主线
