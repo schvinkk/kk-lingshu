@@ -21,8 +21,8 @@ type: software
 license: MIT
 version: "0.19.8"
 date-released: "2026-12-30"
-url: "https://github.com/schvinkk/lingshu"
-repository-code: "https://github.com/schvinkk/lingshu"
+url: "https://github.com/schvinkk/kk-lingshu"
+repository-code: "https://github.com/schvinkk/kk-lingshu"
 keywords:
   - 中药
   - 网络药理学

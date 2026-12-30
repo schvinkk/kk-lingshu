@@ -57,7 +57,7 @@ _PAGE = r"""<!doctype html>
   h1{font-size:26px;margin:0 0 4px}
   .sub{color:var(--sub);margin-bottom:22px}
   .tabs{display:flex;gap:8px;margin-bottom:16px}
-  .tab{padding:9px 18px;border-radius:10px 10px 0 0;border:1px solid var(--line);background:#fff;cursor:pointer;font-size:14px}
+  .tab{padding:9px 18px;border-radius:10px 10px 0 0;border:1px solid var(--line);background:#fff;color:var(--ink);cursor:pointer;font-size:14px}
   .tab.on{background:var(--accent);color:#fff;border-color:var(--accent)}
   .card{background:#fff;border:1px solid var(--line);border-radius:12px;padding:20px 22px;margin-bottom:16px}
   .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px}

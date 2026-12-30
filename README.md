@@ -3,8 +3,8 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/schvinkk/lingshu/actions/workflows/ci.yml"><img src="https://github.com/schvinkk/lingshu/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
-  <a href="https://github.com/schvinkk/lingshu/releases"><img src="https://img.shields.io/github/v/release/schvinkk/lingshu?color=0f766e" alt="release"></a>
+  <a href="https://github.com/schvinkk/kk-lingshu/actions/workflows/ci.yml"><img src="https://github.com/schvinkk/kk-lingshu/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="https://github.com/schvinkk/kk-lingshu/releases"><img src="https://img.shields.io/github/v/release/schvinkk/kk-lingshu?color=0f766e" alt="release"></a>
   <img src="https://img.shields.io/badge/license-MIT-0f766e.svg" alt="MIT License">
   <img src="https://img.shields.io/badge/python-3.9%2B-3776ab.svg" alt="Python 3.9+">
 </p>
@@ -110,11 +110,21 @@
 
 ---
 
+### 本地网页界面（`lingshu ui`）
+
+不想敲命令时，运行 `lingshu ui` 打开零依赖本地网页界面：三个页签分别是网络药理学、处方分析与对接结果解析，数据与运行结果只保存在本机。
+
+![灵素 Lingshu 本地网页界面](docs/assets/ui-home.png)
+
+跑完 `lingshu np demo` 会生成可离线打开的 HTML 报告（含 KPI、韦恩图、PPI / 富集图、方法学与溯源清单），并同步导出可编辑 Word 与 Excel：
+
+![灵素 Lingshu 示例分析报告](docs/assets/report-preview.png)
+
 ## 快速开始
 
 ```bash
-git clone https://github.com/schvinkk/lingshu.git
-cd lingshu
+git clone https://github.com/schvinkk/kk-lingshu.git
+cd kk-lingshu
 pip install -e .
 
 # 体检：确认 STRING / ChEMBL / Open Targets / 基因集库是否可达
@@ -433,7 +443,7 @@ lingshu --json np demo --disease "diabetic nephropathy" --out ./out
   title  = {Lingshu: an open-source, reproducible engine for TCM network pharmacology and prescription analysis},
   author = {Lingshu contributors},
   year   = {2026},
-  url    = {https://github.com/schvinkk/lingshu}
+  url    = {https://github.com/schvinkk/kk-lingshu}
 }
 ```
 
@@ -469,6 +479,15 @@ lingshu --json np demo --disease "diabetic nephropathy" --out ./out
 - 发现数据源改版、接口不可用 → 开 Issue，附 `lingshu doctor` 输出
 - 有自己课题组的 TCMSP 导出表想做成数据包 → 欢迎 PR 到 `lingshu/data/`
 - 想加算法（新的拓扑指标、新的富集库）→ 先开 Issue 讨论公式，再写代码
+
+## 安全与隐私
+
+- **本地优先**：`lingshu` 命令行与 `lingshu ui` 都在本机运行，不上传处方、疾病基因列表或湿实验原始数据；仅在需要时访问公开数据源（STRING / ChEMBL / Open Targets / SymMap 等）。
+- **可审计**：每次运行生成 `run_manifest.json`，记录参数、数据源 URL、抓取时间与输出文件 SHA-256；报告与清单不会写入任何账号密码或 API Key。
+- **数据合规**：仅使用公开接口与用户自有数据，不绕过登录墙、不重新分发受限数据库；临床与用药结论必须经人工审核与实验验证。
+- **漏洞报告**：请不要在公开 Issue 中粘贴未发表数据、真实样本信息或可直接利用的 PoC；报告方式、支持版本与密钥处理约定见 [SECURITY.md](SECURITY.md)。
+
+---
 
 ## 许可证与免责
 

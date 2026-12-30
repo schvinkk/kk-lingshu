@@ -42,8 +42,8 @@ manuscript = ["python-docx>=1.0"]
 lingshu = "lingshu.cli:main"
 
 [project.urls]
-Homepage = "https://github.com/schvinkk/lingshu"
-Documentation = "https://github.com/schvinkk/lingshu/tree/main/docs"
+Homepage = "https://github.com/schvinkk/kk-lingshu"
+Documentation = "https://github.com/schvinkk/kk-lingshu/tree/main/docs"
 
 [tool.setuptools.packages.find]
 include = ["lingshu*"]
