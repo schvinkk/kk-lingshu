@@ -2,6 +2,38 @@
 
 本文件记录灵素每个公开版本的变化。版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## v0.10.0 — 2026-12-30
+
+**主题：一键全流程、网络邻近度、药性组合（PCCMM），以及两个数据正确性修复。**
+
+### 新增
+
+- **一键全流程 `lingshu study`**（`lingshu/study.py`）
+  - 一条命令依次执行：处方分析（给了 `--rx-input`）→ 网络药理学 → 参数敏感性（`--skip-sensitivity` 可关）→ 网络邻近度（`--proximity`）→ 分子对接准备（`--dock`，加 `--run-vina` 时真实执行并解析）→ 论文素材包（`--no-manuscript` 可关）
+  - 输出 `study_summary.md`（步骤状态表、核心数字、交付文件导航、下一步建议）与 `study_manifest.json`（全部参数、步骤、输出）
+  - 新增 `--disease-targets`（透传 `np run` 的疾病靶点数）等参数；单步失败写入汇总但不中断其余步骤（网络药理学失败除外）
+  - 实测（/tmp 联网跑 demo 包 + 30 首安神方 + dock）：处方 30 首/规则 207 条 → 网络药理学 11 成分/50 共同靶点/50 节点 414 边/GO 500 条/KEGG 107 条 → 敏感性 7 档 → 对接 25 对（TP53-6GGC、AKT1-1UNQ、NFKB1-8TQD、STAT3-6NJS、HIF1A-6GMR）→ 论文素材 15 图 15 表，全程约 1 分 20 秒
+- **网络邻近度 `lingshu np proximity`**（`lingshu/np/proximity.py`）
+  - 依据 Guney et al., *Nat Commun* 2016：STRING PPI（无向无权）上计算平均最近距离 `d(A,B)`、集合内间距 `d(A,A)/d(B,B)`、分离度 `s = d(A,B) − [d(A,A)+d(B,B)]/2`，随机置换默认 1000 次（种子 42）给出 z 分数与经验 p 值（显著邻近 z≤−1.645 且 p≤0.05；显著分离 z≥1.645 且 p≤0.05）
+  - 同时给重合靶点超几何检验（默认背景 20000 基因，可 `--universe-size`）与富集倍数
+  - **方法学保护**：当疾病靶点占诱导网络节点 > 50% 时，置换零分布会被疾病集合主导（z 虚高成假性分离），自动标记 `design_limited=true`，结论写为“方法学受限”，不输出显著邻近/分离，并在报告顶部给出重要提示；用户可用 `--ppi-edges` 传完整 PPI 边表，或缩小疾病靶点集合后重跑
+  - 输入支持 `--run <np输出>` 或 `--herb-targets` + `--disease-genes`；产出 `proximity.csv`、`proximity_null.csv`、`proximity_ppi_edges.csv`、`network_proximity.md`、`proximity_manifest.json`、`figures/proximity_null_d_ab.*`、`figures/proximity_null_separation.*`（png/pdf/svg）
+  - 实测（demo 输出）：A=173、B=1200、重合 50、网络 1331 节点/39076 边；超几何富集 4.82 倍；由于疾病靶点占 90.2% 正确触发“方法学受限”而非误报“显著分离”
+- **处方药性组合（PCCMM）统计**（`rx/core.py::attribute_combos` + `plots.rx_combo_bar`）
+  - 拆分药性/药味（`split_property_tokens`），统计 `性-味` 与 `性-味-归经` 两类组合的**方剂层面覆盖率**，输出 `tables/herb_attr_combos.csv` 与 `figures/08_attr_combos.png|pdf|svg`，并写入报告、方法学段落与 Excel
+  - 实测 30 首安神方共 70 个组合：辛-温 26/30（86.7%）、甘-平 25/30（83.3%）、甘-温 23/30（76.7%）；甘-平-心 25/30、甘-平-脾 23/30
+- **文档**：新增 `docs/一键工作流与网络邻近度.md`（用法、公式、实测数字、方法学限制）；更新 `README.md`、`SKILL.md`、`docs/处方分析.md`
+
+### 修复（数据正确性与健壮性）
+
+- **STRING PPI 抓取漏掉跨批互作边**：`string.network` 原先按 90 个基因一批分别 GET `/tsv/network`，批与批之间的边全部丢失（真实复方共同靶点 >90 时 PPI 不完整）。现优先**单次 POST** 提交全部基因（≤2000 个标识符；实测 1331 个基因一次返回 39076 条边），仅超限或 POST 失败时回退分批 GET
+- **STRING 置信度归一错 1000 倍**：`/tsv/network` 的 `score` 本身为 0–1（如 0.746），旧代码 `score_norm = score / 1000` 得到 0.000746；现 0–1 直接使用、仅 >1 时除以 1000；`np/core.py::build_ppi` 缺失 `score_norm` 时同样按此规则处理
+- **STRING 版本解析**：`string.version()` 改为返回版本号（`12.5`）而不是 `stable_address` URL
+- **全孤立节点网络图除零**：`plots.network` 在 `dmax=0`（无任何边）时 `ZeroDivisionError`，现兜底为 1，可正常输出孤立节点网络图（使用 `--disease-genes` 小列表时曾触发）
+- 新增 `tests/test_v10_features.py` 5 条（STRING 单次 POST 与 score_norm、合成网络邻近度+CLI、设计受限标记、PCCMM 属性组合与 rx 流程、study 一键全流程离线打桩）；全套测试 76 条全绿
+
+---
+
 ## v0.9.0 — 2026-12-30
 
 **主题：夯实数据基础——数据体检、多药归属、基因名标准化、KEGG 通路编号。**

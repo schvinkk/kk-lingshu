@@ -219,6 +219,59 @@ def cmd_manuscript(args) -> int:
     return 0
 
 
+def cmd_study(args) -> int:
+    from .study import run_study
+
+    herbs = _herbs(args.herbs) if args.herbs else []
+    try:
+        res = run_study(
+            pack=args.pack,
+            herbs=herbs,
+            disease=args.disease,
+            out=args.out,
+            rx_input=args.rx_input,
+            disease_genes=args.disease_genes,
+            disease_merge=args.disease_merge,
+            disease_max_targets=args.disease_targets,
+            ob=args.ob,
+            dl=args.dl,
+            ppi_score=args.ppi_score,
+            fdr=args.fdr,
+            hub_method=args.hub_method,
+            hub_n=args.hub_n,
+            sensitivity=not args.skip_sensitivity,
+            proximity=args.proximity,
+            proximity_permutations=args.proximity_permutations,
+            dock=args.dock,
+            run_vina=args.run_vina,
+            top_genes=args.top_genes,
+            top_compounds=args.top_compounds,
+            manuscript=not args.no_manuscript,
+            title=args.title,
+            normalize_processing=args.normalize_processing,
+        )
+    except (RuntimeError, SystemExit, ValueError, FileNotFoundError) as exc:
+        print(f"[错误] {exc}", file=sys.stderr)
+        return 1
+    if args.json:
+        print(json.dumps({
+            "out": str(res["out"]),
+            "steps": res["steps"],
+            "outputs": res["outputs"],
+            "summary_md": str(res["summary_md"]),
+            "manifest": str(res["manifest"]),
+        }, ensure_ascii=False))
+        return 0
+    print(f"\n{APP_NAME} · 一键工作流完成")
+    print("-" * 52)
+    for st in res["steps"]:
+        print(f"  [{st['status']}] {st['step']}: {st['detail']}")
+    print("-" * 52)
+    print(f"汇总说明: {res['summary_md']}")
+    print(f"结果目录: {res['out']}")
+    return 0
+
+
 def cmd_rx_to_np(args) -> int:
     from .datasets import load_pack
     from .pipeline import run_np_batch
@@ -342,6 +395,46 @@ def cmd_np_dock_analyze(args) -> int:
     if cols:
         _print_df(df[cols].head(20), 20)
     print(f"\n结果表  : {res['results_path']}\n报告    : {res['report_path']}\n图目录  : {res['out_dir'] / 'interactions'}")
+    return 0
+
+
+def cmd_np_proximity(args) -> int:
+    from .np.proximity import run_proximity
+
+    res = run_proximity(
+        out=args.out,
+        run_dir=args.run,
+        herb_targets_file=args.herb_targets,
+        disease_gene_files=args.disease_genes,
+        ppi_edges=args.ppi_edges,
+        ppi_score=args.ppi_score,
+        permutations=args.permutations,
+        seed=args.seed,
+        disease_merge=args.disease_merge,
+        universe_size=args.universe_size,
+    )
+    sm = res["summary"]
+    if args.json:
+        print(json.dumps({"out": str(res["out"]), "summary": sm,
+                          "table": str(res["table_path"]), "report": str(res["report"])},
+                         ensure_ascii=False))
+        return 0
+    print(f"\n{APP_NAME} · 网络邻近度分析完成")
+    print("-" * 52)
+    print(f"药材靶点 {sm['n_herb_targets']} 个；疾病靶点 {sm['n_disease_targets']} 个；重合 {sm['n_overlap']} 个")
+    print(f"PPI 网络：{sm['n_network_nodes']} 节点 / {sm['n_network_edges']} 边")
+    print(f"平均最近距离 d(A,B) = {sm['d_ab']}（随机 {sm['null_mean_d_ab']} ± {sm['null_sd_d_ab']}）"
+          f"  z = {sm['z_d_ab']}  p = {sm['p_d_ab']}")
+    print(f"分离度 s = {sm['separation']}（随机 {sm['null_mean_separation']} ± {sm['null_sd_separation']}）"
+          f"  z = {sm['z_separation']}  p = {sm['p_separation']}")
+    _op = sm.get("overlap_hypergeom_p")
+    _op_s = ("NA" if _op is None else (f"{_op:.2e}" if float(_op) < 1e-4 else f"{float(_op):.4f}"))
+    print(f"重合靶点 {sm['n_overlap']}：超几何 p = {_op_s}，富集倍数 {sm['overlap_fold_enrichment']}")
+    if sm.get("design_limited"):
+        print(f"注意：疾病靶点占网络节点 {sm['disease_coverage'] * 100:.1f}%，置换检验零分布失真，"
+              "请勿引用 z/p，优先看超几何检验或缩小疾病靶点集合后重跑")
+    print(f"结论：{sm['interpretation']}")
+    print(f"\n结果表: {res['table_path']}\n报告  : {res['report']}")
     return 0
 
 
@@ -515,6 +608,21 @@ def build_parser() -> argparse.ArgumentParser:
     da.add_argument("--json", action="store_true")
     da.set_defaults(func=cmd_np_dock_analyze)
 
+    px = np_sub.add_parser("proximity", help="网络邻近度：药材靶点与疾病靶点在 PPI 网络上是否显著靠近（置换检验）")
+    px.add_argument("--run", default=None, help="网络药理学结果目录（读取 compound_targets.csv 与 disease_targets.csv）")
+    px.add_argument("--herb-targets", default=None, help="药材/成分靶点基因文件（txt/csv/xlsx，配 --disease-genes 使用）")
+    px.add_argument("--disease-genes", nargs="+", default=None, help="疾病靶点基因文件（可多个）")
+    px.add_argument("--disease-merge", choices=["union", "intersection"], default="union")
+    px.add_argument("--ppi-edges", default=None, help="本地 PPI 边表 CSV（列 preferredName_A/preferredName_B 或 source/target）")
+    px.add_argument("--ppi-score", type=int, default=DEFAULTS.ppi_score, help="STRING 置信度阈值 ×1000（默认 400）")
+    px.add_argument("--permutations", type=int, default=1000, help="随机置换次数（默认 1000）")
+    px.add_argument("--seed", type=int, default=42, help="随机种子（默认 42）")
+    px.add_argument("--universe-size", type=int, default=20000,
+                    help="重合靶点超几何检验的背景基因数（默认 20000，约人类蛋白编码基因数）")
+    px.add_argument("--out", default="./lingshu_proximity", help="输出目录")
+    px.add_argument("--json", action="store_true")
+    px.set_defaults(func=cmd_np_proximity)
+
     # --- 处方分析 ---
     rx = sub.add_parser("rx", help="中药处方分析（频次/关联规则/聚类/共现网络）")
     rx_sub = rx.add_subparsers(dest="rx_cmd", required=True)
@@ -544,6 +652,38 @@ def build_parser() -> argparse.ArgumentParser:
     rd.add_argument("--herb-properties", default=None, help="同 rx run")
     rd.add_argument("--normalize-processing", action="store_true", help="同 rx run")
     rd.set_defaults(func=cmd_rx_demo)
+
+    # --- 一键全流程 ---
+    st = sub.add_parser("study", help="一键全流程：网络药理学 (+处方分析+敏感性+对接准备+论文素材包) 一条命令出全套")
+    st.add_argument("--pack", default="demo_huangqi_danshen", help="数据包名或目录")
+    st.add_argument("--herbs", default="", help="药材中文名，逗号分隔（默认整包）")
+    st.add_argument("--disease", default="diabetic nephropathy", help="疾病名（Open Targets 可解析）或中文描述")
+    st.add_argument("--rx-input", default=None, help="可选：处方数据文件（csv/xlsx），同时做处方分析并汇入论文素材")
+    st.add_argument("--disease-genes", nargs="+", default=None, help="自备疾病基因列表文件（txt/csv/xlsx，可多个）")
+    st.add_argument("--disease-merge", choices=["union", "intersection"], default="union")
+    st.add_argument("--disease-targets", type=int, default=1200,
+                    help="在线检索时保留的疾病靶点数（默认 1200，按 Open Targets 评分排序；调小可降低网络邻近度的抽样偏差）")
+    st.add_argument("--ob", type=float, default=DEFAULTS.ob_cutoff)
+    st.add_argument("--dl", type=float, default=DEFAULTS.dl_cutoff)
+    st.add_argument("--ppi-score", type=int, default=DEFAULTS.ppi_score)
+    st.add_argument("--fdr", type=float, default=DEFAULTS.fdr_alpha)
+    st.add_argument("--hub-method", default="mcc", choices=[
+        "mcc", "mnc", "dmnc", "epc", "degree", "betweenness", "bottleneck",
+        "closeness", "eccentricity", "radiality", "stress", "clustering", "consensus"])
+    st.add_argument("--hub-n", type=int, default=DEFAULTS.hub_top_n)
+    st.add_argument("--skip-sensitivity", action="store_true", help="跳过参数敏感性分析（更快）")
+    st.add_argument("--proximity", action="store_true", help="加做网络邻近度分析（Guney 2016，置换检验）")
+    st.add_argument("--proximity-permutations", type=int, default=1000, help="网络邻近度置换次数（默认 1000）")
+    st.add_argument("--dock", action="store_true", help="同时准备分子对接输入（配合 --run-vina 可实际执行）")
+    st.add_argument("--run-vina", action="store_true", help="--dock 时若本机有 vina/obabel 则实际执行对接")
+    st.add_argument("--top-genes", type=int, default=5)
+    st.add_argument("--top-compounds", type=int, default=5)
+    st.add_argument("--no-manuscript", action="store_true", help="不生成论文素材包")
+    st.add_argument("--normalize-processing", action="store_true", help="处方分析时归一炮制名（炙甘草→甘草 等）")
+    st.add_argument("--title", default=None, help="研究题目（用于报告与论文草稿）")
+    st.add_argument("--out", default="./lingshu_study", help="输出目录")
+    st.add_argument("--json", action="store_true")
+    st.set_defaults(func=cmd_study)
 
     # --- 本地 Web 界面 ---
     tn = rx_sub.add_parser("to-np", help="联动：把处方高频药对/核心药组转成网络药理学批量任务")

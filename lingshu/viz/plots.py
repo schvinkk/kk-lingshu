@@ -182,6 +182,8 @@ def network(
 
     deg = dict(G.degree())
     dmax = max(deg.values()) if deg else 1
+    if not dmax:
+        dmax = 1  # 全孤立节点图（无边）时避免除零
     nodes = list(G.nodes())
     sizes = [min_size + (max_size - min_size) * (deg[v] / dmax) ** 0.85 for v in nodes]
     xs = [pos[v][0] for v in nodes]
@@ -692,5 +694,70 @@ def similarity_heatmap(matrix, clusters, out: str | Path,
     cb = fig.colorbar(im, ax=ax, fraction=0.045, pad=0.03)
     cb.set_label("Jaccard 相似度", fontsize=8)
     cb.ax.tick_params(labelsize=7)
+    fig.tight_layout()
+    theme.save(fig, out)
+
+
+# --------------------------------------------------------------------------- #
+# 网络邻近度零分布图
+# --------------------------------------------------------------------------- #
+def proximity_null_plot(
+    null_values: Sequence[float],
+    observed: float,
+    out: str | Path,
+    xlabel: str = "统计量",
+    title: str = "随机置换零分布",
+    obs_label: str = "观测值",
+) -> None:
+    """随机置换零分布直方图 + 观测值标线（网络邻近度 z/p 的可视化依据）。"""
+    theme.setup_style()
+    vals = np.asarray([v for v in null_values if np.isfinite(v)], dtype=float)
+    fig, ax = plt.subplots(figsize=(5.4, 3.5))
+    if vals.size:
+        ax.hist(vals, bins=min(40, max(10, int(np.sqrt(vals.size)))), color=theme.PALETTE["grey"],
+                alpha=0.75, edgecolor="white", linewidth=0.4, density=True)
+    if np.isfinite(observed):
+        ax.axvline(observed, color=theme.PALETTE["red"], lw=1.8, ls="-")
+        ymax = ax.get_ylim()[1] if ax.get_ylim()[1] > 0 else 1.0
+        ax.annotate(f"{obs_label} = {observed:.3f}", xy=(observed, ymax * 0.92),
+                    xytext=(6, 0), textcoords="offset points", fontsize=8,
+                    color=theme.PALETTE["red"], va="top")
+    ax.set_xlabel(xlabel, fontsize=8.5)
+    ax.set_ylabel("概率密度", fontsize=8.5)
+    ax.set_title(title, fontsize=10)
+    ax.grid(axis="y", ls=":", lw=0.5, alpha=0.5)
+    ax.set_axisbelow(True)
+    fig.tight_layout()
+    theme.save(fig, out)
+
+
+# --------------------------------------------------------------------------- #
+# 性味归经组合（PCCMM）条形图
+# --------------------------------------------------------------------------- #
+def rx_combo_bar(df: pd.DataFrame, out: str | Path, top: int = 15,
+                 title: str = "高频性-味-归经组合（方剂覆盖率）") -> None:
+    """性味归经组合的方剂覆盖数横向条形图（优先画 性-味-归经，不足时退回 性-味）。"""
+    theme.setup_style()
+    if df is None or df.empty:
+        return
+    sub = df[df["dimension"] == "性-味-归经"] if (df["dimension"] == "性-味-归经").any() else df
+    d = sub.head(top).iloc[::-1]
+    if d.empty:
+        return
+    fig, ax = plt.subplots(figsize=(5.8, 0.32 * len(d) + 1.5))
+    ax.barh(range(len(d)), d["n_formulas"].values.astype(float),
+            color=theme.PALETTE["navy"], alpha=0.85, height=0.66)
+    ax.set_yticks(range(len(d)))
+    ax.set_yticklabels(d["combo"].astype(str), fontsize=8)
+    maxv = float(d["n_formulas"].max()) if len(d) else 1.0
+    for i, (nf, freq) in enumerate(zip(d["n_formulas"].values, d["formula_freq"].values)):
+        ax.text(float(nf) + maxv * 0.015, i, f"{int(nf)} 首（{float(freq) * 100:.1f}%）",
+                va="center", fontsize=6.8, color="#555555")
+    ax.set_xlim(0, maxv * 1.35 if maxv > 0 else 1)
+    ax.set_xlabel("含该属性组合的方剂数", fontsize=8.5)
+    if title:
+        ax.set_title(title, fontsize=10)
+    ax.grid(axis="x", ls=":", lw=0.5, alpha=0.5)
+    ax.set_axisbelow(True)
     fig.tight_layout()
     theme.save(fig, out)

@@ -500,6 +500,109 @@ def attribute_stats(df: pd.DataFrame, herbs: pd.DataFrame) -> pd.DataFrame:
 
 
 # --------------------------------------------------------------------------- #
+# 性-味-归经组合（PCCMM：中药药性组合）统计
+# --------------------------------------------------------------------------- #
+_NATURE_TOKENS = {
+    "寒", "微寒", "大寒", "热", "微热", "大热", "温", "微温", "大温",
+    "凉", "微凉", "大凉", "平",
+}
+
+
+def split_property_tokens(raw) -> Tuple[List[str], List[str]]:
+    """把 "甘、微苦、微温" 拆成 (性=[微温], 味=[甘, 微苦])。
+
+    判别规则：以 寒/热/温/凉 结尾或等于"平"的是药性，其余（辛甘酸苦咸淡涩及"微X"）是药味。
+    """
+    natures: List[str] = []
+    flavors: List[str] = []
+    if not isinstance(raw, str):
+        return natures, flavors
+    for tok in raw.replace("，", "、").replace(",", "、").split("、"):
+        t = tok.strip()
+        if not t or t.lower() == "nan":
+            continue
+        if t in _NATURE_TOKENS or t[-1] in "寒热温凉":
+            natures.append(t)
+        else:
+            flavors.append(t)
+    return list(dict.fromkeys(natures)), list(dict.fromkeys(flavors))
+
+
+def attribute_combos(df: pd.DataFrame, herbs: pd.DataFrame, top: int = 40) -> pd.DataFrame:
+    """性味归经组合（PCCMM 思路）的方剂层面统计。
+
+    对每味已匹配属性的药物拆出 性/味/归经，生成两类组合：
+    - ``性-味``（如 甘-温）：药性与药味的搭配；
+    - ``性-味-归经``（如 甘-温-脾）：药性-药味-归经的完整属性组合（PCCMM）。
+
+    统计口径为**方剂层面**：某首方中只要含有该组合的药物即计 1 次（避免大方剂重复计数），
+    同时给出方剂频率、药物使用频次合计与代表药物。
+    """
+    if df is None or df.empty or herbs is None or herbs.empty:
+        return pd.DataFrame(columns=["dimension", "combo", "n_herbs", "n_formulas",
+                                     "formula_freq", "herb_freq", "herbs"])
+    key = "herb_cn" if "herb_cn" in herbs.columns else "herb"
+    attrs = herbs.drop_duplicates(key).set_index(key)
+    n_formulas = int(df["formula_id"].nunique())
+    if n_formulas == 0:
+        return pd.DataFrame(columns=["dimension", "combo", "n_herbs", "n_formulas",
+                                     "formula_freq", "herb_freq", "herbs"])
+    herb_freq = herb_frequency(df).set_index("herb")["count"].to_dict()
+    f_sets = df.groupby("formula_id")["herb"].apply(set).to_dict()
+
+    # combo -> {"herbs": set, "formulas": set}
+    buckets: Dict[Tuple[str, str], Dict[str, set]] = {}
+    for h in df["herb"].dropna().unique():
+        if h not in attrs.index:
+            continue
+        row = attrs.loc[h]
+        natures, flavors = split_property_tokens(row.get("properties"))
+        meridian_raw = row.get("meridian")
+        meridians = []
+        if isinstance(meridian_raw, str):
+            meridians = [m.strip() for m in meridian_raw.replace("，", "、").replace(",", "、").split("、")
+                         if m.strip() and m.strip().lower() != "nan"]
+        if not natures or not flavors:
+            continue
+        combos: List[Tuple[str, str]] = []
+        for f in flavors:
+            for n in natures:
+                combos.append(("性-味", f"{f}-{n}"))
+                for m in meridians:
+                    combos.append(("性-味-归经", f"{f}-{n}-{m}"))
+        # 同药去重
+        for dim, combo in dict.fromkeys(combos):
+            b = buckets.setdefault((dim, combo), {"herbs": set(), "formulas": set()})
+            b["herbs"].add(h)
+
+    if not buckets:
+        return pd.DataFrame(columns=["dimension", "combo", "n_herbs", "n_formulas",
+                                     "formula_freq", "herb_freq", "herbs"])
+
+    # 方剂层面匹配：对每首方直接看它的药集合是否与组合的药物集合相交
+    formula_herbs = {fid: set(hs) for fid, hs in f_sets.items()}
+    rows = []
+    for (dim, combo), b in buckets.items():
+        hset = b["herbs"]
+        n_f = sum(1 for hs in formula_herbs.values() if hs & hset)
+        herbs_sorted = sorted(hset, key=lambda h: (-int(herb_freq.get(h, 0)), h))
+        rows.append({
+            "dimension": dim,
+            "combo": combo,
+            "n_herbs": len(hset),
+            "n_formulas": int(n_f),
+            "formula_freq": round(n_f / n_formulas, 4),
+            "herb_freq": int(sum(int(herb_freq.get(h, 0)) for h in hset)),
+            "herbs": "、".join(herbs_sorted[:8]),
+        })
+    out = pd.DataFrame(rows).sort_values(
+        ["dimension", "n_formulas", "herb_freq", "n_herbs"], ascending=[True, False, False, False]
+    )
+    out = out.groupby("dimension", group_keys=False).head(top).reset_index(drop=True)
+    return out
+
+
+# --------------------------------------------------------------------------- #
 # 复杂网络：社团发现（Louvain）与 k-core
 # --------------------------------------------------------------------------- #
 def communities(G, seed: int = 42, min_size: int = 3) -> pd.DataFrame:

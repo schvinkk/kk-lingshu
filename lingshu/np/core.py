@@ -115,8 +115,10 @@ def build_ppi(edges: pd.DataFrame, nodes: Optional[Iterable[str]] = None):
         a, b = str(r["preferredName_A"]), str(r["preferredName_B"])
         w = float(r.get("score_norm", np.nan))
         if np.isnan(w):
-            w = float(r.get("score", 0)) / 1000.0
-        G.add_edge(a, b, weight=w, score=float(r.get("score", w * 1000)))
+            sc = float(r.get("score", 0) or 0)
+            w = sc / 1000.0 if sc > 1.0 else sc
+        sc = float(r.get("score", w if w <= 1.0 else w * 1000))
+        G.add_edge(a, b, weight=w, score=sc)
     return G
 
 

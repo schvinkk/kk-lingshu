@@ -528,6 +528,11 @@ def run_rx(
     except Exception as exc:
         log(f"PMI 计算跳过：{exc}")
         pmi_df = pd.DataFrame()
+    try:
+        attr_combos = rxc.attribute_combos(df, props, top=40) if n_attr_herbs else pd.DataFrame()
+    except Exception as exc:
+        log(f"性味归经组合统计跳过：{exc}")
+        attr_combos = pd.DataFrame()
 
     clusters = pd.DataFrame()
     try:
@@ -566,6 +571,8 @@ def run_rx(
     plots.rx_rules_scatter(rules, fig / "03_association_rules", top=30)
     if not attr_stats.empty:
         plots.rx_attribute_panels(attr_stats, fig / "05_herb_attributes", title="高频药物性味归经分布")
+    if not attr_combos.empty:
+        plots.rx_combo_bar(attr_combos, fig / "08_attr_combos")
 
     freq_items = rxc.apriori(rxc.transactions(df), min_support=min_support, max_len=3)
     pairs = freq_items.get(2, pd.DataFrame())
@@ -581,6 +588,7 @@ def run_rx(
         "communities": comm,
         "k_core": cores,
         "herb_attributes": attr_stats,
+        "herb_attr_combos": attr_combos,
         "herb_pmi": pmi_df,
         "herb_dose": dose_stats,
         **({"formula_clusters": formula_sim["clusters"],
@@ -596,6 +604,8 @@ def run_rx(
     }
     if not attr_stats.empty:
         figures["05_herb_attributes"] = fig / "05_herb_attributes.png"
+    if not attr_combos.empty:
+        figures["08_attr_combos"] = fig / "08_attr_combos.png"
     if formula_sim is not None and formula_sim["linkage"] is not None:
         figures["06_formula_clusters"] = fig / "06_formula_clusters.png"
         figures["07_formula_similarity"] = fig / "07_formula_similarity.png"
@@ -610,6 +620,7 @@ def run_rx(
         "n_communities": int(comm.loc[comm["community"] > 0, "community"].nunique()) if not comm.empty else 0,
         "modularity": comm.attrs.get("modularity") if hasattr(comm, "attrs") else None,
         "n_attr_herbs": n_attr_herbs,
+        "n_attr_combos": int(len(attr_combos)),
         "n_pmi_pairs": int(len(pmi_df)),
         "n_dose_herbs": int(len(dose_stats)),
         "n_formula_clusters": int(formula_sim["clusters"]["cluster"].nunique()) if formula_sim else 0,
@@ -648,6 +659,8 @@ def run_rx(
            f"对性味、归经、功效分类做频次加权统计。\n\n" if n_attr_herbs else "")
         + (f"采用点互信息 PMI = log2[P(a,b)/(P(a)P(b))] 与归一化 NPMI 度量药对关联强度，"
            f"共计算 {int(len(pmi_df))} 对（PMI>0 提示协同用药倾向）。\n" if len(pmi_df) else "")
+        + (f"借鉴中药药性组合（PCCMM）思路，将每味药拆分为性、味、归经，统计\"性-味\"与\"性-味-归经\"组合的方剂覆盖率，"
+           f"共得到 {int(len(attr_combos))} 个组合（按方剂数排序保留前列）。\n" if len(attr_combos) else "")
         + (f"对方中包含剂量信息的 {int(len(dose_stats))} 味药统计平均/中位剂量（克）。\n" if len(dose_stats) else "")
         + (f"以 Jaccard 相似度（1−距离）度量方剂之间组成相似性，average linkage 层次聚类，"
            f"以距离阈值 {formula_sim['threshold']}（相似度 ≥ {1 - formula_sim['threshold']:.1f}）切树，"
@@ -667,6 +680,7 @@ def run_rx(
             "03_association_rules": "图 3　关联规则分布（气泡=提升度）",
             "04_cluster_dendrogram": "图 4　高频药物聚类树",
             **({"05_herb_attributes": "图 5　高频药物性味归经分布"} if not attr_stats.empty else {}),
+            **({"08_attr_combos": "图 8　高频性-味-归经组合（PCCMM，方剂覆盖率）"} if not attr_combos.empty else {}),
             **({"06_formula_clusters": "图 6　方剂聚类树（类方识别）",
                 "07_formula_similarity": "图 7　方剂 Jaccard 相似度矩阵（按类方簇排序）"} if formula_sim is not None and formula_sim["linkage"] is not None else {}),
         },
@@ -674,6 +688,7 @@ def run_rx(
                 "frequent_pairs": tables["frequent_pairs"], "communities": tables["communities"],
                 "k_core": tables["k_core"],
                 **({"herb_attributes": tables["herb_attributes"]} if not attr_stats.empty else {}),
+                **({"herb_attr_combos": tables["herb_attr_combos"]} if not attr_combos.empty else {}),
                 **({"herb_pmi": tables["herb_pmi"]} if len(pmi_df) else {}),
                 **({"herb_dose": tables["herb_dose"]} if len(dose_stats) else {}),
                 **({"formula_clusters": tables["formula_clusters"],

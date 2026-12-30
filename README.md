@@ -1,6 +1,6 @@
 # 灵素 Lingshu
 
-**开源的中药网络药理学 + 中药处方分析引擎 —— 为 AI 而生，为论文而做。**
+**开源的中药网络药理学 + 中药处方分析引擎 —— 可复现、可审计、可发表，为严谨的中医药科研而做。**
 
 <p align="center">
   <b>一条命令，从"某某药对治某某病"到可投稿的图、表、方法学段落和可复现的溯源清单。</b>
@@ -28,7 +28,7 @@
 | 审稿人问"换个阈值结论还成立吗" | `lingshu np sensitivity` 七档扰动 + 重合度定量表 |
 | 对接前的找结构、定口袋、下配体 3D 构象又慢又容易抄错 | `lingshu np dock` 自动出 UniProt→PDB→Vina 配置与脚本 |
 | 不知道研究符不符合《网络药理学评价方法指南》 | 每次运行自动生成 `合规自检.md`（SCM 0061—2021 逐项对照） |
-| AI 助手只能"聊"，不能真的跑分析 | 提供 `--json` 机器接口 + `SKILL.md`，任何支持技能调用的 Agent 可直接调用 |
+| 命令行、网页、脚本各一套，难以互相复用 | 同一套引擎支持命令行、本地网页界面、`--json` 机器接口与 `SKILL.md` 说明，便于批处理与自动化调用 |
 
 **它不是"预测平台"，是一台可审计的分析引擎。** 结论仍然是计算预测，必须实验验证——这一点我们写在报告首页，不藏在附录。
 
@@ -113,6 +113,26 @@ lingshu np dock --run ./out --out ./dock_out
 
 跑完打开 `out/report.html`，就是一份可以直接看、可以直接摘的完整报告。
 
+### 一键全流程 + 网络邻近度 + 药性组合（v0.10）
+
+```bash
+# 一条命令做完：处方分析(可选) → 网络药理学 → 参数敏感性 → 分子对接准备(可选) → 论文素材包
+lingshu study --pack ./my_pack --herbs 黄芪,丹参 \
+  --disease "diabetic nephropathy" --rx-input ./我的处方.xlsx \
+  --proximity --dock --out ./study
+
+# 也可单独跑：网络邻近度（Guney 2016 方法：PPI 上最近距离 + 随机置换 z / p）
+lingshu np proximity --run ./out --out ./proximity --permutations 1000
+```
+
+- `study/study_summary.md`：步骤状态、核心数字、文件导航与下一步建议（给 AI / 给自己看都行）
+- `proximity/network_proximity.md` + `proximity.csv` + 零分布图：药材靶点与疾病靶点是否在 PPI 网络上显著靠近
+- 处方分析新增 **性-味 / 性-味-归经组合（PCCMM）** 方剂覆盖率：`rx_out/tables/herb_attr_combos.csv`、`figures/08_attr_combos.*`
+- 修复 STRING PPI 抓取：改为**单次 POST** 提交全部基因（原先 90 个一批会漏掉跨批互作边），并修正置信度归一（`score_norm` 不再错除以 1000）
+- 修复全孤立节点网络绘图除零；`plot.network` 在 0 边图下也能正常出图
+
+详细用法、公式、实测数字与方法学限制见 [docs/一键工作流与网络邻近度.md](docs/一键工作流与网络邻近度.md)。
+
 ### 用自己的数据
 
 ```bash
@@ -181,7 +201,7 @@ out/
 | 疾病靶点（备选） | GeneCards / OMIM / TTD / DisGeNET | 用户导出 → `--disease-genes` | 避免依赖需要授权的接口 |
 | PPI | **STRING** | REST API，免密钥 | 置信度阈值可调（默认 0.4 = medium） |
 | 功能富集 | **GO 2023 / KEGG 2021 / Reactome 2022** | Enrichr 基因集库 + 本地超几何 | 统计量由本工具计算，背景集显式 |
-| 分子对接（规划中） | AutoDock Vina / PDB | 本地 | 只生成输入文件与打分汇总，不代替人判断 |
+| 分子对接 | AutoDock Vina / RCSB PDB / PubChem | 本地 | 自动选受体结构、定口袋、下配体、生成 Vina 配置与脚本；结果解析出结合能表与 2D 相互作用图 |
 
 **证据等级说明**：TCMSP 的靶点是"预测靶点"，ChEMBL 的是"实测活性"。两者不能混着说。`compounds.csv` 里 `evidence` 列会写明每个成分靶点的来源，论文方法学段落也会自动区分。
 
@@ -265,9 +285,14 @@ lingshu --json np demo --disease "diabetic nephropathy" --out ./out
 - [x] v0.1 网络药理学全流程 + 处方分析 + 出版级绘图 + 溯源清单
 - [x] v0.2 cytoHubba 全套 12 项指标 + consensus 投票 + 批量分析 + 多疾病基因文件 + 本地网页界面
 - [x] v0.3 参数敏感性分析 + 分子对接输入准备（UniProt→PDB→Vina）+ SCM 0061—2021 合规自检 + 处方社团发现/k-core
-- [ ] v0.4 数据包市场：ETCM / SymMap / HERB / BATMAN-TCM 官方导出适配器
-- [ ] v0.4 对接结果解析：结合能汇总表 + 相互作用 2D 图（需读 Vina 输出）
-- [ ] v0.4 孟德尔随机化 / 单细胞验证模块（把"预测"往"证据"推一步）
+- [x] v0.4 对接结果解析（结合能汇总 + 2D 相互作用图）+ 处方性味归经/PMI + Reactome 富集 + 数据导入预设
+- [x] v0.5 真实处方脏数据兼容（宽表/GBK/炮制名归一）+ 处方体检 `rx check` + 剂量统计
+- [x] v0.6 方剂相似度/类方聚类 + 对接亲和力热图 + 网页界面三页签
+- [x] v0.7 处方 → 网络药理学联动 `rx to-np` + 对接调度/续跑 + 方剂相似度热图
+- [x] v0.8 论文素材包 `lingshu manuscript`（中文草稿 md/docx + BibTeX + 图表副本）
+- [x] v0.9 数据体检 `np check` + 多药归属 `herb_compounds.csv` + 基因名标准化 + KEGG hsa 编号补全
+- [x] v0.10 一键全流程 `study` + 网络邻近度 `np proximity` + 性味归经组合（PCCMM）+ STRING 单次 POST 修复
+- [ ] 下一步：与 TCMNPAS / HerbiV / BATMAN-TCM 2.0 的更多网络邻近度/反向网络药理学对照，处方数据挖掘的互信息熵与复杂熵聚类补充
 
 各版本变化见 [CHANGELOG.md](CHANGELOG.md)。
 

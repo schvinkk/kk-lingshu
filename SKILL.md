@@ -22,6 +22,22 @@ lingshu doctor          # 或 pip show lingshu 确认已安装
 ```
 若显示 `command not found`：`pip install -e <仓库路径>`。若某组件 `FAIL`，按提示处理（多为网络受限），并**明确告知用户**哪一步降级了。
 
+## 一键全流程（首选入口，v0.10 起）
+
+用户只说"帮我做黄芪-丹参治糖尿病肾病的网络药理学，顺便把处方也分析了，出论文素材"时，**优先用 `study`**，一条命令跑完并统一落盘：
+
+```bash
+lingshu --json study \
+  --pack <数据包> --herbs 黄芪,丹参 --disease "diabetic nephropathy" \
+  --rx-input <可选：处方 csv/xlsx> \
+  --out ./study
+```
+
+- 依次执行：处方分析（给了 `--rx-input` 才做）→ 网络药理学 `np run` → 参数敏感性 `np sensitivity` → 分子对接准备 `np dock`（加 `--dock`）→ 论文素材包 `manuscript`，最后写 `study_summary.md`（步骤状态、核心数字、文件导航、下一步建议）与 `study_manifest.json`
+- 输出结构：`study/rx/`、`study/np/`、`study/sensitivity/`、`study/dock/`、`study/manuscript/`、`study/study_summary.md`、`study/study_manifest.json`
+- 常用开关：`--skip-sensitivity`（赶时间）、`--dock`（加做对接输入准备）、`--run-vina`（本机有 vina/obabel 时真实对接）、`--no-manuscript`、`--disease-genes file1 file2`（自备疾病靶点，替代/优先于 Open Targets）、`--hub-method consensus`
+- `study` 失败时先看 `study_summary.md` 里哪一步标为"失败"，再单独重跑那一步命令
+
 ## 网络药理学标准调用
 
 ```bash
@@ -65,7 +81,7 @@ lingshu --json rx demo --out ./rx_out        # 没数据时用内置 30 首安�
 lingshu rx check --input formulas.xlsx        # 实践第一步：处方数据体检（看药名/剂量/属性匹配）
 ```
 真实处方导出兼容：宽表（列头=药名，单元格=剂量如 `30`/`15g`/`3枚`）、长表（`黄芪30g`、`炙甘草（先煎）6g`、独立 `dose/剂量` 列）、GBK/UTF-8 编码；有剂量时输出 `tables/herb_dose.csv`；`--normalize-processing` 可把炮制名归一到原药材（炙甘草→甘草 等）。
-处方产物除频次/规则/聚类/共现/社团/k-core 外，还含 **性味归经统计**（`tables/herb_attributes.csv` + `figures/05_herb_attributes`；内置 190 味属性表，可用 `--herb-properties` 换自定义表）、**药对 PMI/NPMI**（`tables/herb_pmi.csv`）、**方剂相似度/类方聚类**（`tables/formula_clusters.csv`、`tables/similar_formulas.csv`、`figures/06_formula_clusters`）与（有剂量时）**剂量统计**（`tables/herb_dose.csv`）。
+处方产物除频次/规则/聚类/共现/社团/k-core 外，还含 **性味归经统计**（`tables/herb_attributes.csv` + `figures/05_herb_attributes`；内置 190 味属性表，可用 `--herb-properties` 换自定义表）、**药对 PMI/NPMI**（`tables/herb_pmi.csv`）、**性-味 / 性-味-归经组合（PCCMM）方剂覆盖率**（`tables/herb_attr_combos.csv` + `figures/08_attr_combos`）、**方剂相似度/类方聚类**（`tables/formula_clusters.csv`、`tables/similar_formulas.csv`、`figures/06_formula_clusters`）与（有剂量时）**剂量统计**（`tables/herb_dose.csv`）。
 
 ## 敏感性分析 / 分子对接准备
 
@@ -75,9 +91,11 @@ lingshu --json np dock --run ./out --out ./dock_out --top-genes 5 --top-compound
 lingshu --json np dock-analyze --dir ./dock_out          # 对接结果：亲和力表 + 残基接触 + 2D 相互作用图 + 报告
 lingshu rx to-np --rx-run ./rx_out --pack <包> --disease "失眠" --out ./rx2np  # 处方药对/核心药组 → 网络药理学批量任务（--spec-only 只出表）
 lingshu np check --pack ./my_pack                          # 数据体检：成分/靶点/覆盖率/阈值通过率
+lingshu np proximity --run ./out --out ./proximity         # 网络邻近度：药材靶点与疾病靶点在 PPI 上是否显著靠近（Guney 2016，置换检验）
 lingshu manuscript --np ./np_out --rx ./rx_out --dock ./dock_out --out ./manuscript  # 论文素材包：中文草稿(md/docx)+BibTeX+图表副本
 ```
 - `sensitivity` 输出七档阈值扰动的共同靶点/PPI/显著 KEGG 与 Jaccard 重合度（对应 SCM 0061—2021 B3.4.2）
+- `proximity` 读取 `--run` 目录的 `tables/compound_targets.csv` 与 `tables/disease_targets.csv`，用 STRING 网络（单次 POST 取全量边）计算平均最近距离 d(A,B)、集合内间距 d(A,A)/d(B,B)、分离度 s = d(A,B) − [d(A,A)+d(B,B)]/2，并做 1000 次随机置换给出 z 分数与经验 p 值（默认种子 42）；输出 `proximity.csv`、`proximity_null.csv`、`network_proximity.md`、`figures/proximity_null_*.png|pdf|svg`、`proximity_manifest.json`。z ≤ −1.645 且 p ≤ 0.05 判为显著邻近，z ≥ 1.645 且 p ≤ 0.05 判为显著分离；也可用 `--herb-targets` + `--disease-genes` 独立跑，或用 `--ppi-edges` 传本地边表离线复算
 - `dock` 生成 Vina 输入与脚本（receptor PDB、配体 SDF、config、run_dock.sh）；装好 `obabel`（openbabel-wheel）与 `vina`（pip install vina，兼容 Python API）时加 `--run-vina` 会真实对接；**没有实际对接就不要给结合能数字**
 - `dock-analyze` 读取 `*_out.pdbqt` / `*_log.txt`，输出 `analysis/docking_results.csv`、`analysis/docking_report.md`、`analysis/interactions/<GENE>__<CID>.png|pdf|svg`（接触阈值：氢键 3.5 Å、疏水 4.0 Å、卤键 3.5 Å、离子 4.0 Å、范德华 4.0 Å；自动排除水/共晶配体）
 - 每次 `np run/demo` 会生成 `合规自检.md`，交付时提醒用户看
@@ -113,6 +131,9 @@ lingshu data import --files ingredients.xlsx targets.xlsx --source TCMSP --out .
 - `dock_out/docking/analysis/`：`docking_results.csv`、`docking_report.md`、`interactions/*.png|pdf|svg`、`affinity_heatmap.png|pdf|svg`
 - `out/cytoscape/*` —— SIF/节点/边/GraphML，供 Cytoscape 复核
 - `out/run_manifest.json` —— 数据源、参数、版本、时间
+- `study/study_summary.md`、`study/study_manifest.json` —— 一键全流程的步骤状态、核心数字与文件导航
+- `proximity/proximity.csv`、`proximity/network_proximity.md`、`proximity/proximity_manifest.json` —— 网络邻近度结果表、中文报告与方法参数
+- `rx_out/tables/herb_attr_combos.csv`、`rx_out/figures/08_attr_combos.*` —— 性-味 与 性-味-归经 组合（PCCMM）方剂覆盖率
 
 ## 硬性规则
 
@@ -130,5 +151,8 @@ lingshu data import --files ingredients.xlsx targets.xlsx --source TCMSP --out .
 - "能不能加分子对接" → `np dock` 准备 + `--run-vina` 对接（需装 vina/obabel）+ `np dock-analyze` 出表出图；未实际跑出结果时不要给结合能数字。
 - "枢纽基因想换别的指标 / 想多指标投票" → `--hub-method degree` / `--hub-method consensus`。
 - "想一次跑很多组" → `np batch`（见上）。
+- "帮我一条命令全做完 / 出论文素材" → `lingshu study`（见上）；交付时先让用户看 `study_summary.md`
+- "药材靶点和疾病靶点在网络上靠不近 / 有没有网络邻近性" → `lingshu np proximity --run <np输出目录> --out <目录>`，解释时强调这是拓扑预测、不能替代实验，且可达覆盖率低时要谨慎
+- "处方里的性味归经组合有什么规律 / PCCMM" → 直接读 `rx_out/tables/herb_attr_combos.csv`（`dimension` 为 `性-味` 或 `性-味-归经`，`n_formulas`/`formula_freq` 是方剂层面覆盖率）
 - "和 XX 软件结果不一样" → 先核对数据版本（TCMSP 年份）、阈值、背景集，再谈算法；参考 `docs/复现与对照.md`（里有 MNC ±1、Stress ×2、EcCentricity 取倒数等已知口径差）。
 - "我要投英文期刊" → 交付 `methods_en.md`，图注用英文，标签保留拉丁学名 + 中文。

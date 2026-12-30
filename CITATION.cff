@@ -7,13 +7,14 @@ abstract: >
   PPI 网络拓扑与枢纽基因识别（cytoHubba 全套 12 项指标 + consensus 投票 + MCODE）、GO/KEGG 富集（超几何 + BH）、
   成分-靶点-通路网络，并输出出版级图、表、方法学段落与可复现溯源清单；
   (2) 中药处方分析：药物频次、共现网络、Apriori 关联规则、Jaccard 层次聚类；
-  另支持多组批量分析（np batch）、多疾病基因文件合并、参数敏感性分析（np sensitivity）、
+  另支持一键全流程（study）、多组批量分析（np batch）、多疾病基因文件合并、参数敏感性分析（np sensitivity）、
+  网络邻近度分析（np proximity，Guney 2016 方法，含置换检验与方法学失真保护）、性味归经组合（PCCMM）、
   分子对接输入准备（np dock）、SCM 0061—2021 合规自检与本地网页界面（lingshu ui）。
   所有数据来自公开、免密钥接口，不绕过任何登录墙，不重新分发第三方数据库内容。
 type: software
 license: MIT
-version: "0.9.0"
-date-released: "2026-12-29"
+version: "0.10.0"
+date-released: "2026-12-30"
 url: "https://github.com/schvinkk/lingshu"
 repository-code: "https://github.com/schvinkk/lingshu"
 keywords:
