@@ -175,7 +175,7 @@ lingshu wet review --project ./wet_proj --outlier O001 --decision exclude --reas
 - **湿实验模块（`lingshu/wet.py`）**：`wet validate` 三表（标准曲线/精密度/回收率）至少一项；ICH Q2(R2) 口径 OLS、`s(y/x)=sqrt(SS_res/(n−2))`、`LOD=3.3σ/S`、`LOQ=10σ/S`；精密度给出重复性（日内自由度加权 pooled SD）与日间 RSD%；回收率可扣本底；每组 Grubbs 双侧（n 3–30）候选异常值写 `derived/outliers.csv` **只提示不剔除**；`wet review` 必须填 `keep/exclude` + 理由，追加进 `audit_log.jsonl` 与 `outlier_reviews.jsonl`；原始文件进 `raw/` 只读副本带 SHA-256；报告 `derived/validation_report.md` + 标准曲线/残差图 `figures/calibration_curve.*`
 - **诚实边界**：不会生成或补造实验数据；接受标准（R²≥0.99、RSD≤2%、回收率 80–120%）仅为参考提示；不替代执业药师审方；不提供机构级 RBAC/电子签名
 
-详细文档：[docs/处方规范化.md](docs/处方规范化.md) · [docs/方法学验证.md](docs/方法学验证.md)。
+详细文档：[docs/处方规范化.md](docs/处方规范化.md) · [docs/方法学验证.md](docs/方法学验证.md) · [docs/科研写作与文献对照.md](docs/科研写作与文献对照.md)（论文 Methods/Results 怎么写、审稿常见质疑、报告规范自检清单）。
 
 ### 用自己的数据
 
