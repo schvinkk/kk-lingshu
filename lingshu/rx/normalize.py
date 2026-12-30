@@ -391,82 +391,190 @@ def _read_table(p: Path) -> pd.DataFrame:
     raise ValueError(f"无法读取 CSV（utf-8/gbk/gb18030 均失败）：{p} {last}")
 
 
-def read_prescription_input(path: str | Path) -> pd.DataFrame:
-    """统一读取为原始长表，至少含 formula_id, formula_name, raw_cell, raw_herb, raw_dose, unit 等列。
+def _header_herb_name(c: object) -> str:
+    s = str(c).replace("\u3000", " ").strip()
+    s = _PAREN.sub("", s)
+    return re.sub(r"\s+", "", s)
 
-    契约列（v5.0 规划）：prescription_name, herb_name, dose, unit, processing, role,
-    source_book, source_edition, notes；同时兼容旧长表（formula_id/formula_name/herb[/dose]）与宽表。
+
+def read_prescription_input(path: str | Path) -> pd.DataFrame:
+    """统一读取为原始长表，至少含 formula_id, formula_name, raw_cell, raw_herb, raw_dose 等列。
+
+    契约列：prescription_name, herb_name, dose, unit, processing, role, source_book,
+    source_edition, notes；同时兼容旧长表（formula_id/formula_name/herb[/dose]）、
+    组成字符串表（处方组成/药物组成/组成，一行一首方）与宽表。
+    自动识别 Excel 多工作表、标题行前导、重复表头/合计行与中文列名。
     """
+    from . import io as rxio
+
     p = Path(path).expanduser()
     if not p.exists():
         raise FileNotFoundError(f"找不到处方文件：{p}")
-    df = _read_table(p)
-    cols = {str(c).strip().lower(): c for c in df.columns}
-    herb_col = next((cols[k] for k in ("herb_name", "herb", "药名", "药物", "药味", "药物名称", "中药", "药材")
-                     if k in cols), None)
-    name_col = next((cols[k] for k in ("prescription_name", "formula_name", "方名", "方剂名称", "处方名称")
-                     if k in cols), None)
-    id_col = next((cols[k] for k in ("prescription_id", "formula_id", "方剂编号", "处方编号")
-                   if k in cols), None)
-    dose_col = next((cols[k] for k in ("dose", "剂量", "用量", "克数") if k in cols), None)
-    unit_col = next((cols[k] for k in ("unit", "单位") if k in cols), None)
-    proc_col = next((cols[k] for k in ("processing", "炮制", "炮制规格") if k in cols), None)
-    role_col = next((cols[k] for k in ("role", "君臣佐使", "角色") if k in cols), None)
-    book_col = next((cols[k] for k in ("source_book", "出处", "典籍", "source") if k in cols), None)
-    ed_col = next((cols[k] for k in ("source_edition", "版本") if k in cols), None)
-    notes_col = next((cols[k] for k in ("notes", "备注", "note") if k in cols), None)
+    df = rxio.read_table_auto(p)
+    cm = rxio.classify_table(df)
+    herb_col = cm.get("herb")
+    comp_col = cm.get("composition")
+    name_col = cm.get("name")
+    id_col = cm.get("id")
+    dose_col = cm.get("dose")
+    unit_col = cm.get("unit")
+    proc_col = cm.get("processing")
+    role_col = cm.get("role")
+    book_col = cm.get("source_book")
+    ed_col = cm.get("source_edition")
+    notes_col = cm.get("notes")
 
     rows: List[dict] = []
-    if herb_col is not None:
-        # 长表
-        id_counter = 0
-        name_to_id: Dict[str, str] = {}
-        for _, r in df.iterrows():
-            raw_cell = r.get(herb_col)
-            if raw_cell is None or (isinstance(raw_cell, float) and pd.isna(raw_cell)) or not str(raw_cell).strip():
-                continue
-            fname = str(r.get(name_col)).strip() if name_col is not None else ""
-            fid = str(r.get(id_col)).strip() if id_col is not None else ""
-            if not fid:
-                if name_col is not None and fname:
-                    if fname not in name_to_id:
-                        id_counter += 1
-                        name_to_id[fname] = f"F{id_counter:03d}"
-                    fid = name_to_id[fname]
-                else:
+    id_counter = 0
+    name_to_id: Dict[str, str] = {}
+    last_fid = None
+
+    def _resolve(r):
+        nonlocal id_counter, last_fid
+        fid = rxio.clean_id(r.get(id_col)) if id_col is not None else ""
+        fname = rxio.cell_text(r.get(name_col)) if name_col is not None else ""
+        if id_col is not None and rxio.is_header_value(fid):
+            return None
+        if name_col is not None and rxio.is_junk_formula_name(fname):
+            return None
+        if not fid:
+            if fname:
+                if fname not in name_to_id:
                     id_counter += 1
-                    fid = f"F{id_counter:03d}"
-                    fname = fname or f"方{id_counter}"
+                    name_to_id[fname] = f"F{id_counter:03d}"
+                fid = name_to_id[fname]
+            else:
+                id_counter += 1
+                fid = f"F{id_counter:03d}"
+        if not fname:
+            fname = fid
+        last_fid = fid
+        return fid, fname
+
+    def _common(r):
+        proc = rxio.cell_text(r.get(proc_col)) if proc_col is not None else ""
+        notes = rxio.cell_text(r.get(notes_col)) if notes_col is not None else ""
+        if proc and rxio.is_decoction_note(proc):
+            if proc not in notes:
+                notes = (notes + "；" if notes else "") + proc
+            proc = ""
+        return {
+            "processing_in": proc,
+            "role": rxio.cell_text(r.get(role_col)) if role_col is not None else "",
+            "source_book": rxio.cell_text(r.get(book_col)) if book_col is not None else "",
+            "source_edition": rxio.cell_text(r.get(ed_col)) if ed_col is not None else "",
+            "notes": notes,
+        }
+
+    def _dose_text(r) -> str:
+        if dose_col is None:
+            return ""
+        d = rxio.cell_text(r.get(dose_col))
+        if not d:
+            return ""
+        u = rxio.cell_text(r.get(unit_col)) if unit_col is not None else ""
+        if u and re.fullmatch(r"\s*\d+(?:\.\d+)?(?:\s*[-~～—至]\s*\d+(?:\.\d+)?)?\s*", d):
+            return d + u
+        return d
+
+    if herb_col is not None:
+        # ---- 长表 / 输入契约 ----
+        for _, r in df.iterrows():
+            raw_cell = rxio.cell_text(r.get(herb_col))
+            if not raw_cell or rxio.is_header_value(raw_cell):
+                continue
+            got = _resolve(r)
+            if got is None:
+                continue
+            fid, fname = got
+            rows.append({
+                "formula_id": fid, "formula_name": fname,
+                "raw_cell": raw_cell, "raw_herb": "", "raw_dose": _dose_text(r),
+                **_common(r),
+            })
+    elif comp_col is not None:
+        # ---- 组成字符串表：一行一首方，一列多味药 ----
+        for _, r in df.iterrows():
+            text = rxio.cell_text(r.get(comp_col))
+            if not text or rxio.is_header_value(text):
+                continue
+            got = _resolve(r)
+            if got is None:
+                continue
+            fid, fname = got
+            toks = rxio.split_composition(text)
+            if not toks:
+                continue
+            for hname, dose_txt in toks:
+                if not hname or rxio.is_header_value(hname):
+                    continue
+                rows.append({
+                    "formula_id": fid, "formula_name": fname,
+                    "raw_cell": f"{hname}{dose_txt}" if dose_txt else hname,
+                    "raw_herb": hname, "raw_dose": dose_txt,
+                    **_common(r),
+                })
+    else:
+        # ---- 宽表：每行一首方，列头为药名 ----
+        cols = list(df.columns)
+        if not cols:
+            return pd.DataFrame(rows)
+        if name_col is None and id_col is None:
+            name_col = cols[0]
+        skip = {c for c in (id_col, name_col) if c is not None}
+        herb_cols = []
+        for c in cols:
+            if c in skip:
+                continue
+            f = rxio.match_field(c)
+            if f is not None and f != "herb":
+                continue
+            if rxio.is_meta_header(c):
+                continue
+            herb_cols.append(c)
+        for i, (_, r) in enumerate(df.iterrows(), start=1):
+            fid = rxio.clean_id(r.get(id_col)) if id_col is not None else ""
+            fname = rxio.cell_text(r.get(name_col)) if name_col is not None else ""
+            if name_col is not None and rxio.is_junk_formula_name(fname):
+                continue
+            if id_col is not None and rxio.is_header_value(fid):
+                continue
+            if not fid:
+                fid = f"F{i:03d}"
             if not fname:
                 fname = fid
-            raw_dose_col = ""
-            if dose_col is not None and r.get(dose_col) is not None and not pd.isna(r.get(dose_col)):
-                raw_dose_col = str(r.get(dose_col)).strip()
-                if unit_col is not None and r.get(unit_col) is not None and not pd.isna(r.get(unit_col)):
-                    raw_dose_col += str(r.get(unit_col)).strip()
-            rows.append({
-                "formula_id": fid, "formula_name": fname, "raw_cell": raw_cell,
-                "raw_herb": "", "raw_dose": raw_dose_col,
-                "processing_in": str(r.get(proc_col)).strip() if proc_col is not None and not pd.isna(r.get(proc_col)) else "",
-                "role": str(r.get(role_col)).strip() if role_col is not None and not pd.isna(r.get(role_col)) else "",
-                "source_book": str(r.get(book_col)).strip() if book_col is not None and not pd.isna(r.get(book_col)) else "",
-                "source_edition": str(r.get(ed_col)).strip() if ed_col is not None and not pd.isna(r.get(ed_col)) else "",
-                "notes": str(r.get(notes_col)).strip() if notes_col is not None and not pd.isna(r.get(notes_col)) else "",
-            })
-    else:
-        # 宽表：每行一首方，列头为药名
-        for i, (_, r) in enumerate(df.iterrows(), start=1):
-            fid = str(r.get(id_col)).strip() if id_col is not None and not pd.isna(r.get(id_col)) else f"F{i:03d}"
-            fname = str(r.get(name_col)).strip() if name_col is not None and not pd.isna(r.get(name_col)) else fid
-            for c in df.columns:
-                if c in (id_col, name_col):
-                    continue
+            for c in herb_cols:
                 v = r.get(c)
-                if v is None or (isinstance(v, float) and pd.isna(v)) or not str(v).strip():
+                if rxio._is_empty(v):
                     continue
-                rows.append({"formula_id": fid, "formula_name": fname, "raw_cell": c,
-                             "raw_herb": str(c), "raw_dose": str(v).strip(), "processing_in": "",
-                             "role": "", "source_book": "", "source_edition": "", "notes": ""})
+                txt = rxio.cell_text(v)
+                hname_hdr = _header_herb_name(c)
+                if rxio.is_dose_only_cell(txt):
+                    if not hname_hdr:
+                        continue
+                    rows.append({
+                        "formula_id": fid, "formula_name": fname,
+                        "raw_cell": hname_hdr, "raw_herb": hname_hdr, "raw_dose": txt,
+                        **_common(r),
+                    })
+                elif re.search(r"[\u4e00-\u9fff]", txt):
+                    toks = rxio.split_composition(txt)
+                    for hname, dose_txt in toks:
+                        if not hname or rxio.is_header_value(hname):
+                            continue
+                        rows.append({
+                            "formula_id": fid, "formula_name": fname,
+                            "raw_cell": txt, "raw_herb": hname, "raw_dose": dose_txt,
+                            **_common(r),
+                        })
+                else:
+                    if not hname_hdr:
+                        continue
+                    rows.append({
+                        "formula_id": fid, "formula_name": fname,
+                        "raw_cell": hname_hdr, "raw_herb": hname_hdr, "raw_dose": txt,
+                        **_common(r),
+                    })
     return pd.DataFrame(rows)
 
 
@@ -489,11 +597,11 @@ def normalize_records(raw: pd.DataFrame, alias_path: Optional[str | Path] = None
         # 如果契约里 processing 单列给出，则尝试把 "炮制+药名" 组装后再规范化
         proc_in = str(r.get("processing_in", "") or "").strip()
         base_herb_in = raw_herb_in or str(raw_cell)
-        if proc_in and proc_in not in base_herb_in:
-            # 例如 herb_name=甘草, processing=炙 → 炙甘草（交给别名/炮制表处理）
-            raw_herb_for_norm = proc_in + base_herb_in
-        else:
-            raw_herb_for_norm = base_herb_in
+        # 炮制列与药名合并（甘草+炙→炙甘草）；煎服注记（后下/先煎）不并入药名
+        from . import io as rxio
+        raw_herb_for_norm = rxio.combine_processing(base_herb_in, proc_in) if proc_in else base_herb_in
+        if proc_in and rxio.is_decoction_note(proc_in):
+            proc_in = ""
         info = normalize_herb(raw_cell, alias_map, known, overrides,
                               raw_herb_override=raw_herb_for_norm if (raw_herb_in or proc_in) else None,
                               raw_dose_override=raw_dose_in if raw_dose_in else None)

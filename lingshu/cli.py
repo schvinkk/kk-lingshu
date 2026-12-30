@@ -113,6 +113,9 @@ def cmd_np(args) -> int:
     if kegg is not None and not kegg.empty:
         _print_df(kegg[["description", "gene_count", "p_adjust", "fold_enrichment"]], 10)
     print(f"\n结果目录: {out}\nHTML 报告: {res['report']}\nExcel    : {res['excel']}")
+    docx = Path(out) / "网络药理学报告.docx"
+    if docx.exists():
+        print(f"Word 报告: {docx}")
     return 0
 
 
@@ -159,6 +162,12 @@ def cmd_rx(args) -> int:
         print("\n关联规则（按提升度前 8）:")
         _print_df(res["tables"]["rules"][["rule", "support", "confidence", "lift"]], 8)
     print(f"\n结果目录: {args.out}\nHTML 报告: {res['report']}")
+    excel = Path(args.out) / "处方分析结果.xlsx"
+    if excel.exists():
+        print(f"Excel    : {excel}")
+    docx = Path(args.out) / "处方分析报告.docx"
+    if docx.exists():
+        print(f"Word 报告: {docx}")
     return 0
 
 
