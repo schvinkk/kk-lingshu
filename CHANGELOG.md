@@ -2,6 +2,30 @@
 
 本文件记录灵素每个公开版本的变化。版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## v0.11.0 — 2026-12-30
+
+**主题：处方数据挖掘补齐"改进互信息（MIE）→ 核心药组 → 候选新方"链条。**
+
+### 新增
+
+- **改进互信息 `lingshu/rx/mie.py`**
+  - 二元变量信息熵 `H(X)`、联合熵 `H(X,Y)`、互信息 `I = H(X)+H(Y)−H(X,Y)`、归一化 `NMI = I / min(H(X),H(Y))`
+  - 惩罚度 δ（默认 2）：共现 < δ 时联合熵按 2 倍惩罚 `I_pen = max(0, H(X)+H(Y)−2·H(X,Y))`；`MIE = I_pen / min(H(X),H(Y)) ∈ [0,1]`
+  - 输出 `tables/herb_mie.csv`（全部药对的 cooccur/support/h_a/h_b/h_joint/mi/nmi/mie/meets_penalty）
+- **核心药组 `core_combinations`**：按"相关度"（每味药保留最强 `相关度−1` 个伙伴）与惩罚度剪枝 MIE 图，枚举 3–5 味两两相连的团，按平均 MIE 排序、要求支持方剂数 ≥ 惩罚度；输出 `tables/core_combinations.csv`（group_id/n_herbs/herbs/support_formulas/support_freq/mean_mie/min_mie/sum_mie）
+- **候选新方 `candidate_new_formulas`**：核心药组两两配对（互不重叠、合并方内所有药对 MIE>0、不与任何原方完全相同、按药集去重、每个核心药组最多用一次），输出 `tables/new_formulas.csv`（含最相似原方与 Jaccard）；**报告中明确标注为数据挖掘假设、须经临床/药理/实验验证，不能直接作为临床处方**
+- **MIE 药对关联网络图** `figures/09_mie_network.png|pdf|svg`（边宽=MIE，节点大小=度）
+- **参数与 CLI**：`rx run` / `rx demo` 新增 `--corr-degree`（默认 6）、`--penalty-degree`（默认 2）、`--no-mie`；`methods_zh.md`、HTML 报告、Excel、`counts`（n_mie_pairs/n_core_groups/n_new_formulas）同步写入
+- **方法学诚实边界**：本实现为对称 `min`-熵归一化，闭源中医传承辅助平台的具体算法未公开，**不承诺数值逐条一致**；核心药组是"复杂系统熵聚类核心组合"的可解释近似；文档 `docs/改进互信息与核心药组.md` 写清公式、判读、实测与局限
+- **实测（内置 30 首安神方）**：MIE 336 对；核心药组 30 个（首位 桃仁、红花、赤芍 支持 2 首 平均 MIE 1.00）；严格约束候选新方 1 首（半夏、大枣、枳实、生姜、竹茹、陈皮，最相似原方温胆汤 Jaccard 0.75）；`figures/09_mie_network` 正常输出
+- 新增 `tests/test_v11_features.py` 3 条（熵/互信息数值、核心药组与候选新方约束、rx 流程含 `--no-mie` 与 CLI JSON）
+
+### 修复
+
+- `report.write_tables` 列宽统计在新版 pandas 下 `astype(str)` 保留 NaN 导致 `map(len)` 报 `TypeError`（CI Python 3.12 暴露），改为先 `fillna("")` 再取长度
+
+---
+
 ## v0.10.0 — 2026-12-30
 
 **主题：一键全流程、网络邻近度、药性组合（PCCMM），以及两个数据正确性修复。**

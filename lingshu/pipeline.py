@@ -487,6 +487,9 @@ def run_rx(
     title: str = "中药处方用药规律分析报告",
     herb_properties: Optional[str | Path] = None,
     normalize_processing: bool = False,
+    mie: bool = True,
+    corr_degree: int = 6,
+    penalty_degree: int = 2,
 ) -> Dict:
     from .rx import core as rxc
 
@@ -534,6 +537,19 @@ def run_rx(
         log(f"性味归经组合统计跳过：{exc}")
         attr_combos = pd.DataFrame()
 
+    # 改进互信息（MIE）关联度 + 核心药组 + 候选新方
+    mie_df, core_df, new_formula_df, mie_G = pd.DataFrame(), pd.DataFrame(), pd.DataFrame(), None
+    if mie:
+        try:
+            from .rx import mie as rxm
+            mie_df = rxm.mie_associations(df, top=top, penalty=penalty_degree)
+            core_df = rxm.core_combinations(df, mie_df, corr_degree=corr_degree, penalty=penalty_degree)
+            new_formula_df = rxm.candidate_new_formulas(df, core_df, mie_df)
+            mie_G = rxm.pruned_mie_graph(mie_df, corr_degree=corr_degree, penalty=penalty_degree)
+            log(f"改进互信息：{len(mie_df)} 对；核心药组 {len(core_df)} 个；候选新方 {len(new_formula_df)} 首")
+        except Exception as exc:
+            log(f"改进互信息/核心药组跳过：{exc}")
+
     clusters = pd.DataFrame()
     try:
         Z, herbs = rxc.cluster_herbs(df, top=top)
@@ -573,6 +589,16 @@ def run_rx(
         plots.rx_attribute_panels(attr_stats, fig / "05_herb_attributes", title="高频药物性味归经分布")
     if not attr_combos.empty:
         plots.rx_combo_bar(attr_combos, fig / "08_attr_combos")
+    if mie_G is not None and mie_G.number_of_edges():
+        plots.network(
+            mie_G,
+            fig / "09_mie_network",
+            title="改进互信息（MIE）药对关联网络（边宽=关联度）",
+            label_top=min(40, mie_G.number_of_nodes()),
+            figsize=(7.2, 6.0),
+            min_size=70,
+            max_size=480,
+        )
 
     freq_items = rxc.apriori(rxc.transactions(df), min_support=min_support, max_len=3)
     pairs = freq_items.get(2, pd.DataFrame())
@@ -590,6 +616,9 @@ def run_rx(
         "herb_attributes": attr_stats,
         "herb_attr_combos": attr_combos,
         "herb_pmi": pmi_df,
+        "herb_mie": mie_df,
+        "core_combinations": core_df,
+        "new_formulas": new_formula_df,
         "herb_dose": dose_stats,
         **({"formula_clusters": formula_sim["clusters"],
             "similar_formulas": formula_sim["pairs"]} if formula_sim else {}),
@@ -606,6 +635,8 @@ def run_rx(
         figures["05_herb_attributes"] = fig / "05_herb_attributes.png"
     if not attr_combos.empty:
         figures["08_attr_combos"] = fig / "08_attr_combos.png"
+    if mie_G is not None and mie_G.number_of_edges():
+        figures["09_mie_network"] = fig / "09_mie_network.png"
     if formula_sim is not None and formula_sim["linkage"] is not None:
         figures["06_formula_clusters"] = fig / "06_formula_clusters.png"
         figures["07_formula_similarity"] = fig / "07_formula_similarity.png"
@@ -622,6 +653,9 @@ def run_rx(
         "n_attr_herbs": n_attr_herbs,
         "n_attr_combos": int(len(attr_combos)),
         "n_pmi_pairs": int(len(pmi_df)),
+        "n_mie_pairs": int(len(mie_df)),
+        "n_core_groups": int(len(core_df)),
+        "n_new_formulas": int(len(new_formula_df)),
         "n_dose_herbs": int(len(dose_stats)),
         "n_formula_clusters": int(formula_sim["clusters"]["cluster"].nunique()) if formula_sim else 0,
     }
@@ -634,6 +668,9 @@ def run_rx(
             "min_lift": min_lift,
             "top": top,
             "min_count": min_count,
+            "mie": bool(mie),
+            "corr_degree": corr_degree,
+            "penalty_degree": penalty_degree,
         },
         "counts": counts,
     }
@@ -659,6 +696,15 @@ def run_rx(
            f"对性味、归经、功效分类做频次加权统计。\n\n" if n_attr_herbs else "")
         + (f"采用点互信息 PMI = log2[P(a,b)/(P(a)P(b))] 与归一化 NPMI 度量药对关联强度，"
            f"共计算 {int(len(pmi_df))} 对（PMI>0 提示协同用药倾向）。\n" if len(pmi_df) else "")
+        + (f"进一步采用改进互信息法（MIE）：将每味药在方剂中出现与否编码为二元变量，"
+           f"计算信息熵 H(X)、联合熵 H(X,Y) 与互信息 I=H(X)+H(Y)−H(X,Y)；按共现频次是否达到惩罚度 δ={penalty_degree} "
+           f"对联合熵施加惩罚（不足时按 H(X)+H(Y)−2H(X,Y) 计），以 min(H(X),H(Y)) 归一化得关联度 MIE∈[0,1]"
+           f"（对称化实现，数值可能与闭源中医传承辅助平台不完全一致），共计算 {int(len(mie_df))} 对药对。"
+           f"以相关度 {corr_degree}（每味药保留关联度最高的 {max(corr_degree - 1, 1)} 个伙伴）与惩罚度 {penalty_degree} "
+           f"剪枝后，在 MIE 关联图上枚举 3–5 味紧密药组，按组内平均 MIE 排序并要求支持方剂数≥{penalty_degree}，"
+           f"得到核心药组 {int(len(core_df))} 个；再将互不重叠的核心药组两两配对（合并后不得与任何原方完全相同、组内所有药对 MIE 均为正），"
+           f"按平均 MIE 排序得到候选新方 {int(len(new_formula_df))} 首。"
+           f"候选新方仅为数据挖掘假设，需经临床、药理或实验验证，不能直接作为临床处方。\n" if len(mie_df) else "")
         + (f"借鉴中药药性组合（PCCMM）思路，将每味药拆分为性、味、归经，统计\"性-味\"与\"性-味-归经\"组合的方剂覆盖率，"
            f"共得到 {int(len(attr_combos))} 个组合（按方剂数排序保留前列）。\n" if len(attr_combos) else "")
         + (f"对方中包含剂量信息的 {int(len(dose_stats))} 味药统计平均/中位剂量（克）。\n" if len(dose_stats) else "")
@@ -681,6 +727,8 @@ def run_rx(
             "04_cluster_dendrogram": "图 4　高频药物聚类树",
             **({"05_herb_attributes": "图 5　高频药物性味归经分布"} if not attr_stats.empty else {}),
             **({"08_attr_combos": "图 8　高频性-味-归经组合（PCCMM，方剂覆盖率）"} if not attr_combos.empty else {}),
+            **({"09_mie_network": "图 9　改进互信息（MIE）药对关联网络（边宽=关联度）"}
+               if mie_G is not None and mie_G.number_of_edges() else {}),
             **({"06_formula_clusters": "图 6　方剂聚类树（类方识别）",
                 "07_formula_similarity": "图 7　方剂 Jaccard 相似度矩阵（按类方簇排序）"} if formula_sim is not None and formula_sim["linkage"] is not None else {}),
         },
@@ -690,6 +738,8 @@ def run_rx(
                 **({"herb_attributes": tables["herb_attributes"]} if not attr_stats.empty else {}),
                 **({"herb_attr_combos": tables["herb_attr_combos"]} if not attr_combos.empty else {}),
                 **({"herb_pmi": tables["herb_pmi"]} if len(pmi_df) else {}),
+                **({"herb_mie": tables["herb_mie"], "core_combinations": tables["core_combinations"],
+                    "new_formulas": tables["new_formulas"]} if len(mie_df) else {}),
                 **({"herb_dose": tables["herb_dose"]} if len(dose_stats) else {}),
                 **({"formula_clusters": tables["formula_clusters"],
                     "similar_formulas": tables["similar_formulas"]} if formula_sim else {})},

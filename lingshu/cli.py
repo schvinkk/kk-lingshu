@@ -118,6 +118,9 @@ def cmd_rx(args) -> int:
         title=args.title,
         herb_properties=getattr(args, "herb_properties", None),
         normalize_processing=getattr(args, "normalize_processing", False),
+        mie=not getattr(args, "no_mie", False),
+        corr_degree=getattr(args, "corr_degree", 6),
+        penalty_degree=getattr(args, "penalty_degree", 2),
     )
     if args.json:
         print(json.dumps({"out": str(args.out), "counts": res["counts"]}, ensure_ascii=False))
@@ -130,6 +133,8 @@ def cmd_rx(args) -> int:
     print(f"共现网络    : {c['n_nodes']} 节点 / {c['n_edges']} 边")
     if c.get("n_attr_herbs"):
         print(f"性味归经    : 匹配 {c['n_attr_herbs']} 味药（属性表可自定义 --herb-properties）；PMI 药对 {c.get('n_pmi_pairs', 0)} 对")
+    if c.get("n_mie_pairs"):
+        print(f"改进互信息  : {c['n_mie_pairs']} 对药对；核心药组 {c.get('n_core_groups', 0)} 个；候选新方 {c.get('n_new_formulas', 0)} 首")
     print("-" * 52)
     print("高频药物（前 10）:")
     _print_df(res["tables"].get("herb_frequency"), 10)
@@ -639,6 +644,11 @@ def build_parser() -> argparse.ArgumentParser:
                    help="性味归经属性表 CSV（列：herb,properties,meridian,class_cn；默认用内置 190 味常用药表）")
     r.add_argument("--normalize-processing", action="store_true",
                    help="把炮制名归一到原药材（炙甘草→甘草、炒白术→白术、煅牡蛎→牡蛎等）")
+    r.add_argument("--corr-degree", type=int, default=6,
+                   help="改进互信息的相关度：每味药保留关联度最高的（相关度−1）个伙伴（默认 6）")
+    r.add_argument("--penalty-degree", type=int, default=2,
+                   help="改进互信息的惩罚度：药对共现少于该次数时施加联合熵惩罚，核心药组支持数下限（默认 2）")
+    r.add_argument("--no-mie", action="store_true", help="跳过改进互信息、核心药组与候选新方")
     r.set_defaults(func=cmd_rx)
 
     rd = rx_sub.add_parser("demo", help="用内置 30 首安神方跑一遍")
@@ -651,6 +661,9 @@ def build_parser() -> argparse.ArgumentParser:
     rd.add_argument("--title", default="中药处方用药规律分析报告")
     rd.add_argument("--herb-properties", default=None, help="同 rx run")
     rd.add_argument("--normalize-processing", action="store_true", help="同 rx run")
+    rd.add_argument("--corr-degree", type=int, default=6, help="同 rx run")
+    rd.add_argument("--penalty-degree", type=int, default=2, help="同 rx run")
+    rd.add_argument("--no-mie", action="store_true", help="同 rx run")
     rd.set_defaults(func=cmd_rx_demo)
 
     # --- 一键全流程 ---

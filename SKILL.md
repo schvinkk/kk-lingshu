@@ -81,7 +81,18 @@ lingshu --json rx demo --out ./rx_out        # 没数据时用内置 30 首安�
 lingshu rx check --input formulas.xlsx        # 实践第一步：处方数据体检（看药名/剂量/属性匹配）
 ```
 真实处方导出兼容：宽表（列头=药名，单元格=剂量如 `30`/`15g`/`3枚`）、长表（`黄芪30g`、`炙甘草（先煎）6g`、独立 `dose/剂量` 列）、GBK/UTF-8 编码；有剂量时输出 `tables/herb_dose.csv`；`--normalize-processing` 可把炮制名归一到原药材（炙甘草→甘草 等）。
-处方产物除频次/规则/聚类/共现/社团/k-core 外，还含 **性味归经统计**（`tables/herb_attributes.csv` + `figures/05_herb_attributes`；内置 190 味属性表，可用 `--herb-properties` 换自定义表）、**药对 PMI/NPMI**（`tables/herb_pmi.csv`）、**性-味 / 性-味-归经组合（PCCMM）方剂覆盖率**（`tables/herb_attr_combos.csv` + `figures/08_attr_combos`）、**方剂相似度/类方聚类**（`tables/formula_clusters.csv`、`tables/similar_formulas.csv`、`figures/06_formula_clusters`）与（有剂量时）**剂量统计**（`tables/herb_dose.csv`）。
+处方产物除频次/规则/聚类/共现/社团/k-core 外，还含 **性味归经统计**（`tables/herb_attributes.csv` + `figures/05_herb_attributes`；内置 190 味属性表，可用 `--herb-properties` 换自定义表）、**药对 PMI/NPMI**（`tables/herb_pmi.csv`）、**性-味 / 性-味-归经组合（PCCMM）方剂覆盖率**（`tables/herb_attr_combos.csv` + `figures/08_attr_combos`）、**改进互信息（MIE）药对关联度**（`tables/herb_mie.csv`，可用 `--corr-degree` / `--penalty-degree` 调参，`--no-mie` 关闭）、**核心药组**（`tables/core_combinations.csv`，3–5 味紧密药组，MIE 团枚举）与**候选新方**（`tables/new_formulas.csv`，必须说明只是数据挖掘假设、需临床/药理/实验验证，不能直接开方）、`figures/09_mie_network`（MIE 关联网络）、**方剂相似度/类方聚类**（`tables/formula_clusters.csv`、`tables/similar_formulas.csv`、`figures/06_formula_clusters`）与（有剂量时）**剂量统计**（`tables/herb_dose.csv`）。
+
+## 处方改进互信息 / 核心药组 / 候选新方（v0.11）
+
+```bash
+lingshu rx run --input formulas.csv --out ./rx_out --corr-degree 6 --penalty-degree 2
+```
+- `herb_mie.csv`：每对药的 cooccur、H(X)、H(Y)、H(X,Y)、MI、NMI、惩罚归一化 MIE（0–1）、是否达惩罚度；按 MIE 降序。
+- `core_combinations.csv`：group_id、n_herbs、herbs、support_formulas、support_freq、mean_mie、min_mie、sum_mie；相关度默认 6（每味药保留 5 个最强伙伴），惩罚度默认 2（共现 <2 剔除、核心药组支持数 ≥2）。
+- `new_formulas.csv`：new_formula_id、n_herbs、herbs、source_groups、source_herbs、mean_mie、min_mie、max_jaccard_existing、nearest_formula；配对要求互不重叠、合并方内所有药对 MIE>0、不与任何原有方剂完全相同、按药集去重、每个核心药组最多用一次。
+- **回答口径**：MIE 是"对称 min-熵归一化"实现，数值可能与闭源中医传承辅助平台的"改进互信息"不完全一致，但可复现、可审计；候选新方是假说，**不能直接作为临床处方**，必须提示验证。
+- 若用户提到"中医传承辅助平台的核心组合/新方"，要说明：本工具用 MIE 图剪枝 + 团枚举近似核心组合、核心药组配对近似新方，流程可比，但闭源平台算法未公开，不能承诺逐条一致。
 
 ## 敏感性分析 / 分子对接准备
 
