@@ -202,6 +202,20 @@ lingshu rx to-np --rx-run ./rx_out --disease "insomnia" --out ./rx2np --spec-onl
 
 详细规则、判读与实测见 [docs/处方核心药组与网络药理学联动.md](docs/处方核心药组与网络药理学联动.md)。
 
+### 证据分级与分层溯源（v0.16）
+
+```bash
+# 无需额外开关：np run / study 自动为每条成分-靶点关系标注证据等级并写出溯源文档
+lingshu np run --pack ./my_pack --herbs 黄芪,当归 --disease "diabetic nephropathy" --out ./out
+```
+
+- **四级证据**：`L1_实验实测`（ChEMBL pChEMBL / IC50 / Ki 等）→ `L3_计算预测`（SwissTargetPrediction 等）→ `L2_数据库关联`（SymMap / TCMSP / HERB 等）→ `L4_未标注来源`；判定规则透明可审计（`lingshu/evidence.py::classify_pair`）
+- **全链路落盘**：`tables/evidence_summary.csv`（每级关系数/占比/基因数/成分数/来源）、`tables/compound_targets.csv` 增 `evidence_level / evidence_level_cn`、`tables/shared_targets.csv` 增 `n_measured`（实测关系数）与 `evidence_levels`、`证据分级与分层溯源.md`（数据包/文献/URL/参数/命令 + 分级表）
+- **论文与报告**：`methods_zh.md` / `methods_en.md` 第 2 节自动追加中英文证据分级句；HTML 报告与 `网络药理学报告.docx` 增加「证据分级汇总」表；`run_manifest.json` 记录 `evidence_by_level` 与 `evidence_summary`；`checklist` 新增「证据分级与分层溯源」核对项
+- **不夸大**：L2 数据库关联不等于实验或临床证据；论文中应把 L1 与 L2 分开报告
+
+判读、规则与局限性见 [docs/证据分级与分层溯源.md](docs/证据分级与分层溯源.md)。
+
 ### 处方输入规范化 + 湿实验数据管理（v0.12）
 
 ```bash
@@ -399,7 +413,8 @@ lingshu --json np demo --disease "diabetic nephropathy" --out ./out
 - [x] v0.13 科研流程与报告规范自检 `lingshu checklist`（有证据/缺证据/需人工确认，study 自动生成）
 - [x] v0.14 免注册 SymMap v2.0 自动建包（`data auto` / `np run` 默认 `--auto-pack`）；Methods 与 Manifest 如实记录数据源、DL 未筛说明；`np`/`rx` 同步导出可编辑 Word 报告；README 重做横幅、工作流图与简介
 - [x] v0.15 处方 MIE 核心药组 → 网络药理学自动联动：`study --herbs-from-rx` 一键选组、`rx to-np` MIE 优先/Louvain 回退/候选新方、候选药味自动 SymMap 建包
-- [ ] 下一步：证据分级与分层溯源（预测/实测/文献证据分级贯穿输出）、与 TCMNPAS / HerbiV / BATMAN-TCM 2.0 的 benchmark 对照、古籍知识发现与端到端科研工作流
+- [x] v0.16 证据分级与分层溯源：成分-靶点四级证据等级（L1 实验实测 / L2 数据库关联 / L3 计算预测 / L4 未标注）贯穿表、Methods、HTML/Word 报告、manifest 与 checklist，另出 `证据分级与分层溯源.md`
+- [ ] 下一步：与 TCMNPAS / HerbiV / BATMAN-TCM 2.0 的 benchmark 对照、古籍知识发现、AI 辅助写作护栏与端到端科研工作流
 
 各版本变化见 [CHANGELOG.md](CHANGELOG.md)。
 

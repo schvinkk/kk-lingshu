@@ -213,6 +213,15 @@ def run_checklist(dirs: Dict[str, Optional[Path]]) -> List[Dict]:
         add(stage, "数据来源可追溯（库名 + URL + 检索日期）", OK if ok else MISS,
             f"{len(srcs)} 条数据源记录（含 URL 与抓取时间）" if srcs else "未记录数据源",
             np / "run_manifest.json")
+        ev_sum = np_man.get("evidence_summary") or []
+        ev_csv = np / "tables" / "evidence_summary.csv"
+        ev_doc = np / "证据分级与分层溯源.md"
+        if (ev_sum or ev_csv.exists()) and ev_doc.exists():
+            br = "；".join(f"{x.get('evidence_level')} {x.get('n_pairs')} 条" for x in ev_sum) if ev_sum else "见 evidence_summary.csv"
+            add(stage, "证据分级与分层溯源（来源性质分级 + 数据包/参数/命令）", OK, br + "；论文中请按等级如实表述", ev_doc)
+        else:
+            add(stage, "证据分级与分层溯源（来源性质分级 + 数据包/参数/命令）", MISS,
+                "未找到 evidence_summary.csv 或 证据分级与分层溯源.md（v0.16+ np run 自动生成）", np)
         # 富集背景集 + 多重校正
         kegg = _read_csv_head(np / "tables" / "kegg.csv", nrows=1)
         if kegg is not None and "background_size" in kegg.columns:

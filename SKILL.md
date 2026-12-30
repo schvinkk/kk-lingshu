@@ -53,6 +53,12 @@ lingshu --json study \
 - `lingshu rx to-np --rx-run ./rx_out --disease ... --out ./rx2np`：任务优先级 核心药对 → MIE 核心药组（`--top-mie-core` 默认 5）→ 候选新方（`--top-new-formulas`，默认 0，交付时必须标注"数据挖掘假设，需验证"）→ Louvain（仅回退）→ 高频药 TopN；默认只为联动候选药味自动建 SymMap 包（`--no-auto-pack` 可关）
 - 交付时说明：MIE 核心药组是方剂共现结构的数据规律，不等同疗效；候选新方只是假说；回退到 Louvain 时论文中要如实写明
 
+### 证据分级与分层溯源（v0.16）
+
+- `np run` / `study` 默认为每条成分-靶点关系标注 `evidence_level`（`L1_实验实测` / `L2_数据库关联` / `L3_计算预测` / `L4_未标注来源`），写出 `tables/evidence_summary.csv`、`tables/compound_targets.csv`（多 `evidence_level / evidence_level_cn` 列）、`tables/shared_targets.csv`（多 `n_measured`、`evidence_levels` 列）与 `证据分级与分层溯源.md`
+- `run_manifest.json` 含 `counts.evidence_by_level` 与 `evidence_summary`；`methods_zh.md` / `methods_en.md` 自动追加证据分级句；HTML 与 Word 报告有「证据分级汇总」表；`lingshu checklist` 会核对是否已生成
+- 回答用户时必须区分：L1 是实测活性证据，**L2 数据库关联（如 SymMap/TCMSP）不等同于实验或临床证据**，L3 是计算预测；不要把数据库关联写成「实验证实」，论文里建议 L1 与 L2 分开报告
+
 ## 网络药理学标准调用
 
 ```bash

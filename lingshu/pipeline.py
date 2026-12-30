@@ -181,7 +181,14 @@ def run_np(opt: NPOptions) -> Dict:
     if ct.empty:
         raise SystemExit("活性成分没有靶点记录，请检查数据包。")
     target_genes = sorted(ct["gene"].unique())
-    log(f"成分靶点：{len(target_genes)} 个基因")
+    # v0.16 证据分级：为每条成分-靶点关系标注证据等级（L1 实验实测 / L2 数据库关联 / L3 计算预测 / L4 未标注）
+    from . import evidence as ev
+
+    ct = ev.annotate_targets(ct)
+    ev_summary = ev.summarize(ct)
+    _ev_counts = {str(r["evidence_level"]): int(r["n_pairs"]) for _, r in ev_summary.iterrows()} if len(ev_summary) else {}
+    log(f"成分靶点：{len(target_genes)} 个基因；证据分级 " +
+        "，".join(f"{k} {v} 条" for k, v in _ev_counts.items()))
 
     # 3) 疾病靶点
     if opt.disease_genes:
@@ -359,10 +366,16 @@ def run_np(opt: NPOptions) -> Dict:
         "compounds": comps,
         "compound_targets": ct,
         "disease_targets": dis,
-        "shared_targets": shared_df.groupby("gene")
-        .agg(n_compounds=("compound_id", "nunique"), compounds=("compound_id", lambda s: "/".join(sorted(set(s)))))
+        "shared_targets": shared_df.assign(_is_measured=shared_df.get("evidence_level", pd.Series("", index=shared_df.index)).eq("L1_实验实测"))
+        .groupby("gene")
+        .agg(n_compounds=("compound_id", "nunique"),
+             compounds=("compound_id", lambda s: "/".join(sorted(set(s)))),
+             n_measured=("_is_measured", "sum"),
+             evidence_levels=("evidence_level", lambda s: "/".join(sorted(set(str(x) for x in s)))),
+             )
         .reset_index()
         .sort_values("n_compounds", ascending=False),
+        "evidence_summary": ev_summary,
         "ppi_edges": edges,
         "ppi_nodes": topo,
         "hub_genes": hubs,
@@ -440,11 +453,20 @@ def run_np(opt: NPOptions) -> Dict:
             "n_ctp_nodes": len(ctp_nodes),
             "n_ctp_edges": len(ctp_edges),
             "background_size": bg_size,
+            "evidence_by_level": _ev_counts,
         },
+        "evidence_summary": ev_summary.to_dict("records") if len(ev_summary) else [],
+        "evidence_note": ev.note_zh(ev_summary),
+        "evidence_note_en": ev.note_en(ev_summary),
     }
     methods_md = rp.methods_zh(ctx)
     (out / "methods_zh.md").write_text(methods_md, "utf-8")
     (out / "methods_en.md").write_text(rp.methods_en(ctx), "utf-8")
+    # 分层溯源说明（数据包、来源、参数、命令、证据分级汇总）
+    try:
+        (out / "证据分级与分层溯源.md").write_text(ev.citation_block(ctx, ev_summary), "utf-8")
+    except Exception as exc:
+        log(f"分层溯源文档写入跳过：{exc}")
 
     report_path = rp.html_report(ctx, out, figs, tables, methods_md)
     manifest = rp.write_manifest(ctx, out)

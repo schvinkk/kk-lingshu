@@ -2,6 +2,23 @@
 
 本文件记录灵素每个公开版本的变化。版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## v0.16.0 — 2026-12-30
+
+**主题：证据分级与分层溯源（成分-靶点关系按来源性质分级，贯穿表、Methods、报告、manifest 与自检）。**
+
+### 新增
+
+- **`lingshu/evidence.py`**
+  - `classify_pair(source, evidence)`：按数据包 `source/evidence` 文本四级判定 `L1_实验实测`（ChEMBL pChEMBL/IC50/Ki/EC50/Kd、PubChem BioAssay、BindingDB 等）→ `L3_计算预测`（SwissTargetPrediction/STITCH/相似性推断等）→ `L2_数据库关联`（SymMap/TCMSP/HERB/ETCM/BATMAN 等）→ `L4_未标注来源`（先强后弱；数据库名与 predicted 同时出现时按更保守的 L3）
+  - `annotate_targets(ct)`（不改原表，增 `evidence_level`、`evidence_level_cn` 列）、`summarize(ct)`（每级 `n_pairs/pct_pairs/n_genes/n_compounds/sources`）、`note_zh/note_en`（可直接写进 Methods 的中英文句子）、`citation_block(ctx, summary)`（分层溯源 Markdown）
+- **`np run` 全链路落盘**：`tables/evidence_summary.csv`；`tables/compound_targets.csv` 增证据列；`tables/shared_targets.csv` 增 `n_measured`（L1 实测关系数）与 `evidence_levels`；`证据分级与分层溯源.md`（数据包/来源/文献/URL/检索时间/命令/参数 + 分级汇总表）；`run_manifest.json` 增 `evidence_summary` 与 `counts.evidence_by_level`
+- **Methods 与报告**：`methods_zh.md` / `methods_en.md` 第 2 节自动追加证据分级说明；`report.html` 与 `网络药理学报告.docx` 新增「证据分级汇总」表
+- **`lingshu/checklist.py`**：新增「证据分级与分层溯源」核对项（有 `evidence_summary.csv` / manifest 记录且 `证据分级与分层溯源.md` 存在 → ✅；否则 ⬜ 并提示重跑 v0.16+ `np run`）
+- **文档 `docs/证据分级与分层溯源.md`**：四级定义、透明规则、输出位置、论文写法（L1 与 L2 分开报告）、局限（规则仅依据数据包声明文本）
+- 测试 `tests/test_v16_evidence.py` 5 条（分类规则、标注与汇总、Methods 句子与溯源块、Methods 段落接入、manifest 记录）
+
+---
+
 ## v0.15.0 — 2026-12-30
 
 **主题：处方 MIE 核心药组 → 网络药理学自动联动（选组、匹配、自动建包、批量任务）。**

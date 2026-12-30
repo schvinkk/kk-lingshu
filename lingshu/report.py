@@ -80,6 +80,7 @@ def write_manifest(ctx: dict, out_dir: str | Path) -> Path:
         "params": ctx.get("params", {}),
         "data_sources": list(PROV.to_list()) + list(ctx.get("data_sources") or []),
         "counts": ctx.get("counts", {}),
+        "evidence_summary": ctx.get("evidence_summary") or [],
         "command": ctx.get("command", ""),
         "outputs": sorted(str(p.relative_to(out)) for p in out.rglob("*") if p.is_file()),
         "output_sha256": _sha256_map(out),
@@ -132,7 +133,8 @@ def methods_zh(ctx: dict) -> str:
         f"成分靶点经统一基因名（HGNC symbol）规范化后共 {c.get('n_compound_targets', 0)} 个，去重后 {c.get('n_target_genes', 0)} 个。"
         f"疾病「{disease}」相关靶点检索自 {ctx.get('disease_source', 'Open Targets Platform')}"
         f"（检索日期 {ctx.get('retrieved_date', '-')}），保留综合关联评分最高的 {c.get('n_disease_targets', 0)} 个靶点。"
-        f"两者取交集，得到共同靶点 {c.get('n_shared', 0)} 个（韦恩图见图 1）。",
+        f"两者取交集，得到共同靶点 {c.get('n_shared', 0)} 个（韦恩图见图 1）。"
+        + (f" {ctx.get('evidence_note')}" if ctx.get("evidence_note") else ""),
         f"\n### 3. 蛋白互作（PPI）网络与枢纽基因",
         f"将共同靶点导入 STRING 数据库（物种 Homo sapiens，最低互作置信度 {p.get('ppi_score', 400)/1000:.1f}），"
         f"构建 PPI 网络，得到节点 {c.get('n_ppi_nodes', 0)} 个、边 {c.get('n_ppi_edges', 0)} 条。"
@@ -172,8 +174,9 @@ def methods_en(ctx: dict) -> str:
         f"({c.get('n_target_genes', 0)} unique genes). Disease targets for {ctx.get('disease', '')} were obtained from "
         f"{ctx.get('disease_source', 'Open Targets Platform')} (retrieved {ctx.get('retrieved_date', '-')}); the top "
         f"{c.get('n_disease_targets', 0)} targets by overall association score were retained. Intersection yielded "
-        f"{c.get('n_shared', 0)} shared targets.\n\n"
-        f"**PPI network and hub genes.** Shared targets were mapped to STRING (Homo sapiens, minimum interaction score "
+        f"{c.get('n_shared', 0)} shared targets. "
+        + (f"{ctx.get('evidence_note_en')} " if ctx.get("evidence_note_en") else "")
+        + f"\n\n**PPI network and hub genes.** Shared targets were mapped to STRING (Homo sapiens, minimum interaction score "
         f"{p.get('ppi_score', 400)/1000:.1f}), producing a network with {c.get('n_ppi_nodes', 0)} nodes and "
         f"{c.get('n_ppi_edges', 0)} edges. Degree, betweenness, closeness, MCC, MNC and EPC were computed; the top "
         f"{p.get('hub_top_n', 10)} genes ranked by {str(p.get('hub_method', 'MCC')).upper()} were defined as hub genes. "
@@ -312,6 +315,7 @@ def html_report(
     parts.append("<h3>枢纽基因</h3>" + _table_html(tables.get("hub_genes"), 10))
     parts.append("<h3>KEGG 通路（前 15）</h3>" + _table_html(tables.get("kegg"), 15))
     parts.append("<h3>MCODE 模块</h3>" + _table_html(tables.get("modules"), 10))
+    parts.append("<h3>证据分级汇总（成分-靶点关系来源性质）</h3>" + _table_html(tables.get("evidence_summary"), 10))
     core_tbls = {"compounds", "compound_targets", "disease_targets", "shared_targets", "ppi_edges",
                  "ppi_nodes", "hub_genes", "modules", "ctp_nodes", "ctp_edges", "venn_counts",
                  "go_bp", "go_cc", "go_mf", "kegg"}
@@ -352,6 +356,7 @@ def html_report(
             ("枢纽基因", tables.get("hub_genes"), 15),
             ("KEGG 通路（前 20）", tables.get("kegg"), 20),
             ("MCODE 模块", tables.get("modules"), 15),
+            ("证据分级汇总", tables.get("evidence_summary"), 10),
         ]
         src_all = list(PROV.to_list()) + list(ctx.get("data_sources") or [])
         _write_docx_report(
