@@ -18,7 +18,7 @@ from typing import Callable, Dict, List, Tuple
 
 import requests
 
-UA = {"User-Agent": "lingshu-doctor/0.1 (+https://github.com/schvinkk/lingshu)"}
+UA = {"User-Agent": "lingshu-doctor/0.1 (+https://github.com/schvinkk/kk-lingshu)"}
 PAUSE = 0.6
 
 

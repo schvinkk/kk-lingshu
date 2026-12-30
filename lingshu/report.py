@@ -367,7 +367,7 @@ def html_report(
         parts.append(f"<table><thead><tr><th>来源</th><th>接口</th><th>抓取时间</th></tr></thead><tbody>{rows}</tbody></table>")
     parts.append(
         f"<footer>由 {APP_NAME} v{VERSION} 生成 · MIT License · "
-        f"<a href='https://github.com/schvinkk/lingshu'>github.com/schvinkk/lingshu</a></footer>"
+        f"<a href='https://github.com/schvinkk/kk-lingshu'>github.com/schvinkk/kk-lingshu</a></footer>"
     )
     parts.append("</div></body></html>")
 
@@ -434,7 +434,7 @@ def html_simple(
     parts.append(f"<pre style='white-space:pre-wrap;font-size:13px'>{methods_md}</pre></details>")
     parts.append(
         f"<footer>由 {APP_NAME} v{VERSION} 生成 · MIT License · "
-        f"<a href='https://github.com/schvinkk/lingshu'>github.com/schvinkk/lingshu</a></footer>"
+        f"<a href='https://github.com/schvinkk/kk-lingshu'>github.com/schvinkk/kk-lingshu</a></footer>"
     )
     parts.append("</div></body></html>")
     p = out / "report.html"
@@ -626,7 +626,7 @@ def _write_docx_report(
         _docx_add_df(doc, src_df, max_rows=50, font_size=8)
 
     foot = doc.add_paragraph()
-    r = foot.add_run(f"由 {APP_NAME} v{VERSION} 生成 · MIT License · https://github.com/schvinkk/lingshu")
+    r = foot.add_run(f"由 {APP_NAME} v{VERSION} 生成 · MIT License · https://github.com/schvinkk/kk-lingshu")
     _docx_cn(r, size=8)
 
     p = out / filename
