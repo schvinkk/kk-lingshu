@@ -221,3 +221,14 @@ def test_contract_chinese_xlsx_core_and_normalize_agree(tmp_path):
     assert set(df["herb"]) == {"黄芪", "炙甘草", "柴胡"}
     assert set(recs["cleaned_herb"]) == {"黄芪", "炙甘草", "柴胡"}
     assert not recs["needs_review"].any()
+
+
+def test_ui_exposes_term_normalization_and_downloads(tmp_path):
+    from lingshu import ui
+    assert "rxNormTerms" in ui._PAGE and "rxLiang" in ui._PAGE
+    assert "下载 Word 报告" in ui._PAGE and "下载 Excel 表格" in ui._PAGE
+    assert "normalize_terms" in ui._PAGE and "liang_grams" in ui._PAGE
+    f = tmp_path / "a.docx"
+    f.write_bytes(b"x")
+    got = ui._serve_file(f, tmp_path)
+    assert got is not None and "wordprocessingml" in got[1]

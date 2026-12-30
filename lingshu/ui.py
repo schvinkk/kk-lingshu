@@ -127,7 +127,7 @@ _PAGE = r"""<!doctype html>
     <div>
       <label>方剂数据（CSV / XLSX）</label>
       <input type="file" id="rxFile" accept=".csv,.xlsx,.xls" onchange="loadRxFile(this)">
-      <div class="hint">长表两列：<code>formula_id,herb</code>；也支持宽表（方名 + 药1、药2…）</div>
+      <div class="hint">支持 CSV / Excel：中文契约列（处方编号、处方名称、药名、剂量、单位、炮制）、旧长表（formula_id,herb）、宽表（方名 + 药1、药2…）、组成字符串表（一行一首方：黄芪30g、当归10g）；Excel 多工作表、标题行、GBK 编码会自动处理</div>
     </div>
     <div>
       <label>或直接粘贴 CSV 文本</label>
@@ -149,6 +149,10 @@ F01,白术"></textarea>
       <div style="grid-column:1/-1">
         <label style="font-weight:400"><input type="checkbox" id="rxNorm"> 合并炮制名（炙甘草→甘草、炒白术→白术、煅牡蛎→牡蛎 等）</label>
       </div>
+      <div style="grid-column:1/-1">
+        <label style="font-weight:400"><input type="checkbox" id="rxNormTerms"> 术语规范化（别名/炮制归并 + 剂量换算 + 十八反十九畏/马兜铃酸核查，输出规范化审计表）</label>
+      </div>
+      <div><label>1 两 = 多少克（不填则不换算两/钱）</label><input id="rxLiang" type="number" step="1" placeholder="如 30"></div>
     </div>
   </details>
   <div class="row">
@@ -226,8 +230,11 @@ async function runNP(){
     kpi(document.getElementById('kpis'), res.kpis);
     document.getElementById('reportFrame').src = res.report_url;
     document.getElementById('reportFrame').style.display = '';
+    const base = res.report_url.replace(/report\.html$/, '');
     document.getElementById('resultLinks').innerHTML =
-      `<a href="${res.report_url}" target="_blank"><button class="ghost">新窗口打开报告</button></a>`;
+      `<a href="${res.report_url}" target="_blank"><button class="ghost">新窗口打开报告</button></a>` +
+      `<a href="${base}%E5%A4%84%E6%96%B9%E5%88%86%E6%9E%90%E6%8A%A5%E5%91%8A.docx" download><button class="ghost">下载 Word 报告</button></a>` +
+      `<a href="${base}%E5%A4%84%E6%96%B9%E5%88%86%E6%9E%90%E7%BB%93%E6%9E%9C.xlsx" download><button class="ghost">下载 Excel 表格</button></a>`;
     st.textContent = '完成 ✓';
   }catch(e){ document.getElementById('resultErr').textContent = String(e); st.textContent=''; }
   btn.disabled = false;
@@ -301,6 +308,8 @@ async function runRX(){
       file_base64: rxFileB64,
       filename: rxFileName,
       normalize_processing: document.getElementById('rxNorm').checked,
+      normalize_terms: document.getElementById('rxNormTerms').checked,
+      liang_grams: document.getElementById('rxLiang').value ? +document.getElementById('rxLiang').value : null,
       min_support: +document.getElementById('rxSupport').value,
       min_confidence: +document.getElementById('rxConf').value,
       min_lift: +document.getElementById('rxLift').value,
@@ -345,6 +354,7 @@ def _serve_file(path: Path, base: Path):
             ".json": "application/json; charset=utf-8",
             ".md": "text/markdown; charset=utf-8",
             ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
         }.get(ext, "application/octet-stream")
         return data, ctype
     except Exception:
@@ -493,6 +503,8 @@ class Handler(BaseHTTPRequestHandler):
                     min_lift=float(body.get("min_lift", 1.0)),
                     min_count=int(body.get("min_count", 3)),
                     normalize_processing=bool(body.get("normalize_processing", False)),
+                    normalize_terms=bool(body.get("normalize_terms", False)),
+                    liang_grams=(float(body["liang_grams"]) if body.get("liang_grams") not in (None, "", 0) else None),
                 )
             c = res["counts"]
             self._json(
