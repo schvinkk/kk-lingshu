@@ -1,3 +1,6 @@
+include AI协作指南.md
+include SKILL.md
+include AGENTS.md
 include 使用说明.md
 include CHANGELOG.md
 include CITATION.cff

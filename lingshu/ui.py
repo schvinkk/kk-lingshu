@@ -11,6 +11,7 @@
 from __future__ import annotations
 
 import json
+import os
 import threading
 import time
 import webbrowser
@@ -18,7 +19,30 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import unquote, urlparse
 
-OUT_ROOT = Path.cwd() / "lingshu_ui_runs"
+from .config import assert_not_c_drive, home, is_c_drive
+
+
+def resolve_out_root(cwd: Path | None = None, env_value: str | None = None,
+                     platform_name: str | None = None, fallback_home: Path | None = None) -> Path:
+    """UI 运行产物目录。
+
+    Linux/macOS 默认当前目录下 ``lingshu_ui_runs``；可用 ``LINGSHU_UI_RUNS`` 覆盖。
+    Windows 禁止写 C 盘：当前目录在 C 盘时自动改用 ``home()/ui_runs``（非 C 盘数据目录）。
+    """
+    pf = os.name if platform_name is None else platform_name
+    if env_value is None:
+        env_value = os.environ.get("LINGSHU_UI_RUNS")
+    if env_value:
+        p = Path(env_value).expanduser()
+        assert_not_c_drive(p, "LINGSHU_UI_RUNS", platform_name=pf)
+        return p
+    cwd = Path(cwd) if cwd is not None else Path.cwd()
+    if pf == "nt" and is_c_drive(cwd):
+        return (Path(fallback_home) if fallback_home is not None else home()) / "ui_runs"
+    return cwd / "lingshu_ui_runs"
+
+
+OUT_ROOT = resolve_out_root()
 _LOCK = threading.Lock()
 
 _PAGE = r"""<!doctype html>

@@ -1,6 +1,6 @@
 ---
 name: lingshu
-description: 中药网络药理学（成分-靶点-通路）、中药处方分析（频次/关联规则/聚类/共现网络）与湿实验方法学验证统计的开源分析引擎。当用户要求做网络药理学分析、复现某篇中药网络药理学论文的流程、从药材/复方/药对出发找潜在靶点与通路、或做中医处方用药规律数据挖掘（频次统计、Apriori 关联规则、聚类、共现网络）并需要出版级图表时使用。
+description: 中药网络药理学（成分-靶点-通路）、中药处方分析（频次/关联规则/聚类/共现网络）与湿实验方法学验证统计的开源分析引擎。当用户要求做网络药理学分析、复现某篇中药网络药理学论文的流程、从药材/复方/药对出发找潜在靶点与通路、做中医处方用药规律数据挖掘（频次统计、Apriori 关联规则、聚类、共现网络）并需要出版级图表，或用户把本仓库链接（https://github.com/schvinkk/kk-lingshu）连同数据/学习要求发来、希望 AI 自动安装并完成分析时使用。
 ---
 
 # 灵素 Lingshu —— 中药网络药理学与处方分析
@@ -15,12 +15,52 @@ description: 中药网络药理学（成分-靶点-通路）、中药处方分�
 
 **不要给流程、不要给教程、不要只写代码片段。** 直接调用 CLI 跑出结果，再交付图、表、报告与方法学段落。
 
+> 如果用户只发来仓库链接（<https://github.com/schvinkk/kk-lingshu>）和数据/学习要求、没有本地安装环境，先读 `AI协作指南.md`，按下面「零安装协同」自己安装并继续执行，**不要让用户先手动装 Python**。
+
+## 零安装协同（用户只给仓库链接 / 本机未安装时，v0.19.2）
+
+用户把仓库链接连同处方数据、药味/疾病或学习要求发来，且 `lingshu` 不可用时，在你有终端权限的环境里按顺序自举：
+
+Linux / macOS：
+
+```bash
+git clone --depth 1 https://github.com/schvinkk/kk-lingshu.git
+cd kk-lingshu
+python3 -m venv .venv
+.venv/bin/python -m pip install -U pip
+.venv/bin/pip install -e .
+.venv/bin/lingshu doctor
+```
+
+**Windows 硬性规则：禁止安装到 C 盘系统盘。** 仓库、`.venv`、pip 缓存、TEMP、`LINGSHU_HOME` 都不能放在 `C:\`（包括 `C:\Users\...`、桌面、下载、`C:\Temp`）。先选 D:/E:/F: 等非 C 盘有 ≥2GB 空间的路径（例如 `E:\Lingshu`），再执行（按实际盘符替换）：
+
+```powershell
+New-Item -ItemType Directory -Force E:\Lingshu | Out-Null
+Set-Location E:\Lingshu
+git clone --depth 1 https://github.com/schvinkk/kk-lingshu.git
+Set-Location E:\Lingshu\kk-lingshu
+py -m venv .venv
+$env:LINGSHU_HOME = "E:\Lingshu\lingshu_home"
+$env:PIP_CACHE_DIR = "E:\Lingshu\pip-cache"
+$env:TMP = "E:\Lingshu\tmp"; $env:TEMP = $env:TMP
+New-Item -ItemType Directory -Force $env:LINGSHU_HOME, $env:PIP_CACHE_DIR, $env:TMP | Out-Null
+.\.venv\Scripts\python.exe -m pip install -U pip
+.\.venv\Scripts\pip install -e .
+.\.venv\Scripts\lingshu doctor
+```
+
+- 已有仓库目录时：先确认路径不在 C 盘再使用，不必重复克隆；也可下载 Release wheel / `bundle.zip` 到非 C 盘目录并在非 C 盘 `.venv` 安装；仓库自带 `scripts\install.ps1` 会自动拒绝 C 盘仓库并把缓存/临时/数据目录指到非 C 盘
+- 若机器只有 C 盘：停下来告诉用户需要非 C 盘/外接盘或云主机，**不能擅自装到 C 盘**；Windows 上 `LINGSHU_HOME`/缓存默认也会自动选择非 C 盘，显式指到 C 盘会被拒绝
+- 安装后先按本 SKILL 正常流程跑分析；用户数据格式不确定时先 `lingshu rx check --input 文件`（支持中文契约/旧长表/宽表/组成字符串/单列处方/HIS 列名/Excel 多工作表标题行/GBK，不要要求用户先改表格模板）
+- 交付必须包含真实生成的 HTML/Word/Excel 报告路径、`study_summary.md`、`科研流程与报告自检.md`、`run_manifest.json`，并说明局限与待人工确认项
+- 若你的运行环境**不能执行命令或读写文件**：明确告诉用户无法代跑，不能编造结果；改为给出可复现命令/检查清单，或让用户用能执行代码的 AI 助手（详见 `AI协作指南.md` 第 5 节）
+
 ## 前置检查（每次会话第一次调用前）
 
 ```bash
 lingshu doctor          # 或 pip show lingshu 确认已安装
 ```
-若显示 `command not found`：`pip install -e <仓库路径>`。若某组件 `FAIL`，按提示处理（多为网络受限），并**明确告知用户**哪一步降级了。
+若显示 `command not found` 且当前在仓库目录：`.venv/bin/pip install -e .`（Windows 用 `.venv\Scripts\pip install -e .`；且仓库不得在 C 盘）；若只有仓库链接没有本地仓库，按上面「零安装协同」克隆安装。若某组件 `FAIL`，按提示处理（多为网络受限），并**明确告知用户**哪一步降级了。
 
 ## 一键全流程（首选入口，v0.10 起）
 
@@ -184,10 +224,10 @@ lingshu manuscript --np ./np_out --rx ./rx_out --dock ./dock_out --out ./manuscr
 ```bash
 lingshu ui --port 8765     # 浏览器打开 http://127.0.0.1:8765
 ```
-三个页签：① 网络药理学（可选富集库）、② 处方分析（支持 xlsx/GBK 文件直传、可勾选合并炮制名）、③ 对接结果解析（填对接目录出表+热图+相互作用图）。产物在 `./lingshu_ui_runs/`。
+三个页签：① 网络药理学（可选富集库）、② 处方分析（支持 CSV/XLSX 直传、GBK、中文契约/旧长表/宽表/组成字符串表/Excel 多工作表标题行；可勾选「合并炮制名」或「术语规范化」并填「1 两 = 多少克」；结果页可直接下载 Word 报告与 Excel 表格）、③ 对接结果解析（填对接目录出表+热图+相互作用图）。产物在 `./lingshu_ui_runs/`。
 如果用户是浏览器小白、或只想“看个结果”，优先告诉他这个入口。
 
-输入支持长表（`formula_id,formula_name,herb`）或宽表（每行一个方剂、每列一味药）。
+处方输入支持：中文/英文输入契约、旧长表（`formula_id,formula_name,herb`）、宽表（每行一个方剂，列头为药名，支持 `处方名称` 首列/空首列/`药1、药2` 占位列）、组成字符串表（`处方组成` 一行一首方）、单列「处方」、HIS 风格列名（`处方号/患者姓名/药品名称/单次剂量`）。自动处理 UTF-8/GBK、Excel 多工作表、表头前标题行、重复表头/合计行。药名带剂量（`黄芪30g`、`甘草(炙)6g`）与 `片/枚/两/钱`（不擅自换算）均可识别；不确定时先 `lingshu rx check`。
 
 ## 数据导入
 

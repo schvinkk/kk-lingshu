@@ -2,6 +2,50 @@
 
 本文件记录灵素每个公开版本的变化。版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## v0.19.2 — 2026-12-30
+
+**主题：零安装 AI 协同——不会安装的用户可以把仓库链接直接发给 AI 助手，由 AI 与灵素仓库协同完成真实科研 / 学习任务。**
+
+### 新增
+
+- **`AI协作指南.md`（根目录）**
+  - 第 0 节「最省事的一句话用法」：可直接复制的提示词，连同数据/要求发给支持代码执行的 AI 助手
+  - 给 AI 的标准接手流程：读仓库文档 → 自动克隆/创建虚拟环境/`pip install -e .`/`lingshu doctor` → `rx check` 体检用户数据 → 按需求跑 `rx run` / `study` / `np run` → 验收产物 → 交付解读
+  - 5 类场景复制模板（处方+疾病全流程 / 只做处方挖掘 / 只有药味+疾病 / 解读已有结果与写论文 / 学生老师学习教学）
+  - 用户数据怎么给 AI（Excel/CSV、粘贴 CSV、药味清单、疾病靶点、已有结果目录）
+  - 红线规则：不编造数字、不假装运行、不绕过 TCMSP 登录墙、不伪造 DL、药物关联不能写成实验证实、候选新方只是假说
+  - 「如果 AI 助手不能执行代码怎么办」的明确处理方式
+- README 顶部、`使用说明.md` 第 0/5 节与 FAQ Q0 增加「不会安装？把仓库链接发给 AI 助手」入口与复制话术
+- `SKILL.md` 顶部新增「零安装协同（用户只给仓库链接 / 本机未安装时）」：指示 Agent 自动克隆、安装、自检并继续跑分析；更新网页界面与处方输入格式说明（v0.19 能力）
+- `AGENTS.md` 新增「当用户把仓库链接 + 数据/要求发给你时」协同约定（只分析不改代码、不编造、交付真实文件）
+- `MANIFEST.in` 纳入 `AI协作指南.md`、`SKILL.md`、`AGENTS.md`，源码包/使用包随仓库一起分发
+
+### Windows 禁装 C 盘（硬性规则）
+
+- **`scripts/install.ps1` 强制保护**
+  - 检测到仓库位于 C 盘（`C:\...`，含桌面/下载）直接报错拒绝安装，并提示移动到 D:/E:/F: 等非系统盘（如 `E:\Lingshu\kk-lingshu`）
+  - 自动把 `LINGSHU_HOME`（数据/缓存）、`PIP_CACHE_DIR`（pip 缓存）、`TMP`/`TEMP`（临时目录）指到仓库旁的非 C 盘目录 `.lingshu_home` / `.pip-cache` / `.tmp`；若用户显式指向 C 盘则报错退出
+  - 生成 `lingshu_activate.ps1`：以后一条命令即可激活 `.venv` 并保持非 C 盘环境变量
+- **`lingshu/config.py` 运行时保护**
+  - 新增 `is_c_drive()` / `assert_not_c_drive()`；Windows 下 `LINGSHU_HOME` 显式指到 C 盘直接抛清晰错误
+  - Windows 未设置 `LINGSHU_HOME` 时，`home()` 自动选择 D:/E:/F: 等第一个可用非 C 盘（≥200MB 空闲）的 `LingshuHome`；机器只有 C 盘时拒绝写入并提示使用外接盘/云主机
+  - Linux/macOS 行为保持不变（仍为 `~/.lingshu`，可用 `LINGSHU_HOME` 覆盖）
+- **`lingshu ui` 与 `lingshu doctor` 的非 C 盘保护**
+  - `ui.resolve_out_root()`：Windows 当前目录在 C 盘时，UI 产物自动改写到非 C 盘数据目录 `home()/ui_runs`；`LINGSHU_UI_RUNS` 显式指到 C 盘会被拒绝
+  - `lingshu doctor` 在 Windows 增加「Windows 非 C 盘保护」检查项（当前目录与缓存目录都不在 C 盘才为 OK）
+- **文档与 AI 协同同步写入规则**
+  - `AI协作指南.md`：提示词第 5 条、Windows 安装命令示例（E 盘）、红线第 8 条
+  - `SKILL.md` / `AGENTS.md`：零安装协同中 Windows 强制选非 C 盘、禁止装进桌面/下载/`C:\Users`/`C:\Temp`；只有 C 盘时停下来告知用户
+  - `README.md` / `使用说明.md`：安装章节改为非 C 盘虚拟环境命令，FAQ 新增 Q0.1「提示不能安装到 C 盘怎么办」
+  - `.gitignore` 忽略 `lingshu_activate.ps1`、`.lingshu_home/`、`.pip-cache/`、`.tmp/`
+
+### 测试与文档
+
+- 新增 `tests/test_v20_ai_collaboration.py`：校验 AI 协作指南、README/使用说明入口与链接、SKILL/AGENTS 零安装与非 C 盘规则、`install.ps1` 的 C 盘守卫、`config.is_c_drive/assert_not_c_drive`、MANIFEST 纳入
+- `使用说明.md` 重写第 5 节（零安装协同 + 5 类场景 + 给 AI 的硬性要求），版本号与下载文件名更新到 0.19.2
+
+---
+
 ## v0.19.1 — 2026-12-30
 
 **主题：网页界面与命令行能力对齐——术语规范化、两/钱换算与 Word/Excel 一键下载。**

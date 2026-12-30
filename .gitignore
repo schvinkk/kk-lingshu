@@ -40,3 +40,9 @@ htmlcov/
 
 # 网页界面运行产物
 lingshu_ui_runs/
+
+# Windows 非 C 盘安装脚本生成的本地目录/激活脚本（不入库）
+.lingshu_home/
+.pip-cache/
+.tmp/
+lingshu_activate.ps1

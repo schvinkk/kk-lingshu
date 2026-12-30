@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -718,10 +719,26 @@ def cmd_doctor(args) -> int:
             rows.append({"组件": name, "状态": "OK", "详情": str(fn())})
         except Exception as exc:
             rows.append({"组件": name, "状态": "FAIL", "详情": str(exc)[:80]})
+    cache_note = ""
+    try:
+        cdir = cache_dir()
+        cache_note = str(cdir)
+        if os.name == "nt":
+            from .config import is_c_drive
+            cwd = Path.cwd()
+            ok = (not is_c_drive(cwd)) and (not is_c_drive(cdir))
+            rows.insert(0, {
+                "组件": "Windows 非 C 盘保护",
+                "状态": "OK" if ok else "FAIL",
+                "详情": f"当前目录={cwd}；缓存={cdir}",
+            })
+    except Exception as exc:
+        cache_note = f"不可用：{exc}"
+        rows.insert(0, {"组件": "Windows 非 C 盘保护", "状态": "FAIL", "详情": str(exc)[:120]})
     df = pd.DataFrame(rows)
     print(f"{APP_NAME} v{VERSION} 环境体检")
-    _print_df(df, 10)
-    print(f"\n缓存目录：{cache_dir()}")
+    _print_df(df, 12)
+    print(f"\n缓存目录：{cache_note}")
     return 0 if (df["状态"] == "OK").all() else 2
 
 

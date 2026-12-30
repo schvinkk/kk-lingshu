@@ -11,6 +11,16 @@
 
 代码规模小、无框架依赖，`pyproject.toml` 即可安装。**不要引入 Django/FastAPI 之类的服务框架**，这个工具是 CLI 优先。
 
+## 当用户把仓库链接 + 数据/要求发给你时（零安装协同）
+
+如果用户只是把仓库链接（<https://github.com/schvinkk/kk-lingshu>）连同处方数据、药味/疾病或学习要求发来，目标是**用灵素跑分析**（不是改代码），先读 `AI协作指南.md` 与 `SKILL.md`，然后：
+
+1. 先确认本机是否已安装 `lingshu`；没有则在可执行环境自动 `git clone --depth 1 https://github.com/schvinkk/kk-lingshu.git`、创建 `.venv`、`pip install -e .`，运行 `lingshu doctor`；不要让用户自己先装 Python。**Windows 硬性规则：禁止安装到 C 盘系统盘**——仓库、`.venv`、pip 缓存、TEMP、`LINGSHU_HOME` 都必须在 D:/E:/F: 等非系统盘；先选非 C 盘路径（如 `E:\Lingshu\kk-lingshu`），设置 `LINGSHU_HOME`/`PIP_CACHE_DIR`/`TMP`/`TEMP` 到非 C 盘；若只有 C 盘，停下来告知用户，不得擅自装到 C 盘
+2. 用户处方文件先跑 `lingshu rx check --input <文件>` 体检；支持中文契约/旧长表/宽表/组成字符串/单列处方/HIS 列名/Excel 多工作表标题行/GBK，不要因为不是模板就要求用户改表
+3. 按 `SKILL.md` 运行 `rx` / `study` / `np` 等真实命令；需要规范化用 `--normalize-terms`，两/钱换算需用户给出的 `--liang-grams`
+4. 交付真实存在的 HTML/Word/Excel 报告、`study_summary.md`、`科研流程与报告自检.md` 与 `run_manifest.json`，如实说明未解析药名、被阻断方剂、未做 DL 等局限；**不得编造数字**
+5. 当前环境不能执行命令时，明确说明限制，只做文档/数据格式/已有结果的解读，不假装运行；用户只是要分析时不要修改仓库源码、不要提交 commit/tag
+
 ## 目录约定
 
 ```
