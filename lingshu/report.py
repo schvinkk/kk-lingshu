@@ -39,7 +39,8 @@ def write_tables(tables: Dict[str, pd.DataFrame], out_dir: str | Path, excel_nam
             ws = writer.sheets[sheet]
             for i, col in enumerate(df.columns, start=1):
                 width = max(len(str(col)) * 1.8, 10)
-                sample = df[col].astype(str).head(50).map(len).max() if len(df) else 10
+                # fillna 后再取长度：pandas ≥2.3 的 astype(str) 会保留 NaN，直接 map(len) 会 TypeError
+                sample = int(df[col].head(50).fillna("").astype(str).map(len).max()) if len(df) else 10
                 ws.column_dimensions[ws.cell(row=1, column=i).column_letter].width = min(max(width, sample * 1.1), 60)
     paths["_excel"] = xlsx
     return paths
