@@ -14,6 +14,7 @@
 """
 from __future__ import annotations
 
+import json
 import re
 import unicodedata
 from pathlib import Path
@@ -692,6 +693,8 @@ def normalize_file(input_path: str | Path, out_dir: str | Path,
         "n_contraindication_hits": int(len(contra)),
         "n_warnings": int(len(warn)),
     }
+    (out / "normalization_summary.json").write_text(
+        json.dumps(counts, ensure_ascii=False, indent=2), "utf-8")
     report = _write_report(out, records, audit, contra, warn, counts)
     return {"out": out, "records": records, "audit": audit, "contraindications": contra,
             "warnings": warn, "counts": counts, "analysis_path": analysis_path, "report": report}

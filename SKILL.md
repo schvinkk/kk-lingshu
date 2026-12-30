@@ -124,6 +124,17 @@ lingshu wet log --project ./wet_proj --last 20
 - 产物：`raw/`（SHA-256 只读副本）、`derived/validation_report.md`、`outliers.csv`、`outlier_reviews.jsonl`、`calibration_residuals.csv`、`precision_summary.csv`、`recovery_summary.csv`、`figures/calibration_curve.*`、`audit_log.jsonl`。
 - **红线**：只管理/统计用户导入的真实数据，**不生成、不补造实验数据**；示例/测试数据均为合成；阈值提示（R²≥0.99、RSD≤2%、回收率 80–120%）仅供参考，是否合格按方法标准；无 RBAC/电子签名。详见 `docs/方法学验证.md`。
 
+## 科研流程与报告规范自检（v0.13）
+
+```bash
+lingshu checklist --study ./study_out            # study 自动生成时直接看 study/科研流程与报告自检.md
+lingshu checklist --rx ./rx_out --np ./np_out --wet ./wet_proj --out ./自检.md
+```
+
+- 检查项按论文顺序：处方数据与清洗（规范化留痕/待复核/剂量口径/禁忌审计/规则阈值/MIE 假说声明）、网络药理学（参数快照/数据源 URL+检索日期/背景集+校正列/12 项拓扑指标/CTP 边表/Cytoscape/合规自检）、敏感性（SCM 0061—2021 B3.4.2）、邻近度/对接（预测层提醒）、湿实验（原始 SHA-256 留痕/验证报告/异常值逐条审核）、论文素材包、运行清单（参数/哈希/命令）、局限段与结论措辞（⚠️ 人工确认）
+- 状态：`ok` 有证据（附文件与数字）、`missing` 缺证据（附补做命令）、`manual` 需人工确认、`na` 不适用；JSON 可用 `lingshu --json checklist ...`
+- 回答口径：自检表只核对"输出目录是否留下证据"，不评价研究质量、不替代导师/审稿人；对 `missing`/`manual` 项要如实转告用户如何补，不能宣称"全部通过"
+
 ## 敏感性分析 / 分子对接准备
 
 ```bash

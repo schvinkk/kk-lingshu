@@ -516,6 +516,38 @@ def cmd_data(args) -> int:
     return 1
 
 
+def cmd_checklist(args) -> int:
+    from . import checklist
+
+    if getattr(args, "study", None):
+        dirs = checklist.discover(args.study)
+    else:
+        dirs = {k: None for k in ("study", "rx", "np", "sensitivity", "proximity", "dock", "wet", "manuscript")}
+        if not any(getattr(args, k, None) for k in ("rx", "np", "wet", "dock", "sensitivity", "proximity", "manuscript")):
+            dirs = checklist.discover(".")
+    for key in ("rx", "np", "wet", "dock", "sensitivity", "proximity", "manuscript"):
+        v = getattr(args, key, None)
+        if v:
+            dirs[key] = Path(v)
+    rows = checklist.run_checklist(dirs)
+    cnt = checklist.summarize(rows)
+    out = checklist.write_checklist(dirs, getattr(args, "out", None))
+    if getattr(args, "json", False):
+        print(json.dumps({"report": str(out), "summary": cnt, "checks": rows}, ensure_ascii=False, default=str))
+        return 0
+    print(f"\n{APP_NAME} · 科研流程与报告规范自检")
+    print("-" * 52)
+    print(f"有证据 {cnt['ok']} 项 | 需人工确认 {cnt['manual']} 项 | 缺证据 {cnt['missing']} 项 | 不适用 {cnt['na']} 项")
+    todo = [r for r in rows if r["status"] in ("missing", "manual")]
+    for r in todo[:12]:
+        print(f"  {'[缺]' if r['status'] == 'missing' else '[确认]'} {r['stage']} · {r['item']}")
+    if len(todo) > 12:
+        print(f"  … 其余 {len(todo) - 12} 项见报告")
+    print("-" * 52)
+    print(f"报告：{out}")
+    return 0
+
+
 def cmd_wet(args) -> int:
     from . import wet
 
@@ -900,6 +932,19 @@ def build_parser() -> argparse.ArgumentParser:
     wl.add_argument("--project", required=True)
     wl.add_argument("--last", type=int, default=20)
     wl.set_defaults(func=cmd_wet)
+
+    # --- 科研流程与报告规范自检 ---
+    ck = sub.add_parser("checklist", help="按论文/指南步骤核对输出目录：有证据/缺证据/需人工确认")
+    ck.add_argument("--study", default=None, help="study 输出目录（自动发现 rx/np/wet/dock/manuscript 等）")
+    ck.add_argument("--rx", default=None, help="处方分析输出目录")
+    ck.add_argument("--np", default=None, help="网络药理学输出目录")
+    ck.add_argument("--wet", default=None, help="湿实验项目目录")
+    ck.add_argument("--dock", default=None, help="对接目录")
+    ck.add_argument("--sensitivity", default=None, help="敏感性分析目录")
+    ck.add_argument("--proximity", default=None, help="网络邻近度目录")
+    ck.add_argument("--manuscript", default=None, help="论文素材包目录")
+    ck.add_argument("--out", default=None, help="输出报告路径（默认 <study>/科研流程与报告自检.md）")
+    ck.set_defaults(func=cmd_checklist)
 
     sub.add_parser("doctor", help="检查网络与依赖").set_defaults(func=cmd_doctor)
     return ap

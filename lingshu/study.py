@@ -235,6 +235,22 @@ def run_study(
         except BaseException as exc:  # noqa: BLE001
             _record("论文素材包", "失败", str(exc)[:160], ms_out)
 
+    # ---------------- 6) 科研流程与报告规范自检 ----------------
+    try:
+        from .checklist import discover, run_checklist, summarize, write_checklist
+
+        ck_dirs = discover(out)
+        ck_rows = run_checklist(ck_dirs)
+        ck_cnt = summarize(ck_rows)
+        ck_path = write_checklist(ck_dirs, out / "科研流程与报告自检.md")
+        _record(
+            "科研流程自检", "完成",
+            f"有证据 {ck_cnt['ok']} 项 / 需人工确认 {ck_cnt['manual']} 项 / 缺证据 {ck_cnt['missing']} 项",
+            ck_path,
+        )
+    except BaseException as exc:  # noqa: BLE001
+        _record("科研流程自检", "失败", str(exc)[:160])
+
     summary_path = _write_summary(out, steps, outputs, rx_counts, np_counts, dock_info, ms_info,
                                   prox_info, {"sensitivity": sensitivity}, title)
     manifest = {
@@ -330,6 +346,7 @@ def _write_summary(
         "",
         "## 三、交付文件导航",
         "",
+        "- `科研流程与报告自检.md` —— 按论文/指南步骤核对：有证据 / 缺证据 / 需人工确认",
         "- `np/report.html` —— 网络药理学单文件报告（图内嵌，浏览器直接打开）",
         "- `np/网络药理学结果.xlsx` —— 多 sheet 结果表",
         "- `np/figures/` —— 每张图均含 PNG(300dpi) + PDF + SVG",

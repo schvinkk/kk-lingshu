@@ -177,6 +177,20 @@ lingshu wet review --project ./wet_proj --outlier O001 --decision exclude --reas
 
 详细文档：[docs/处方规范化.md](docs/处方规范化.md) · [docs/方法学验证.md](docs/方法学验证.md) · [docs/科研写作与文献对照.md](docs/科研写作与文献对照.md)（论文 Methods/Results 怎么写、审稿常见质疑、报告规范自检清单）。
 
+### 科研流程与报告规范自检（v0.13）
+
+```bash
+# 任意输出目录（study 全流程，或单独 rx / np / wet 目录）一键核对
+lingshu checklist --study ./study_out
+lingshu checklist --rx ./rx_out --np ./np_out --wet ./wet_proj
+```
+
+- 按论文/指南步骤逐项核对：**处方数据与清洗 → 处方挖掘参数 → 网络药理学（来源/参数/背景集/拓扑/网络/合规）→ 敏感性/邻近度/对接（预测层）→ 湿实验（原始留痕/方法学报告/异常值审核）→ 论文素材与可复现性**
+- 每项给出三种状态：✅ **有证据**（指出具体文件/字段与数字）、⬜ **缺证据**（附可执行的补做命令）、⚠️ **需人工确认**（工具不能替你判断的，如"待复核药名已确认""新方仅作假说声明""局限段与结论措辞"）
+- 输出 `科研流程与报告自检.md`（含"接下来要补或要确认的"清单）；`study` 全流程会自动生成一步"科研流程自检"
+- `normalization/` 新增 `normalization_summary.json` 供自检与清单读取
+- 它不是审稿意见、不评价研究本身，只核对"有没有留下可查的证据"
+
 ### 用自己的数据
 
 ```bash
@@ -338,6 +352,7 @@ lingshu --json np demo --disease "diabetic nephropathy" --out ./out
 - [x] v0.10 一键全流程 `study` + 网络邻近度 `np proximity` + 性味归经组合（PCCMM）+ STRING 单次 POST 修复
 - [x] v0.11 处方改进互信息（MIE）关联度 + 核心药组（MIE 团枚举）+ 候选新方 + MIE 关联网络图
 - [x] v0.12 处方术语规范化/剂量换算/十八反十九畏与马兜铃酸整方拦截 + 湿实验数据管理（原始数据 SHA-256、方法学统计、Grubbs 异常值人工审核、审计日志）
+- [x] v0.13 科研流程与报告规范自检 `lingshu checklist`（有证据/缺证据/需人工确认，study 自动生成）
 - [ ] 下一步：与 TCMNPAS / HerbiV / BATMAN-TCM 2.0 的更多网络邻近度/反向网络药理学对照；处方数据挖掘的复杂熵聚类补充；古籍知识发现、证据分级与端到端科研工作流
 
 各版本变化见 [CHANGELOG.md](CHANGELOG.md)。
