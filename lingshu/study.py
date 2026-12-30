@@ -55,6 +55,7 @@ def run_study(
     herb_aliases: Optional[str] = None,
     term_overrides: Optional[str] = None,
     auto_pack: bool = True,
+    herbs_from_rx: Optional[str] = None,
 ) -> Dict:
     """运行完整研究工作流。返回步骤状态、各输出路径与关键数字。"""
     out = Path(out)
@@ -95,6 +96,36 @@ def run_study(
         except Exception as exc:  # 处方分析失败不阻断网络药理学主线
             _record("处方分析", "失败", str(exc)[:160], rx_out)
             rx_out = None
+
+    # ---------------- 1b) 处方核心药组 → 网络药理学药材（可选） ----------------
+    herbs = list(herbs)
+    rx_selected_info: Optional[Dict] = None
+    if herbs_from_rx not in (None, "", False):
+        if rx_out is None:
+            raise RuntimeError("--herbs-from-rx 需要同时提供 --rx-input 且处方分析成功（未得到 rx 结果目录）")
+        from .rx.bridge import select_rx_core_herbs
+
+        raw = str(herbs_from_rx).strip().lower()
+        if raw in ("auto", ""):
+            rank = 1
+        else:
+            try:
+                rank = int(raw)
+            except ValueError:
+                raise RuntimeError("--herbs-from-rx 只接受不带值 / auto / 正整数（第几组核心药组）")
+            if rank < 1:
+                raise RuntimeError("--herbs-from-rx 的序号必须 ≥ 1")
+        try:
+            sel = select_rx_core_herbs(rx_out, rank=rank)
+        except SystemExit as exc:
+            raise RuntimeError(str(exc))
+        herbs = list(sel["herbs"])
+        rx_selected_info = sel
+        _record(
+            "处方核心药组 → 网络药理学药材", "完成",
+            f"{sel['name']}（{sel['source']}；{sel['evidence']}）：{'、'.join(herbs)}",
+            Path(sel["path"]),
+        )
 
     # ---------------- 2) 网络药理学（主步骤，必需） ----------------
     np_out = out / "np"
@@ -277,6 +308,8 @@ def run_study(
         "created_at": datetime.now().astimezone().isoformat(timespec="seconds"),
         "params": {
             "pack": pack_spec, "herbs": list(herbs), "disease": disease,
+            "herbs_from_rx": herbs_from_rx,
+            "rx_selected_core": rx_selected_info,
             "auto_pack": {"built": bool(auto_info), "out": str(auto_info["out"]) if auto_info else None},
             "disease_genes": [str(x) for x in (disease_genes or [])], "disease_merge": disease_merge,
             "disease_max_targets": disease_max_targets,

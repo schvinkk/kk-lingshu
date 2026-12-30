@@ -185,6 +185,23 @@ lingshu rx run --input ./我的处方.xlsx --out ./rx_out --corr-degree 6 --pena
 
 详细公式、判读与实测见 [docs/改进互信息与核心药组.md](docs/改进互信息与核心药组.md)。
 
+### 处方核心药组 → 网络药理学自动联动（v0.15）
+
+```bash
+# 一条命令：处方 → MIE 核心药组（第 1 组）→ 缺药自动 SymMap 建包 → 网络药理学 → 敏感性/论文素材
+lingshu study --rx-input ./我的处方.xlsx --herbs-from-rx 1 \
+  --disease "insomnia" --out ./my_study
+
+# 或用已有 rx 结果生成批量任务：MIE 核心药组优先，Louvain 社团仅在 MIE 无结果时回退
+lingshu rx to-np --rx-run ./rx_out --disease "insomnia" --out ./rx2np --spec-only
+```
+
+- `study --herbs-from-rx auto|1|2…`：自动选取第 N 组 **MIE 核心药组**作为网络药理学药材（按 mean_mie 降序；无 MIE 时回退 Louvain 核心药组并明确记录），选中步骤写入 `study_summary.md` 与 `study_manifest.json`
+- `rx to-np` 任务优先级：核心药对 → **MIE 核心药组**（`--top-mie-core`，默认 5）→ 候选新方（`--top-new-formulas`，默认 0；标注「数据挖掘假设，需验证」）→ Louvain 核心药组（仅回退）→ 高频药 TopN；药名经别名/炮制归正后匹配数据包
+- `rx to-np` 默认只为联动候选药味自动建 SymMap 包（`--no-auto-pack` 关闭），不会把整张处方的药全拉一遍
+
+详细规则、判读与实测见 [docs/处方核心药组与网络药理学联动.md](docs/处方核心药组与网络药理学联动.md)。
+
 ### 处方输入规范化 + 湿实验数据管理（v0.12）
 
 ```bash
@@ -381,7 +398,8 @@ lingshu --json np demo --disease "diabetic nephropathy" --out ./out
 - [x] v0.12 处方术语规范化/剂量换算/十八反十九畏与马兜铃酸整方拦截 + 湿实验数据管理（原始数据 SHA-256、方法学统计、Grubbs 异常值人工审核、审计日志）
 - [x] v0.13 科研流程与报告规范自检 `lingshu checklist`（有证据/缺证据/需人工确认，study 自动生成）
 - [x] v0.14 免注册 SymMap v2.0 自动建包（`data auto` / `np run` 默认 `--auto-pack`）；Methods 与 Manifest 如实记录数据源、DL 未筛说明；`np`/`rx` 同步导出可编辑 Word 报告；README 重做横幅、工作流图与简介
-- [ ] 下一步：与 TCMNPAS / HerbiV / BATMAN-TCM 2.0 的更多网络邻近度/反向网络药理学对照；处方数据挖掘的复杂熵聚类补充；古籍知识发现、证据分级与端到端科研工作流
+- [x] v0.15 处方 MIE 核心药组 → 网络药理学自动联动：`study --herbs-from-rx` 一键选组、`rx to-np` MIE 优先/Louvain 回退/候选新方、候选药味自动 SymMap 建包
+- [ ] 下一步：证据分级与分层溯源（预测/实测/文献证据分级贯穿输出）、与 TCMNPAS / HerbiV / BATMAN-TCM 2.0 的 benchmark 对照、古籍知识发现与端到端科研工作流
 
 各版本变化见 [CHANGELOG.md](CHANGELOG.md)。
 

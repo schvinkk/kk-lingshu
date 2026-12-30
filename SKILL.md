@@ -46,6 +46,13 @@ lingshu --json study \
 - `--no-auto-pack` 关闭自动建包，只用已有 `--pack`；`run_manifest.json` 的 `data_sources` 会记录 SymMap 来源、URL、时间与许可说明
 - **Word 报告**：`np run` 生成 `网络药理学报告.docx`，`rx run` 生成 `处方分析报告.docx`（与 `report.html` 同源；未安装 python-docx 时仅跳过 docx），交付时把 docx 一并给用户（可直接修改、批注、转 PDF）
 
+### 处方核心药组 → 网络药理学联动（v0.15）
+
+- 用户给了处方文件并想继续做网络药理学、但没说具体做哪些药时：**优先用 `lingshu study --rx-input 处方.csv --herbs-from-rx 1 --disease ... --out ...`**，自动选第 1 组 MIE 核心药组作为药材，再走自动建包与完整网络药理学
+- `--herbs-from-rx` 不带值 / `auto` / 正整数：第 N 组 MIE 核心药组（`core_combinations.csv` 按 mean_mie 降序）；**无 MIE 时自动回退 Louvain 核心药组**并在步骤记录标注；没有核心药组会报错，不要编造药组
+- `lingshu rx to-np --rx-run ./rx_out --disease ... --out ./rx2np`：任务优先级 核心药对 → MIE 核心药组（`--top-mie-core` 默认 5）→ 候选新方（`--top-new-formulas`，默认 0，交付时必须标注"数据挖掘假设，需验证"）→ Louvain（仅回退）→ 高频药 TopN；默认只为联动候选药味自动建 SymMap 包（`--no-auto-pack` 可关）
+- 交付时说明：MIE 核心药组是方剂共现结构的数据规律，不等同疗效；候选新方只是假说；回退到 Louvain 时论文中要如实写明
+
 ## 网络药理学标准调用
 
 ```bash

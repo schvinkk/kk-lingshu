@@ -2,6 +2,24 @@
 
 本文件记录灵素每个公开版本的变化。版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## v0.15.0 — 2026-12-30
+
+**主题：处方 MIE 核心药组 → 网络药理学自动联动（选组、匹配、自动建包、批量任务）。**
+
+### 新增
+
+- **`lingshu/rx/bridge.py`**
+  - `build_rx_np_jobs(..., top_mie_core=5, top_new_formulas=0)`：任务优先级改为 **核心药对 → MIE 核心药组（`core_combinations.csv` 按 mean_mie 降序）→ 候选新方（`new_formulas.csv`，可选，标注"数据挖掘假设，需验证"）→ Louvain 核心药组（仅当 MIE 一个都没生成时回退）→ 高频药 TopN**；任务 `source` 写明组号、mean_mie、支持方剂数
+  - 药名匹配：直接匹配优先，其次经 `lingshu/rx/normalize.py` 别名/炮制归正（炙甘草→甘草、云苓→茯苓）兜底，数据包中保留原药名
+  - `select_rx_core_herbs(rx_run, rank=1)`：选第 N 组核心药组，返回 `herbs/name/source/evidence/path/kind`；无 MIE 时回退 Louvain，均无则报错并给出补做建议
+  - `candidate_herbs_for_rx_np(...)`：收集联动候选药味（高频前 N、MIE 核心药组、候选新方、药对、Louvain 社团），用于控制自动建包范围
+- **CLI `rx to-np`**：新增 `--top-mie-core`（默认 5）、`--top-new-formulas`（默认 0）；`--pack` 默认 `demo_huangqi_danshen`；默认只为候选药味自动建 SymMap 包（`--no-auto-pack` 关闭，`--ob --dl --workers` 可调），生成的批量任务用自动包路径运行
+- **CLI `study --herbs-from-rx [auto|N]`**：做完处方分析后自动选取第 N 组 MIE 核心药组作为网络药理学药材（无 MIE 回退 Louvain 并记录），选中步骤写入 `study_summary.md`、`study_manifest.json`（`params.herbs_from_rx` / `params.rx_selected_core`）；随后的缺药仍自动走 SymMap 建包
+- **文档 `docs/处方核心药组与网络药理学联动.md`**：选组规则、任务优先级表、判读与写作提醒、实测记录
+- 测试 `tests/test_v15_rx_np_link.py` 4 条：MIE 优先与别名映射、Louvain 回退与 rank 越界、`select_rx_core_herbs` 排序与候选药收集、`study --herbs-from-rx` 传参（假 run_rx/run_np，不联网）
+
+---
+
 ## v0.14.0 — 2026-12-30
 
 **主题：免注册也能直接开跑（SymMap v2.0 自动建包）；方法学与溯源如实记录数据源；报告同步导出可编辑 Word。**

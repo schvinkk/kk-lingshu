@@ -309,6 +309,7 @@ def cmd_study(args) -> int:
             herb_aliases=args.herb_aliases,
             term_overrides=args.overrides,
             auto_pack=not getattr(args, "no_auto_pack", False),
+            herbs_from_rx=getattr(args, "herbs_from_rx", None),
         )
     except (RuntimeError, SystemExit, ValueError, FileNotFoundError) as exc:
         print(f"[错误] {exc}", file=sys.stderr)
@@ -335,22 +336,43 @@ def cmd_study(args) -> int:
 def cmd_rx_to_np(args) -> int:
     from .datasets import load_pack
     from .pipeline import run_np_batch
-    from .rx.bridge import build_rx_np_jobs
+    from .rx.bridge import build_rx_np_jobs, candidate_herbs_for_rx_np, normalize_herb_set
 
-    pack = load_pack(args.pack)
+    out = Path(args.out)
+    out.mkdir(parents=True, exist_ok=True)
+    pack_spec = args.pack
+    auto_info = None
+    if getattr(args, "no_auto_pack", False):
+        pack = load_pack(args.pack)
+    else:
+        from .sources.symmap import ensure_pack_for_herbs
+
+        cand = normalize_herb_set(candidate_herbs_for_rx_np(
+            args.rx_run, top_pairs=args.top_pairs, top_herbs=args.top_herbs,
+            top_communities=args.top_communities, top_mie_core=args.top_mie_core,
+            top_new_formulas=args.top_new_formulas,
+        ))
+        pack, auto_info = ensure_pack_for_herbs(
+            args.pack, cand, auto=True, out_dir=out / "data_pack_symmap",
+            ob=args.ob, dl=args.dl, workers=getattr(args, "workers", 4),
+        )
+        if auto_info:
+            pack_spec = str(auto_info["out"])
+            am = auto_info["meta"]
+            print(f"[灵素·SymMap] 为联动候选药自动建包：{am['n_herbs']} 味 / {am['n_compounds']} 成分 / "
+                  f"{am['n_pairs']} 条成分-靶点（免注册；未执行 DL 筛选，见 pack.json）")
     res = build_rx_np_jobs(
         args.rx_run, pack.herb_names(), args.disease,
         top_pairs=args.top_pairs, top_herbs=args.top_herbs, top_communities=args.top_communities,
+        top_mie_core=getattr(args, "top_mie_core", 5), top_new_formulas=getattr(args, "top_new_formulas", 0),
     )
-    out = Path(args.out)
-    out.mkdir(parents=True, exist_ok=True)
     jobs = res["jobs"]
     jobs_path = out / "jobs.csv"
     jobs.to_csv(jobs_path, index=False, encoding="utf-8-sig")
     if args.json and args.spec_only:
         print(json.dumps({"jobs": str(jobs_path), "n_jobs": len(jobs), "notes": res["notes"]}, ensure_ascii=False))
         return 0 if len(jobs) else 2
-    print(f"\n{APP_NAME} · 处方 → 网络药理学 任务生成（数据包：{args.pack}）")
+    print(f"\n{APP_NAME} · 处方 → 网络药理学 任务生成（数据包：{pack_spec}）")
     print(f"处方药 {res['n_rx_herbs']} 味，数据包覆盖 {len(res['matched_herbs'])} 味；生成任务 {len(jobs)} 条")
     if not jobs.empty:
         _print_df(jobs, 30)
@@ -359,10 +381,10 @@ def cmd_rx_to_np(args) -> int:
     print(f"任务表: {jobs_path}")
     if jobs.empty or args.spec_only:
         if not jobs.empty:
-            print(f"下一步： lingshu np batch --spec {jobs_path} --pack {args.pack} --out {out / 'batch'}")
-        return 0 if not jobs.empty else 2
+            print(f"下一步： lingshu np batch --spec {jobs_path} --pack {pack_spec} --out {out / 'batch'}")
+        return 0 if len(jobs) else 2
     br = run_np_batch(
-        jobs_path, out / "batch", pack_name=args.pack,
+        jobs_path, out / "batch", pack_name=pack_spec,
         hub_method=args.hub_method, hub_n=args.hub_n,
     )
     print(f"\n批量汇总: {br['summary_path']}\n子目录  : {out / 'batch'}")
@@ -863,6 +885,8 @@ def build_parser() -> argparse.ArgumentParser:
     st.add_argument("--herbs", default="", help="药材中文名，逗号分隔（默认整包）")
     st.add_argument("--disease", default="diabetic nephropathy", help="疾病名（Open Targets 可解析）或中文描述")
     st.add_argument("--rx-input", default=None, help="可选：处方数据文件（csv/xlsx），同时做处方分析并汇入论文素材")
+    st.add_argument("--herbs-from-rx", nargs="?", const="auto", default=None,
+                    help="从 --rx-input 的处方分析结果自动选取核心药组作为网络药理学药材：不带值或填 1 表示第 1 组 MIE 核心药组（无 MIE 时回退 Louvain 核心药组）")
     st.add_argument("--disease-genes", nargs="+", default=None, help="自备疾病基因列表文件（txt/csv/xlsx，可多个）")
     st.add_argument("--disease-merge", choices=["union", "intersection"], default="union")
     st.add_argument("--disease-targets", type=int, default=1200,
@@ -899,12 +923,18 @@ def build_parser() -> argparse.ArgumentParser:
     # --- 本地 Web 界面 ---
     tn = rx_sub.add_parser("to-np", help="联动：把处方高频药对/核心药组转成网络药理学批量任务")
     tn.add_argument("--rx-run", required=True, help="处方分析结果目录（rx run 的 --out）")
-    tn.add_argument("--pack", required=True, help="数据包（内置名或目录；必须含相应药材的成分-靶点数据）")
+    tn.add_argument("--pack", default="demo_huangqi_danshen", help="数据包（内置名或目录；缺药时默认自动建包）")
     tn.add_argument("--disease", required=True, help="疾病名（Open Targets 英文名）或中文描述")
     tn.add_argument("--out", default="./lingshu_rx2np", help="输出目录（jobs.csv 与 batch/）")
     tn.add_argument("--top-pairs", type=int, default=5, help="取前 N 个核心药对（默认 5）")
-    tn.add_argument("--top-communities", type=int, default=3, help="取前 N 个核心药组（默认 3）")
+    tn.add_argument("--top-mie-core", type=int, default=5, help="取前 N 个 MIE 核心药组（优先于 Louvain 社团，默认 5）")
+    tn.add_argument("--top-new-formulas", type=int, default=0, help="取前 N 首候选新方作任务（数据挖掘假设，默认 0 不取）")
+    tn.add_argument("--top-communities", type=int, default=3, help="取前 N 个 Louvain 核心药组（仅 MIE 无结果时回退，默认 3）")
     tn.add_argument("--top-herbs", type=int, default=5, help="高频药 TopN 合并作一个任务（默认 5）")
+    tn.add_argument("--ob", type=float, default=DEFAULTS.ob_cutoff, help="自动建包时的 OB 阈值")
+    tn.add_argument("--dl", type=float, default=DEFAULTS.dl_cutoff, help="仅记录到 pack.json（SymMap 无 DL 字段）")
+    tn.add_argument("--workers", type=int, default=4, help="自动建包并发数（默认 4）")
+    tn.add_argument("--no-auto-pack", action="store_true", help="关闭自动建包，仅使用 --pack 已有药味")
     tn.add_argument("--hub-method", default="mcc", help="枢纽基因指标（同 np run）")
     tn.add_argument("--hub-n", type=int, default=DEFAULTS.hub_top_n)
     tn.add_argument("--spec-only", action="store_true", help="只生成 jobs.csv，不立刻跑批量")

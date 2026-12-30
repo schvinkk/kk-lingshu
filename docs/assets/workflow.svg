@@ -76,7 +76,7 @@
     <circle cx="572" cy="344" r="4" fill="#f59e0b"/><text x="588" y="350">复杂系统熵聚类：互信息 MIE 药对关联</text>
     <circle cx="572" cy="380" r="4" fill="#f59e0b"/><text x="588" y="386">核心药组（3–5 味）→ 候选新方（仅假说）</text>
     <circle cx="572" cy="416" r="4" fill="#f59e0b"/><text x="588" y="422">性-味-归经组合（PCCMM）与 Jaccard 类方聚类</text>
-    <circle cx="572" cy="452" r="4" fill="#f59e0b"/><text x="588" y="458">高频药组一键衔接网络药理学</text>
+    <circle cx="572" cy="452" r="4" fill="#f59e0b"/><text x="588" y="458">MIE 核心药组 → 网络药理学自动联动</text>
   </g>
   <rect x="564" y="482" width="372" height="38" rx="9" fill="#fffbeb" stroke="#fde68a"/>
   <text x="750" y="507" text-anchor="middle" font-family="'Noto Sans SC','PingFang SC','Microsoft YaHei',sans-serif" font-size="14" fill="#b45309">输出：Excel · 处方分析报告.docx / .html · 图</text>

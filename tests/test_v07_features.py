@@ -110,9 +110,10 @@ def test_build_rx_np_jobs_no_overlap(tmp_path):
 def test_cli_rx_to_np_spec_only(tmp_path, capsys):
     run = _fake_rx_run(tmp_path / "rx")
     out = tmp_path / "to_np"
-    # 内置 demo 包只有黄芪、丹参 → 无交集，退出码 2 且 jobs.csv 仍落盘（表头）
+    # 内置 demo 包只有黄芪、丹参 → 无交集（关闭 v0.15 的自动建包），退出码 2 且 jobs.csv 仍落盘（表头）
     code = cli_main(["rx", "to-np", "--rx-run", str(run), "--pack", "demo_huangqi_danshen",
-                     "--disease", "失眠", "--out", str(out), "--spec-only", "--json"])
+                     "--disease", "失眠", "--out", str(out), "--spec-only", "--json",
+                     "--no-auto-pack"])
     assert code == 2
     payload = json.loads(capsys.readouterr().out.strip().splitlines()[-1])
     assert payload["n_jobs"] == 0
