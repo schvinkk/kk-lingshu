@@ -51,6 +51,9 @@ def run_study(
     outline: Optional[str] = None,
     examples: Optional[Sequence[str]] = None,
     target_journal: Optional[str] = None,
+    refs: Optional[str] = None,
+    refs_text: Optional[str] = None,
+    refs_offline: bool = False,
     normalize_processing: bool = False,
     herb_properties: Optional[str] = None,
     normalize_terms: bool = False,
@@ -275,6 +278,9 @@ def run_study(
                 outline=outline,
                 examples=examples,
                 target_journal=target_journal,
+                refs=refs,
+                refs_text=refs_text,
+                refs_offline=refs_offline,
             )
             ms_info = {
                 "markdown": str(mres["markdown"]),
@@ -290,6 +296,8 @@ def run_study(
                 "claim_map_template_csv": str(mres["claim_map_template_csv"]),
                 "n_facts": int(mres["n_facts"]),
                 "n_materials": int(mres["n_materials"]),
+                "refs_summary": mres.get("refs_summary"),
+                "refs_dir": str(mres["refs_dir"]) if mres.get("refs_dir") else None,
             }
             _record(
                 "论文素材包", "完成",
@@ -335,6 +343,7 @@ def run_study(
             "manuscript": manuscript, "rx_input": str(rx_input) if rx_input else None,
             "outline": str(outline) if outline else None,
             "examples": [str(x) for x in (examples or [])],
+            "refs": str(refs) if refs else None,
             "target_journal": target_journal,
         },
         "steps": steps,
