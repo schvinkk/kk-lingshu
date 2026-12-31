@@ -1377,6 +1377,16 @@ def build_parser() -> argparse.ArgumentParser:
     pc.add_argument("--json", action="store_true")
     pc.set_defaults(func=cmd_papercheck)
 
+    # --- oa：开放获取全文定位（OpenAlex + Europe PMC） ---
+    oa_p = sub.add_parser("oa", help="开放获取（OA）全文定位：对参考文献/DOI 查询 OpenAlex 与 Europe PMC 的合法免费全文链接")
+    oa_p.add_argument("refs", nargs="?", default=None, help="参考文献文件（.bib/.ris/.md/.txt/.csv，格式同 lingshu refs）")
+    oa_p.add_argument("--doi", action="append", default=[], help="直接指定 DOI（可多次）；与 refs 可同时用")
+    oa_p.add_argument("--mailto", default="", help="联系邮箱（可选；填入后使用 OpenAlex polite pool 更稳定）")
+    oa_p.add_argument("--out", default=None, help="输出目录（默认 ./开放获取_<时间>）")
+    oa_p.add_argument("--pause", type=float, default=0.25, help="相邻请求间隔秒数（默认 0.25）")
+    oa_p.add_argument("--json", action="store_true")
+    oa_p.set_defaults(func=cmd_oa)
+
     sub.add_parser("doctor", help="检查网络与依赖").set_defaults(func=cmd_doctor)
     return ap
 
@@ -1448,6 +1458,27 @@ def cmd_papercheck(args) -> int:
         print(f"  … 其余 {len(res['findings']) - 12} 条见报告")
     print(f"报告: {res['files'].get('html')}")
     print(f"明细: {res['files'].get('csv')}")
+    return 0
+
+
+def cmd_oa(args) -> int:
+    from .oa import run_oa
+
+    res = run_oa(getattr(args, "refs", None), dois=getattr(args, "doi", None), mailto=getattr(args, "mailto", ""),
+                 out_dir=getattr(args, "out", None), pause=getattr(args, "pause", 0.25))
+    if getattr(args, "json", False):
+        print(json.dumps({"summary": res["summary"], "files": res["files"]}, ensure_ascii=False))
+        return 0
+    s = res["summary"]
+    print(f"\n{APP_NAME} · 开放获取（OA）全文定位")
+    print(f"文献 {s['n_refs']} 条｜免费全文 {s['n_oa']}｜闭源 {s['n_closed']}｜未匹配 {s['n_not_matched']}｜失败 {s['n_error']}")
+    for r in res["results"]:
+        tag = "OA" if r["is_oa"] else "闭源/未找到"
+        print(f"  [{r['index']}] {tag} · {(r['title'] or r['matched_title'])[:44]}")
+        if r["paper_url"]:
+            print(f"      免费全文: {r['paper_url']}")
+    print(f"报告: {res['files']['html']}")
+    print(f"清单: {res['files']['csv']}")
     return 0
 
 

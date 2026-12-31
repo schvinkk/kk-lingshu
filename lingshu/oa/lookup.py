@@ -1,0 +1,268 @@
+"""开放获取（OA）全文定位：OpenAlex + Europe PMC，全部为免费公开 API、无需密钥。
+
+目标：在不绕过任何付费墙/不下载盗版的前提下，告诉研究者“这篇文献有没有作者/出版社合法公开的免费全文、在哪”。
+规则：
+  - 有 DOI 先用 DOI 精确查 OpenAlex；无 DOI 用标题检索（相似度≥0.85 才采信，否则标 not_matched）；
+  - OpenAlex 未给出免费全文时，再用 Europe PMC（生物医学/中医药英文文献常被 PMC 收录）兜底；
+  - 只输出公开接口实际返回的链接；查不到就写“未发现免费全文”，绝不编造链接。
+"""
+from __future__ import annotations
+
+import datetime as _dt
+import json
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+from pathlib import Path
+from typing import Any, Dict, List, Optional
+
+from ..config import VERSION
+from ..refs.parse import parse_references, title_similarity
+
+OPENALEX_WORKS = "https://api.openalex.org/works"
+EUROPEPMC_SEARCH = "https://www.ebi.ac.uk/europepmc/webservices/rest/search"
+UA = f"lingshu-oa/{VERSION} (open-access full text locating; https://github.com/schvinkk/kk-lingshu)"
+
+OA_STATUS_CN = {
+    "gold": "金色 OA（出版社完全免费开放）",
+    "green": "绿色 OA（仓储/预印本/机构库有免费全文）",
+    "hybrid": "混合 OA（期刊订阅，但本文开放）",
+    "bronze": "青铜 OA（出版社页面可免费读，但无明确开放许可）",
+    "diamond": "钻石 OA（免费读、免费发）",
+    "closed": "未发现免费全文（闭源）",
+    "not_matched": "未匹配到文献记录",
+    "error": "查询失败（网络/接口错误，未核实）",
+}
+
+
+def _get_json(url: str, timeout: int = 20) -> Dict[str, Any]:
+    req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            return json.loads(resp.read().decode("utf-8", errors="ignore"))
+    except urllib.error.HTTPError as e:
+        if e.code == 404:
+            return {}
+        raise RuntimeError(f"HTTP {e.code}") from e
+    except Exception as e:  # noqa: BLE001
+        raise RuntimeError(f"{type(e).__name__}: {e}") from e
+
+
+def _mailto(mailto: str) -> str:
+    return f"&mailto={urllib.parse.quote(mailto)}" if mailto else ""
+
+
+def _norm_openalex(w: Dict[str, Any]) -> Dict[str, Any]:
+    oa = w.get("open_access") or {}
+    best = w.get("best_oa_location") or {}
+    locs = w.get("locations") or []
+    pdf = best.get("pdf_url") or ""
+    landing = best.get("landing_page_url") or oa.get("oa_url") or ""
+    license_ = best.get("license") or ""
+    version = best.get("version") or ""
+    src = (best.get("source") or {}).get("display_name") or ""
+    # 兜底：从 locations 里找带 pdf 的
+    if not pdf:
+        for loc in locs:
+            if loc.get("pdf_url"):
+                pdf = loc.get("pdf_url") or ""
+                landing = landing or loc.get("landing_page_url") or ""
+                license_ = license_ or loc.get("license") or ""
+                src = src or (loc.get("source") or {}).get("display_name") or ""
+                break
+    status = str(oa.get("oa_status") or "").lower() or ("closed" if oa.get("is_oa") is False else "")
+    if oa.get("is_oa") and status not in OA_STATUS_CN:
+        status = "green" if "repository" in str(locs).lower() else "gold"
+    return {
+        "matched_title": w.get("display_name") or w.get("title") or "",
+        "doi": str(w.get("doi") or "").replace("https://doi.org/", "").lower(),
+        "year": str(w.get("publication_year") or ""),
+        "venue": ((w.get("primary_location") or {}).get("source") or {}).get("display_name") or "",
+        "is_oa": bool(oa.get("is_oa")),
+        "oa_status": status or "closed",
+        "best_url": pdf or oa.get("oa_url") or landing,
+        "pdf_url": pdf,
+        "landing_url": landing,
+        "license": license_,
+        "version": version,
+        "source_venue": src,
+        "source": "OpenAlex",
+    }
+
+
+def lookup_openalex(doi: str = "", title: str = "", mailto: str = "") -> Optional[Dict[str, Any]]:
+    doi = str(doi or "").strip().lower()
+    if doi:
+        url = f"{OPENALEX_WORKS}/https://doi.org/{urllib.parse.quote(doi, safe='/:')}?{_mailto(mailto).lstrip('&')}"
+        data = _get_json(url)
+        if data and (data.get("id") or data.get("display_name")):
+            return _norm_openalex(data)
+    title = str(title or "").strip()
+    if not title:
+        return None
+    url = f"{OPENALEX_WORKS}?search={urllib.parse.quote(title)}&per-page=3{_mailto(mailto)}"
+    data = _get_json(url)
+    for w in (data or {}).get("results") or []:
+        sim = title_similarity(title, w.get("display_name") or w.get("title") or "")
+        if sim >= 0.85:
+            out = _norm_openalex(w)
+            out["title_similarity"] = round(sim, 3)
+            return out
+    return None
+
+
+def lookup_europepmc(doi: str = "", title: str = "", mailto: str = "") -> Optional[Dict[str, Any]]:
+    q = f'DOI:"{doi}"' if doi else f'TITLE:"{title}"'
+    url = f"{EUROPEPMC_SEARCH}?query={urllib.parse.quote(q)}&format=json&resultType=core&pageSize=3"
+    if mailto:
+        url += f"&email={urllib.parse.quote(mailto)}"
+    data = _get_json(url)
+    for it in ((data or {}).get("resultList") or {}).get("result") or []:
+        t = it.get("title") or ""
+        if title and not doi and title_similarity(title, t) < 0.85:
+            continue
+        pmcid = it.get("pmcid") or ""
+        is_oa = str(it.get("isOpenAccess") or "").upper() == "Y" or bool(pmcid)
+        urls = (((it.get("fullTextUrlList") or {}).get("fullTextUrl")) or [])
+        free = [u for u in urls if str(u.get("availabilityCode") or "").lower() == "f" or "free" in str(u.get("availability") or "").lower()]
+        pdf = next((u.get("url") for u in free if "pdf" in str(u.get("documentStyle") or "").lower()), "")
+        landing = next((u.get("url") for u in free if "html" in str(u.get("documentStyle") or "").lower()), "")
+        if pmcid and not landing:
+            landing = f"https://pmc.ncbi.nlm.nih.gov/articles/{pmcid}/"
+        best = pdf or landing
+        return {
+            "matched_title": t,
+            "doi": str(it.get("doi") or "").lower(),
+            "year": str(it.get("pubYear") or ""),
+            "venue": it.get("journalTitle") or "",
+            "is_oa": bool(is_oa and (best or pmcid)),
+            "oa_status": "green" if (is_oa and (best or pmcid)) else "closed",
+            "best_url": best or "",
+            "pdf_url": pdf or (best if str(best).lower().endswith(".pdf") else ""),
+            "landing_url": landing or "",
+            "license": it.get("license") or "",
+            "pmcid": pmcid,
+            "source_venue": "Europe PMC" if best else "",
+            "source": "Europe PMC",
+        }
+    return None
+
+
+def locate_ref(ref: Dict[str, Any], *, mailto: str = "") -> Dict[str, Any]:
+    """对单条文献定位开放获取全文；返回统一结构。"""
+    doi = str(ref.get("doi") or "").strip().lower()
+    title = str(ref.get("title") or "").strip()
+    out: Dict[str, Any] = {
+        "index": ref.get("index") or ref.get("seq") or "",
+        "title": title, "doi": doi,
+        "doi_url": f"https://doi.org/{doi}" if doi else "",
+        "matched_title": "", "year": ref.get("year", ""), "venue": ref.get("journal", ""),
+        "is_oa": False, "oa_status": "not_matched", "paper_url": "", "pdf_url": "",
+        "landing_url": "", "license": "", "oa_source": "", "source_venue": "",
+        "note": "",
+    }
+    if not doi and not title:
+        out.update(oa_status="not_matched", note="缺少标题与 DOI，无法检索")
+        return out
+    found: Optional[Dict[str, Any]] = None
+    errors = []
+    try:
+        found = lookup_openalex(doi=doi, title=title, mailto=mailto)
+    except Exception as e:  # noqa: BLE001
+        errors.append(f"OpenAlex: {e}")
+    if found is None or not found.get("best_url"):
+        # OpenAlex 没找到或未提供免费全文 → Europe PMC 兜底
+        try:
+            ep = lookup_europepmc(doi=doi or (found or {}).get("doi", ""), title=title if not doi else "", mailto=mailto)
+            if ep and (ep.get("best_url") or ep.get("pmcid")):
+                if found is None:
+                    found = ep
+                else:
+                    found = dict(found)
+                    found.update({k: v for k, v in ep.items() if v})
+                    found["source"] = "OpenAlex + Europe PMC"
+        except Exception as e:  # noqa: BLE001
+            errors.append(f"Europe PMC: {e}")
+    if found is None:
+        if errors:
+            out.update(oa_status="error", note="；".join(errors)[:160])
+        else:
+            out.update(oa_status="not_matched", note="OpenAlex/Europe PMC 均未检索到足够相似的记录")
+        return out
+    status = found.get("oa_status") or "closed"
+    out.update({
+        "matched_title": found.get("matched_title", ""),
+        "doi": found.get("doi") or doi,
+        "doi_url": f"https://doi.org/{found.get('doi') or doi}" if (found.get("doi") or doi) else "",
+        "year": found.get("year") or out["year"], "venue": found.get("venue") or out["venue"],
+        "is_oa": bool(found.get("is_oa") and found.get("best_url")),
+        "oa_status": status if found.get("is_oa") and found.get("best_url") else "closed",
+        "paper_url": found.get("best_url") or "",
+        "pdf_url": found.get("pdf_url") or "",
+        "landing_url": found.get("landing_url") or "",
+        "license": found.get("license") or "",
+        "oa_source": found.get("source") or "",
+        "source_venue": found.get("source_venue") or "",
+        "note": ("免费全文来源：" + (found.get("source_venue") or found.get("source") or "")) if found.get("is_oa") else "未发现合法免费全文；可用 DOI 走机构订阅/馆际互借/联系作者索取",
+    })
+    if errors and out["oa_status"] == "closed":
+        out["note"] += f"（部分接口报错：{'；'.join(errors)[:100]}）"
+    return out
+
+
+def locate_all(refs: List[Dict[str, Any]], *, mailto: str = "", pause: float = 0.25) -> List[Dict[str, Any]]:
+    out = []
+    for i, ref in enumerate(refs):
+        out.append(locate_ref(ref, mailto=mailto))
+        if pause and i < len(refs) - 1:
+            time.sleep(pause)
+    return out
+
+
+def run_oa(refs_path=None, *, dois: Optional[List[str]] = None, mailto: str = "", out_dir=None,
+           pause: float = 0.25) -> Dict[str, Any]:
+    refs: List[Dict[str, Any]] = []
+    src_desc = ""
+    if refs_path:
+        p = Path(refs_path)
+        if not p.exists():
+            raise FileNotFoundError(f"找不到文献文件：{p}")
+        parsed = parse_references(p)
+        refs.extend(parsed["refs"])
+        src_desc = str(p)
+    for d in dois or []:
+        d = str(d).strip().lower()
+        if d:
+            refs.append({"index": str(len(refs) + 1), "raw": d, "title": "", "doi": d})
+    if not refs:
+        raise ValueError("没有可查询的文献：请提供参考文献文件或 --doi")
+    results = locate_all(refs, mailto=mailto, pause=pause)
+    counts: Dict[str, int] = {}
+    for r in results:
+        counts[r["oa_status"]] = counts.get(r["oa_status"], 0) + 1
+    now = _dt.datetime.now()
+    res = {
+        "meta": {"version": VERSION, "module": "oa", "generated_at": now.isoformat(timespec="seconds"),
+                 "refs_path": src_desc, "n_refs": len(refs), "mailto": mailto},
+        "declaration": "本模块只查询 OpenAlex / Europe PMC 的公开接口，给出合法的免费全文（OA）链接；不绕过付费墙、不下载或托管任何论文全文，查不到就写未发现，不编造链接。",
+        "summary": {"n_refs": len(results), "n_oa": sum(1 for r in results if r["is_oa"]),
+                    "n_closed": sum(1 for r in results if r["oa_status"] == "closed"),
+                    "n_not_matched": sum(1 for r in results if r["oa_status"] == "not_matched"),
+                    "n_error": sum(1 for r in results if r["oa_status"] == "error"),
+                    "by_status": counts,
+                    "by_status_cn": {OA_STATUS_CN.get(k, k): v for k, v in counts.items()}},
+        "results": results,
+        "oa_status_cn": OA_STATUS_CN,
+        "limitations": [
+            "OpenAlex 覆盖全球开放获取记录与仓储，Europe PMC 覆盖生物医学/部分中医药英文文献；中文期刊（知网/万方/维普）多为闭源，查不到属正常，不代表文献不存在",
+            "OA 状态来自 OpenAlex/Europe PMC 公开元数据，链接可用性以出版社实际页面为准；部分链接可能需要机构网络或验证码",
+            "只提供合法公开链接，不含任何付费墙绕过或盗版下载",
+            "预印本/作者接受稿（绿色 OA）与正式发表版内容可能不同，引用时请核对版本",
+        ],
+    }
+    out = Path(out_dir) if out_dir else Path.cwd() / f"开放获取_{now.strftime('%Y%m%d_%H%M%S')}"
+    out.mkdir(parents=True, exist_ok=True)
+    from .report import save_all
+    res["files"] = save_all(res, out)
+    return res

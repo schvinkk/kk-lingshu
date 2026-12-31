@@ -2,6 +2,26 @@
 
 本文件记录灵素每个公开版本的变化。版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## v0.31.0 — 2026-12-31
+
+**主题：新增 `lingshu oa` 开放获取（OA）全文定位——OpenAlex + Europe PMC 双公开源，直接告诉研究者哪篇文献有合法免费全文、在哪里。**
+
+### 新增
+
+- **`lingshu oa [参考文献文件] [--doi 10.xxxx/yyyy ...] [--mailto 邮箱] [--out 目录] [--json]`**（`lingshu/oa/`）
+  - 输入复用 `lingshu refs` 的解析器（.bib/.ris/.md/.txt/.csv），也可直接 `--doi` 多次
+  - **OpenAlex** 为主：读取 `open_access.oa_status`（gold/green/hybrid/bronze/diamond/closed）、`best_oa_location`（PDF/落地页/许可/版本）、多 location 兜底；无 DOI 时按标题检索且相似度 ≥0.85 才采信
+  - **Europe PMC** 兜底：OpenAlex 未给免费全文时，再查 PMC 免费全文（生物医学/中医药英文文献）
+  - 输出：`开放获取报告.html`（第一屏绿色卡片 + “打开免费全文/PDF/DOI”按钮）、`.md`、`开放获取清单.csv`、`open_access_manifest.json`
+  - 合规边界：只输出公开接口实际返回的合法链接，不绕过付费墙、不下载/托管论文全文；查不到写「未发现免费全文」并给正规渠道建议；网络失败记为 `error` 不当成闭源
+- **文档**：新增 `docs/开放获取全文定位.md`（判定口径、实测、圆桌评审、与裸 AI 对比、局限）；README、使用说明、CHANGELOG、CITATION 同步
+- **测试**：`tests/test_v31_oa.py` 5 项（OpenAlex 金色 OA、闭源→Europe PMC 兜底、未匹配、网络错误、run_oa 产物与圆桌章节、CLI 参数注册）
+
+### 实测
+
+- `lingshu oa --doi 10.1038/nature12373` → 绿色 OA，返回 PMC 免费 PDF 链接
+- `lingshu oa --doi 10.1016/j.phymed.2017.08.012` → 未发现免费全文，给出 DOI 与正规获取建议
+
 ## v0.30.0 — 2026-12-31
 
 **主题：新增 `lingshu papercheck` 论文反向核查——14 类确定性内部一致性规则，逐条给出算式与原文证据（A/B/C/D 等级）。**
