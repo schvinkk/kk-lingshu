@@ -416,3 +416,11 @@ def test_cli_subcommand_requires_dispatch():
                  ["ethnic", "lib"]):
         args = ap.parse_args(argv)
         assert args.func.__name__ == "cmd_ethnic"
+
+
+def test_ui_has_clinic_and_ethnic_tabs_and_routes():
+    src = (ROOT / "lingshu" / "ui.py").read_text(encoding="utf-8")
+    for key in ("tabCLINIC", "tabETHNIC", "panelCLINIC", "panelETHNIC", "runClinic()", "runEthnic()",
+                "/api/clinic", "/api/ethnic", "_handle_clinic", "_handle_ethnic"):
+        assert key in src, key
+    assert "clinic: 'panelCLINIC'" in src and "ethnic: 'panelETHNIC'" in src
