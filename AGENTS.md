@@ -11,6 +11,7 @@
 3. 药用植物与中药资源研究（`lingshu flora`）：12 个研究类型（分类鉴定 / 遗传多样性 / 生理品质 / 生态适生 / 栽培 / 代谢成分 / 微生物组 / 育种种质 / 保护评估 / 采收加工 / 生物技术 / 民族植物学），统一走「门禁 → 确定性统计 → 报告 + 复现清单」
 4. 原创性自检（`lingshu orig`）：风格风险分（8 个可解释写作特征）+ 本地 n-gram 查重自查 + 改写建议 + 守恒校验过的修订稿；**不是官方检测器，不得把分数说成官方 AI 率/查重率**
 5. 中医诊疗逻辑分析（`lingshu clinic`）：证候判定依据审计 / 方证术语匹配 / 体质—证候统计关联 / 疗效统计审计——**确定性计算、无 AI 辨证**；AI 写的解读先过 `lingshu clinic guard`
+6. 民族医药（`lingshu ethnic`）：藏医/蒙医/维医/傣医数据契约门禁 → 体系内子图谱 → 三名锚定 → 跨体系映射（带依据与置信度）→ 体系内方剂分析；**映射不等于等价、低置信度/analogous 不入下游、不把民族医术语默认译为中医、不做中医式君臣佐使、不编造标准号与典籍页码**；AI 写的解读先过 `lingshu ethnic guard`
 
 代码规模小、无框架依赖，`pyproject.toml` 即可安装。**不要引入 Django/FastAPI 之类的服务框架**，这个工具是 CLI 优先。
 
@@ -73,6 +74,9 @@ lingshu orig check --text 初稿.docx --corpus 往届论文/ --json   # 风格�
 lingshu orig rewrite --text 初稿.docx --corpus 往届论文/          # 追加守恒校验过的修订稿
 lingshu clinic init --project /tmp/clinic && lingshu clinic check --cases 病例.xlsx
 lingshu clinic run --cases 病例.xlsx --out clinic_out --json   # 四条确定性链路 + 报告
+lingshu ethnic init --project /tmp/ethnic && lingshu ethnic check --data 民族医记录.xlsx
+lingshu ethnic run --data 民族医记录.xlsx --system tibetan --tcm-comparison --out ethnic_out --json
+lingshu ethnic guard --text 解读.txt --log audit.jsonl
 ```
 
 ## 环境坑（踩过的）

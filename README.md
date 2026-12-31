@@ -11,7 +11,7 @@
 
 # 灵素 Lingshu
 
-**开源的中药科研引擎（网络药理学 · 处方分析 · 药用植物 · 中医诊疗逻辑 · 原创性自检）：可复现、可审计、可发表，用于严谨的中医药科研。**
+**开源的中药科研引擎（网络药理学 · 处方分析 · 药用植物 · 中医诊疗逻辑 · 原创性自检 · 民族医药）：可复现、可审计、可发表，用于严谨的中医药科研。**
 
 | 板块 | 命令 | 一句话 |
 | --- | --- | --- |
@@ -20,6 +20,7 @@
 | 药用植物研究 | `lingshu flora` | 12 个研究类型：栽培、品质、生态适生、遗传、微生物组、民族植物学… |
 | 中医诊疗逻辑 | `lingshu clinic` | 证候判定依据审计、方证术语匹配、体质—证候关联、疗效统计审计（无 AI 辨证） |
 | 原创性自检 | `lingshu orig` | AI 风格风险分（可解释）、本地查重自查、守恒校验的句法改写 |
+| 民族医药 | `lingshu ethnic` | 藏/蒙/维/傣医数据契约门禁、体系内子图谱、三名锚定、带依据与置信度的跨体系映射、体系内方剂分析（不做默认跨体系翻译） |
 | 湿实验 / 规范 / 写作 | `lingshu wet` / `checklist` / `manuscript` / `study` | 原始数据留痕、自查清单、事实台账、一键全流程 |
 
 > **第一次使用？先读 [《使用说明》](使用说明.md)**：安装（发行包 / 源码 / 一键脚本）→ 5 分钟上手 → 自己的处方与药味怎么准备 → 输出怎么读 → 把项目交给 AI 的指令模板 → FAQ。
@@ -31,6 +32,8 @@
 > **要写论文 / 有论文大纲或参考例文？** 把真实结果 + 大纲 + 例文一起交给 AI 或命令行：`lingshu manuscript ... --outline 我的大纲.md --examples 例文1.pdf 例文2.docx --target-journal "目标期刊"`（或 `study` 同样加这三个参数）。灵素会生成 `写作工作包`、`事实台账.csv`、`文献核验清单.csv` 与 `事实引文对照表模板.csv`：正文数字对应 fact_id、例文只学结构不照抄、不编造文献/DOI/引语，缺证据写 `[待补证据：……]`。详见 [《AI 协作指南》](AI协作指南.md) 第 1 节第 8 步。
 >
 > **有结构化中医病例/医案数据（证候、症状、舌脉、体质、方剂、前后疗效）？** `lingshu clinic init` 建病例模板 → `clinic check` 门禁（未脱敏 / 临床无伦理号 / 证候未锚定 / 舌脉不在受控词表统统拦截）→ `clinic run` 跑四条**确定性**链路并出 `tcm_clinic报告.docx/html` + `tcm_clinic结果.xlsx` + `tcm_clinic_manifest.json`：证候判定依据审计（命中/未记录/额外项 + coverage + partial/full/insufficient）、方证**术语**匹配（digest 治则治法，只比术语不判疗效）、体质—证候列联表（卡方/Fisher + Cramér's V + OR 95%CI + BH）、疗效统计审计（Shapiro-Wilk → 配对 t/Wilcoxon + 效应量 95%CI；MCID 缺失一律 `not_assessable`，『统计检验』与『临床意义』物理分区）。**不辨证、不判疗效、不写因果**；AI 解读文字须过 `lingshu clinic guard`（5 条错误码）。见 [《中医诊疗逻辑》](docs/中医诊疗逻辑.md)。
+>
+> **有藏医 / 蒙医 / 维医 / 傣医的民族医药数据（病名、证候、三因/三根/密杂吉-合力特/风火水土、方剂、药味）？** `lingshu ethnic init` 建模板 → `ethnic check` 门禁（缺体系 / 用中医寒热虚实填民族医框架 / 术语无出处 / 映射无依据统统拦截）→ `ethnic run --system tibetan` 出 `ethnic_medicine报告.docx/html` + `ethnic_medicine结果.xlsx` + manifest：体系内子图谱（默认只含本体系，跨体系须显式 `--cross-system`）、三名锚定（民族药名—中医名—植物学名，植物学名复用 flora 归一）、跨体系映射（equivalent 必须有依据，analogous/低置信度 `usable_for_downstream=否`，unmapped 单列不合并）、体系内方剂分析（**不做中医式君臣佐使**，仅显式 `--tcm-comparison` 才对比并标注「跨体系对比，非体系内分析」）。**映射不等于等价**；词表全部标【待核实】。见 [《民族医药模块》](docs/民族医药模块.md)。
 >
 > **投稿前自查：论文像不像大模型写的、和往届论文有没有撞车？** `lingshu orig check --text 初稿.docx --corpus 往届论文/` 给出一份**可解释、可复现、纯本地**的《原创性自查报告》：8 个写作特征的风格风险分（0–100，附每个特征的当前值/权重/参考端点，并定位到高风险段落）、按连续 N 字口径的本地查重自查（给出重合片段、长度与来源）、文内重复句清单与逐条修改建议；加 `--rewrite` 还能生成**数字/英文/引文守恒校验**过的修订稿（Word + Markdown），也可以在 `lingshu ui` 的「⑤ 原创性自查」页签里上传即用。**它不是知网 AIGC/维普/Turnitin 之类官方检测器，分数不能对外声称为官方 AI 率或查重率**——原因与方法写在 [《原创性自检》](docs/原创性自检.md)。
 >
@@ -50,6 +53,7 @@
 - **投稿前有人替你挑错**：`lingshu checklist` 按 SCM 0061—2021 与常见审稿要求逐项核对，区分「有证据 / 缺证据 / 需人工确认」。
 - **药用植物与资源研究同样一条命令**：`lingshu flora init` 建项目与四 sheet 模板（填表说明 / 样本表 / 字段清单 / 错误码）→ `flora check` 门禁自检（重复编号、物种不可归一、缺坐标、图层版本缺失、合成数据混入统统拦截）→ `flora run` 出 `flora报告.docx`（可改可批注）+ `flora报告.html` + `flora结果.xlsx` + `tables/*.csv` + `figures/`（300dpi PNG / 可编辑 PDF）+ `flora_manifest.json`。统计内核不依赖 sklearn/statsmodels：Welch t / Mann-Whitney / ANOVA / Kruskal-Wallis + Cohen's d（95%CI）/ η²，Spearman + Fisher z CI，卡方/Fisher + Cramér's V，α 多样性、Bray-Curtis + PCoA + PERMANOVA，Na/Ne/Ho/He/PIC，IRLS 逻辑回归 + AUC，k-mer 条形码比对，超几何富集，EOO/AOO 草案。见 [《flora 使用说明》](docs/flora使用说明.md)。
 - **中医病案研究不靠 AI 辨证**：`lingshu clinic run --cases 病例.xlsx` 给出证候审计、方证术语匹配、体质—证候统计关联与疗效统计审计；每条结论都标明 evidence_type 与 limitations，内置术语库标 `待核实` 并在报告顶部回显版本号。见 [《中医诊疗逻辑》](docs/中医诊疗逻辑.md) 与 [《中医术语标准登记》](docs/中医术语标准登记.md)。
+- **民族医药不做「默认翻译成中医」**：`lingshu ethnic run --data 民族医记录.xlsx --system tibetan` 只在本体系内建子图谱与方剂组成分析；跨体系映射必须逐条写依据和置信度，低置信度/analogous 自动禁止用于下游计算，缺典籍章节定位的边标 `source_unverified` 不参与映射；`lingshu ethnic guard` 拦截「把隆证译为中医证候」这类越界措辞。见 [《民族医药模块》](docs/民族医药模块.md) 与 [《民族医药术语标准登记》](docs/民族医药术语标准登记.md)。
 - **产出先自查再做投稿前处理**：`lingshu orig rewrite --text 初稿.docx --corpus 往届论文/` 删模板词、删空泛修饰、拆长句，逐句校验数字/英文词/引文多重集不变（不通过就回滚并记录），输出《原创性自查报告》`原创性自查报告.html/.md/orig_report.json` 与 `修订稿.docx/.md`；`lingshu ui` 第 ⑤ 页签可上传即用。见 [《原创性自检》](docs/原创性自检.md)。
 - **写论文不靠编**：`lingshu manuscript --outline 大纲 --examples 例文 --target-journal 期刊` 把真实输出整理成 `事实台账.csv`（每个数字带 fact_id 与来源字段）和 `写作工作包`，按作者大纲组织、参考例文只抽结构不复制原文；内置 `文献核验清单.csv` 提醒核对原文，AI 只允许引用已核实文献。
 

@@ -1286,6 +1286,40 @@ def build_parser() -> argparse.ArgumentParser:
     cli_lib.add_argument("--limit", type=int, default=8)
     cli_lib.set_defaults(func=cmd_clinic)
 
+    # --- ethnic：民族医药（藏医/蒙医/维医/傣医） ---
+    et = sub.add_parser("ethnic", help="民族医药：数据契约门禁 / 体系内子图谱 / 三名锚定 / 跨体系映射 / 体系内方剂分析")
+    et_sub = et.add_subparsers(dest="ethnic_cmd", required=True)
+
+    etc_init = et_sub.add_parser("init", help="生成民族医记录模板（xlsx）与填写说明")
+    etc_init.add_argument("--project", required=True, help="项目目录")
+    etc_init.set_defaults(func=cmd_ethnic)
+
+    etc_chk = et_sub.add_parser("check", help="门禁自检（不分析）；返回码 2 表示有阻断项")
+    etc_chk.add_argument("--data", required=True, help="民族医数据（xlsx/xls/csv/json）")
+    etc_chk.add_argument("--json", action="store_true")
+    etc_chk.set_defaults(func=cmd_ethnic)
+
+    etc_run = et_sub.add_parser("run", help="运行体系内子图谱/三名锚定/跨体系映射/方剂分析并出报告")
+    etc_run.add_argument("--data", required=True)
+    etc_run.add_argument("--system", required=True, help="tibetan / mongolian / uyghur / dai / other")
+    etc_run.add_argument("--query", default=None, help="子图谱关键词筛选")
+    etc_run.add_argument("--cross-system", action="store_true", help="显式允许返回其他体系的节点（默认只返回 --system）")
+    etc_run.add_argument("--tcm-comparison", action="store_true", help="显式请求与 tcm_clinic 做跨体系对比（非体系内分析）")
+    etc_run.add_argument("--tcm-syndrome", default=None, help="跨体系对比时指定的中医证候标准名（默认取可用映射的 target_term）")
+    etc_run.add_argument("--out", default=None, help="输出目录（默认 ethnic_out/）")
+    etc_run.add_argument("--json", action="store_true")
+    etc_run.set_defaults(func=cmd_ethnic)
+
+    etc_g = et_sub.add_parser("guard", help="扫描 AI 输出是否越过民族医药 5 条硬边界")
+    etc_g.add_argument("--text", required=True, help="待检文本文件路径（或直接给文本）")
+    etc_g.add_argument("--log", default=None, help="审计日志（JSONL，追加写）")
+    etc_g.add_argument("--json", action="store_true")
+    etc_g.set_defaults(func=cmd_ethnic)
+
+    etc_lib = et_sub.add_parser("lib", help="查看支持的体系与受控框架字段")
+    etc_lib.add_argument("--json", action="store_true")
+    etc_lib.set_defaults(func=cmd_ethnic)
+
     sub.add_parser("doctor", help="检查网络与依赖").set_defaults(func=cmd_doctor)
     return ap
 
@@ -1308,6 +1342,12 @@ def cmd_clinic(args) -> int:
     from .tcm_clinic import cli as cc
     return {"init": cc.cmd_init, "check": cc.cmd_check, "run": cc.cmd_run,
             "guard": cc.cmd_guard, "lib": cc.cmd_lib}[args.clinic_cmd](args)
+
+
+def cmd_ethnic(args) -> int:
+    from .ethnic_medicine import cli as ec
+    return {"init": ec.cmd_init, "check": ec.cmd_check, "run": ec.cmd_run,
+            "guard": ec.cmd_guard, "lib": ec.cmd_lib}[args.ethnic_cmd](args)
 
 
 def main(argv=None) -> int:
