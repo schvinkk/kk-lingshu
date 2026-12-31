@@ -53,6 +53,20 @@ def _roundtable(res: Dict[str, Any]) -> List[Dict[str, Any]]:
 
 EN_LEVEL = {"阻断": "blocking", "警告": "warning", "提示": "info"}
 
+# 国际公约与国内法规参考（信息提示，非法律意见；中国加入/生效时间来源：外交部条约数据库、UNESCO 非遗名录页面）
+LEGAL_REFS = [
+    {"name": "《保护非物质文化遗产公约》（UNESCO，2003 年通过、2006 年生效；中国 2004 年批准）",
+     "note": "非遗名录申报与保护的国际框架；中国列入代表作名录的传统医药相关项目：中医针灸（2010）、藏医药浴法（2018）、太极拳（2020）、中国传统制茶技艺及其相关习俗（2022）。"},
+    {"name": "《生物多样性公约》（CBD，1992 年通过、1993 年 12 月 29 日生效）",
+     "note": "药用植物资源与生物多样性保护的基础公约。"},
+    {"name": "《关于获取遗传资源和公正公平分享其利用所产生惠益的名古屋议定书》（2010 年 10 月 29 日通过、2014 年 10 月 12 日生效；中国 2016 年 6 月 8 日加入，2016 年 9 月 6 日对中国生效）",
+     "note": "药用遗传资源与传统知识利用中的获取与惠益分享（ABS）国际规则。"},
+    {"name": "《中华人民共和国中医药法》（2017 年 7 月 1 日施行）",
+     "note": "中医药保护与发展、传统知识保护的基础法律，统领中医药传承与文化传播。"},
+    {"name": "《中华人民共和国非物质文化遗产法》（2011 年 6 月 1 日施行）",
+     "note": "非物质文化遗产调查、代表性项目名录与传承传播制度。"},
+]
+
 
 def english_summary(res: Dict[str, Any]) -> Dict[str, Any]:
     """英文要点摘要：便于对外交流与弘扬（与中文结论同源，不新增判断）。"""
@@ -131,6 +145,11 @@ def render_md(res: Dict[str, Any]) -> str:
           "| 合规边界 | 可能编造名录/级别或给出越界结论 | 不认定法定身份，只提示缺口与通用合规建议 |",
           "| 隐私与版权 | 数据可能被上传/留存 | 纯本机处理，数据不离开电脑 |", ""]
     L += _en_md(res)
+    L += ["## 七、国际公约与国内法规参考（信息提示，非法律意见）", "",
+          "| 公约 / 法规 | 与登记的关联 |", "| --- | --- |"]
+    for g in LEGAL_REFS:
+        L.append(f"| {g['name']} | {g['note']} |")
+    L += ["", "> 以上为项目内公开资料整理的信息提示，不构成法律意见；申报、授权、惠益分享等具体事项以现行法律法规、官方文本与主管部门要求为准。", ""]
     return "\n".join(L)
 
 
@@ -185,6 +204,7 @@ h2{{margin-top:26px}} .note{{color:#666;font-size:13px}}
 <tr><td>合规边界</td><td>可能编造名录/级别</td><td>不认定法定身份，只提示缺口</td></tr>
 <tr><td>隐私与版权</td><td>可能上传留存</td><td>纯本机处理</td></tr></table>
 {_en_html(res)}
+{_legal_html()}
 <p class="note">{html.escape(APP_NAME)} v{html.escape(VERSION)} · 生成于 {html.escape(m['generated_at'])}</p>
 </body></html>"""
 
@@ -262,3 +282,11 @@ def save_all(res: Dict[str, Any], out_dir: str | Path) -> Dict[str, str]:
     p.write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
     paths["manifest"] = str(p)
     return paths
+
+
+def _legal_html() -> str:
+    rows = "".join(f"<tr><td><b>{html.escape(g['name'])}</b></td><td>{html.escape(g['note'])}</td></tr>" for g in LEGAL_REFS)
+    return ("<h2>国际公约与国内法规参考（信息提示，非法律意见）</h2>"
+            "<table style=\"width:100%;border-collapse:collapse;background:#fff;border-radius:10px\"><tr><th align='left'>公约 / 法规</th><th align='left'>与登记的关联</th></tr>"
+            + rows + "</table>"
+            "<p class='note'>以上为项目内公开资料整理的信息提示，不构成法律意见；申报、授权、惠益分享等具体事项以现行法律法规、官方文本与主管部门要求为准。</p>")
