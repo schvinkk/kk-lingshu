@@ -80,6 +80,8 @@ lingshu ethnic run --data 民族医记录.xlsx --system tibetan --tcm-comparison
 lingshu ethnic guard --text 解读.txt --log audit.jsonl
 lingshu refs check --refs 参考文献.bib --text 正文.docx --out refs_out   # Crossref 核验 + 引用编号核对
 lingshu refs check --refs 参考文献.md --offline                       # 离线：仅结构检查
+lingshu checkup --manuscript 素材包目录                               # 投稿前总检：A/B/C 终检清单
+lingshu checkup --manuscript 素材包目录 --np np结果 --paper 论文.docx --json   # 含数字/基因/通路溯源；红线退出码 2
 ```
 
 ## 环境坑（踩过的）

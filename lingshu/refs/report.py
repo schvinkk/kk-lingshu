@@ -198,7 +198,8 @@ def save_all(run: Dict[str, Any], out_dir: str | Path) -> Dict[str, str]:
     p = out / "refs_manifest.json"
     p.write_text(json.dumps({"module": "refs", "version": run["meta"]["version"], "generated_at": run["meta"]["generated_at"],
                              "refs_path": run["meta"]["refs_path"], "n_refs": run["meta"]["n_refs"],
-                             "summary": run["summary"], "files": {k: Path(v).name for k, v in paths.items()}},
+                             "summary": run["summary"], "citation_check": run.get("citation_check"),
+                             "files": {k: Path(v).name for k, v in paths.items()}},
                             ensure_ascii=False, indent=2), encoding="utf-8")
     paths["manifest"] = str(p)
     return paths

@@ -2,6 +2,26 @@
 
 本文件记录灵素每个公开版本的变化。版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## v0.28.0 — 2026-12-31
+
+**主题：新增 `lingshu checkup` 投稿前总检——把论文素材包完整性、参考文献核验、可选数字溯源汇成一张 A/B/C 终检清单。**
+
+### 新增
+
+- **`lingshu checkup --manuscript <素材包目录> [--np <np结果目录> --paper <草稿>] [--refs <refs目录>] [--out 目录] [--json]`**
+  - 论文素材包完整性：`manifest.json`、`论文素材包.md/.docx`、`写作工作包.md`、`事实台账.csv`、`用户材料登记.csv`、`事实引文对照表模板.csv`（未填或未标已核对 → 警告）、图表副本数量
+  - 参考文献核验：读 `refs/refs_manifest.json` → `mismatch/doi_not_found/not_found/missing_title` 记为 **FAIL**，`probable/network_error/not_checked_offline` 记为 **WARN**；文内引用 `cited_not_listed` → **FAIL**、`listed_not_cited` → **WARN**；`文献核验清单.csv` U 行非全 verified → **WARN**，R 行内置方法学引用 → **INFO**
+  - 数字与表述溯源（可选）：提供 `--np` + `--paper` 时调用 `lingshu np audit`，红线 → **FAIL**，待核或可溯源率 < 95% → **WARN**
+  - 结论：A 通过 / B 有条件通过 / C 不通过；退出码 0（A/B）/ 2（有阻断项），可接脚本或 CI 门禁
+  - 产物：`终检报告.html/.md/.docx`（结论、必改项、逐项清单、圆桌评审分角色自审、边界声明）、`终检清单.xlsx`（总览/检查项/判定口径）、`checkup_manifest.json`
+- **`refs_manifest.json` 增记 `citation_check`**（向后兼容；旧报告缺该字段时总检标 INFO 提示）
+- **文档**：新增 `docs/投稿前总检.md`；README 模块表与 bullet、使用说明、AGENTS 常用命令、AI 协作指南第 11 节、CITATION 摘要、CLI 描述同步
+- **测试**：`tests/test_v28_checkup.py` 5 项（全绿 A 级、阻断项 C 级并列 `[9]`、缺 refs/对照表空 B 级、`--np/--paper` 接入 np audit、CLI `--json` 与退出码）
+
+### 实测
+
+- `lingshu manuscript --rx rx_demo --refs 示例_参考文献.bib --refs-text 示例_正文.md --refs-offline` 后 `lingshu checkup --manuscript ... --json`：通过 6 / 警告 3 / 不通过 1 / 提示 2 / 未做 1，等级 C，退出码 2；FAIL 为「正文引用了但文献表中没有的编号：[9]」；WARN 为对照表未填、4 条文献离线未核验、U 行 0 条已核实；报告三件套与 xlsx 齐全；`refs_manifest.json` 已含 `citation_check`
+
 ## v0.27.0 — 2026-12-31
 
 **主题：本地界面 `lingshu ui` 新增「⑧ 参考文献核验」页签（`/api/refs`），不敲命令也能核验参考文献与正文 `[n]` 引用编号。**
