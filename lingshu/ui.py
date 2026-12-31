@@ -83,7 +83,7 @@ _PAGE = r"""<!doctype html>
 </style></head>
 <body><div class="wrap">
 <h1>灵素 Lingshu</h1>
-<div class="sub">开源中药科研引擎 · 网络药理学 / 处方分析 / 药用植物 / 原创性自检 / 中医诊疗审计 / 民族医药 / 参考文献核验 · 本地运行，数据不出本机</div>
+<div class="sub">开源中药科研引擎 · 网络药理学 / 处方分析 / 药用植物 / 原创性自检 / 中医诊疗审计 / 民族医药 / 参考文献核验 / 投稿前总检 · 本地运行，数据不出本机</div>
 
 <div class="tabs">
   <button class="tab on" id="tabNP" onclick="showTab('np')">① 网络药理学</button>
@@ -94,6 +94,7 @@ _PAGE = r"""<!doctype html>
   <button class="tab" id="tabCLINIC" onclick="showTab('clinic')">⑥ 中医诊疗审计</button>
   <button class="tab" id="tabETHNIC" onclick="showTab('ethnic')">⑦ 民族医药</button>
   <button class="tab" id="tabREFS" onclick="showTab('refs')">⑧ 参考文献核验</button>
+  <button class="tab" id="tabCHECKUP" onclick="showTab('checkup')">⑨ 投稿前总检</button>
 </div>
 
 <!-- ============ 网络药理学 ============ -->
@@ -243,6 +244,32 @@ F01,白术"></textarea>
     <span id="rfState" class="sub"></span>
   </div>
   <div class="hint" style="margin-top:10px">只核验、不补写、不生成文献：逐条与 Crossref 公开记录比对，给出已核实 / 疑似吻合 / DOI 不符 / DOI 查无此号 / 未检索到 / 未核验；未检索到不等于不存在（中文文献请去 CNKI / 万方 / 维普核对）。</div>
+</div>
+</div>
+
+<!-- ============ 投稿前总检 ============ -->
+<div id="panelCHECKUP" style="display:none">
+<div class="card">
+  <div class="grid">
+    <div>
+      <label>论文素材包目录（lingshu manuscript / study 的输出目录，含 manifest.json）</label>
+      <input id="ckManu" type="text" placeholder="例如 D:\\lingshu_out\\manuscript 或 /home/me/manuscript">
+      <div class="hint">填本机路径：总检在本地直接读取该目录，不上传任何文件</div>
+    </div>
+    <div>
+      <label>网络药理学结果目录（可选，填了则加做数字/基因/通路溯源）</label>
+      <input id="ckNp" type="text" placeholder="可选：例如 D:\\lingshu_out\\np_xxx">
+    </div>
+  </div>
+  <div style="margin-top:12px">
+    <label>待投稿草稿文件（可选，配合上面的 np 结果目录；.docx/.md/.txt 的本机路径）</label>
+    <input id="ckPaper" type="text" placeholder="可选：例如 D:\\论文\\草稿.docx">
+  </div>
+  <div style="margin-top:14px">
+    <button id="btnCheckup" onclick="runCheckup()">运行投稿前总检</button>
+    <span id="ckState" class="sub"></span>
+  </div>
+  <div class="hint" style="margin-top:10px">总检只汇总已有核验结果（素材包完整性 / 参考文献核验 / 可选数字溯源），给出 A 通过 / B 有条件通过 / C 不通过；不修改素材包里的任何文件。</div>
 </div>
 </div>
 
@@ -396,7 +423,7 @@ F01,白术"></textarea>
 <script>
 let rxFileB64 = null, rxFileName = null;
 function showTab(which){
-  const map = {np: 'panelNP', rx: 'panelRX', dock: 'panelDOCK', flora: 'panelFLORA', orig: 'panelORIG', clinic: 'panelCLINIC', ethnic: 'panelETHNIC', refs: 'panelREFS'};
+  const map = {np: 'panelNP', rx: 'panelRX', dock: 'panelDOCK', flora: 'panelFLORA', orig: 'panelORIG', clinic: 'panelCLINIC', ethnic: 'panelETHNIC', refs: 'panelREFS', checkup: 'panelCHECKUP'};
   for(const k in map){ document.getElementById(map[k]).style.display = (k === which) ? '' : 'none'; }
   document.getElementById('tabNP').classList.toggle('on', which === 'np');
   document.getElementById('tabRX').classList.toggle('on', which === 'rx');
@@ -406,6 +433,7 @@ function showTab(which){
   document.getElementById('tabCLINIC').classList.toggle('on', which === 'clinic');
   document.getElementById('tabETHNIC').classList.toggle('on', which === 'ethnic');
   document.getElementById('tabREFS').classList.toggle('on', which === 'refs');
+  document.getElementById('tabCHECKUP').classList.toggle('on', which === 'checkup');
 }
 function esc(s){ return String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
 function kpi(el, items){
@@ -654,6 +682,33 @@ async function runRefsCheck(){
   }catch(e){ document.getElementById('resultErr').textContent = String(e); st.textContent=''; }
   btn.disabled = false;
 }
+async function runCheckup(){
+  const btn = document.getElementById('btnCheckup'), st = document.getElementById('ckState');
+  const manu = document.getElementById('ckManu').value.trim();
+  if(!manu){ st.textContent = '请填写论文素材包目录'; return; }
+  btn.disabled = true; st.innerHTML = '<span class="spin"></span>正在总检…';
+  document.getElementById('resultErr').textContent = '';
+  document.getElementById('resultCard').style.display = '';
+  try{
+    const res = await postJSON('/api/checkup', {
+      manuscript: manu,
+      np_dir: document.getElementById('ckNp').value.trim() || null,
+      paper: document.getElementById('ckPaper').value.trim() || null
+    });
+    if(!res.ok && !res.kpis){ document.getElementById('resultErr').textContent = res.error || '总检失败'; btn.disabled=false; st.textContent=''; return; }
+    document.getElementById('resultTitle').textContent = '投稿前总检 · ' + (res.verdict || '');
+    kpi(document.getElementById('kpis'), res.kpis || []);
+    document.getElementById('reportFrame').src = res.report_url;
+    document.getElementById('reportFrame').style.display = '';
+    let links = `<a href="${res.report_url}" target="_blank"><button class="ghost">新窗口打开报告</button></a>`;
+    if(res.docx_url) links += ` <a href="${res.docx_url}" target="_blank"><button class="ghost">下载 Word 报告</button></a>`;
+    if(res.xlsx_url) links += ` <a href="${res.xlsx_url}" target="_blank"><button class="ghost">下载终检清单 Excel</button></a>`;
+    links += `<div class="sub" style="margin-top:10px">${esc(res.disclaimer || '')}</div>`;
+    document.getElementById('resultLinks').innerHTML = links;
+    st.textContent = res.ok ? '完成 ✓' : '存在阻断项，请按报告逐条处理';
+  }catch(e){ document.getElementById('resultErr').textContent = String(e); st.textContent=''; }
+  btn.disabled = false;
+}
 async function runEthnic(){
   const btn = document.getElementById('btnEthnic'), st = document.getElementById('etState');
   if(!etState.file){ st.textContent = '请先选择民族医数据表'; return; }
@@ -832,6 +887,8 @@ class Handler(BaseHTTPRequestHandler):
             self._handle_ethnic(self._read_json())
         elif parsed.path == "/api/refs":
             self._handle_refs(self._read_json())
+        elif parsed.path == "/api/checkup":
+            self._handle_checkup(self._read_json())
         elif parsed.path == "/api/dock-analyze":
             self._handle_dock_analyze(self._read_json())
         else:
@@ -1167,6 +1224,41 @@ class Handler(BaseHTTPRequestHandler):
                         "docx_url": f"{rel}/{Path(files['docx']).name}" if files.get("docx") else None,
                         "xlsx_url": f"{rel}/{Path(files['xlsx']).name}" if files.get("xlsx") else None,
                         "disclaimer": "只核验、不补写、不生成文献；未检索到不等于不存在（中文文献请去 CNKI/万方/维普核对）；离线/网络失败标为未核验。"})
+        except Exception as e:
+            self._json({"ok": False, "error": f"{type(e).__name__}: {e}"})
+
+    def _handle_checkup(self, body: dict):
+        from .checkup import run_checkup
+        try:
+            ms = Path(str(body.get("manuscript") or "").strip())
+            if not str(ms) or str(ms) == "." or not ms.exists():
+                self._json({"ok": False, "error": f"论文素材包目录不存在：{ms}"})
+                return
+            np_dir = str(body.get("np_dir") or "").strip() or None
+            if np_dir and not Path(np_dir).exists():
+                self._json({"ok": False, "error": f"np 结果目录不存在：{np_dir}"})
+                return
+            paper = str(body.get("paper") or "").strip() or None
+            if paper and not Path(paper).exists():
+                self._json({"ok": False, "error": f"草稿文件不存在：{paper}"})
+                return
+            name = f"checkup_{time.strftime('%Y%m%d_%H%M%S')}"
+            out = OUT_ROOT / name
+            res = run_checkup(ms, np_dir=np_dir, paper=paper, out_dir=out)
+            rel = f"/files/{name}"
+            c = res["counts"]
+            kpis = [["总检结论", res["verdict"]], ["等级", res["grade"]],
+                    ["通过 / 警告 / 不通过", f"{c['PASS']} / {c['WARN']} / {c['FAIL']}"]]
+            na = res.get("numbers_audit")
+            if na:
+                kpis.append(["数字溯源等级", f"{na['grade']}（可溯源率 {na['rate']:.1%}）"])
+            files = res.get("files") or {}
+            self._json({"ok": bool(res["ok"]), "name": name, "verdict": res["verdict"], "grade": res["grade"],
+                        "kpis": kpis,
+                        "report_url": f"{rel}/{Path(files['html']).name}" if files.get("html") else f"{rel}/{Path(files['md']).name}",
+                        "docx_url": f"{rel}/{Path(files['docx']).name}" if files.get("docx") else None,
+                        "xlsx_url": f"{rel}/{Path(files['xlsx']).name}" if files.get("xlsx") else None,
+                        "disclaimer": "总检只汇总已有核验结果，不修改素材包、不替代导师/审稿人；有阻断项（FAIL）必须处理后重新总检。"})
         except Exception as e:
             self._json({"ok": False, "error": f"{type(e).__name__}: {e}"})
 
