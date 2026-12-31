@@ -2,6 +2,18 @@
 
 本文件记录灵素每个公开版本的变化。版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## v0.37.0（2026-12-31）
+
+**民族医药英文名 + heritage/ethnic 联动 + OA 正规获取途径**
+- 民族医药 9 个体系全部补充英文名（Tibetan / Mongolian / Uyghur / Dai / Miao / Zhuang / Yao /
+  Chao (Chinese Korean, Sasang constitutional medicine) / Kazakh medicine），`lingshu ethnic lib` 与 `--json` 输出。
+- `lingshu heritage run --from-ethnic 民族医记录.xlsx`：把 lingshu ethnic 的民族医记录一键转为文化资源登记草稿
+  （类别=民族医药传统知识，体系用中文名，来源取 source_text，授权默认待确认、传承默认待核实、级别留空），
+  再由 heritage 审计提示补齐；不做任何推断或编造。
+- `lingshu oa` 报告在存在闭源/未匹配条目时新增「正规获取途径」表：机构订阅、NSTL、国家哲学社会科学文献中心、
+  CALIS/CASHL 馆际互借、ChinaXiv、联系通讯作者；`open_access_manifest.json` 增加 `retrieval_guides`。
+- 回归测试 `tests/test_v37_global_link.py` 5 项。
+
 ## v0.36.0（2026-12-31）
 
 **民族医药体系扩展 + 新增「文化资源保护」模块（lingshu heritage）**
