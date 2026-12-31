@@ -51,6 +51,44 @@ def _roundtable(res: Dict[str, Any]) -> List[Dict[str, Any]]:
     ]
 
 
+EN_LEVEL = {"阻断": "blocking", "警告": "warning", "提示": "info"}
+
+
+def english_summary(res: Dict[str, Any]) -> Dict[str, Any]:
+    """英文要点摘要：便于对外交流与弘扬（与中文结论同源，不新增判断）。"""
+    st, c = res["stats"], res["counts"]
+    top = [f"[{EN_LEVEL.get(f['level'], f['level'])}] {f['rule']} — {f['location']}" for f in res["findings"][:5]]
+    return {
+        "title": "Heritage & Cultural Resource Protection Dossier (English Summary)",
+        "grade": res["grade"],
+        "counts": {"blocking": c["阻断"], "warning": c["警告"], "info": c["提示"]},
+        "entries": st["n_total"], "real_entries": st["n_real"], "placeholder_rows": st["n_placeholder"],
+        "coverage": {"source": f"{st['pct_source']}%", "authorization": f"{st['pct_auth']}%",
+                     "protection_measures": f"{st['pct_measures']}%"},
+        "endangered": st["n_endangered"], "endangered_with_measures": st["n_endangered_with_measures"],
+        "top_gaps": top,
+        "boundary": ("This dossier only audits the user-provided registry for documentation gaps. "
+                     "It does NOT certify any legal status (ICH listing, GI, Dao-di herb), and it never invents entries. "
+                     "Authorization / benefit-sharing notes are general reminders; follow current laws and competent authorities."),
+    }
+
+
+def _en_md(res: Dict[str, Any]) -> List[str]:
+    e = english_summary(res)
+    L = ["## 六、English Summary（对外交流用）", "",
+         f"**{e['title']}**", "",
+         f"- Grade **{e['grade']}**: blocking {e['counts']['blocking']} · warning {e['counts']['warning']} · info {e['counts']['info']}",
+         f"- Entries: {e['entries']} (real {e['real_entries']} / placeholder {e['placeholder_rows']})",
+         f"- Coverage: source {e['coverage']['source']} · authorization {e['coverage']['authorization']} · "
+         f"protection measures {e['coverage']['protection_measures']}",
+         f"- Endangered / lost: {e['endangered']} (with measures: {e['endangered_with_measures']})"]
+    if e["top_gaps"]:
+        L.append("- Top gaps:")
+        L += [f"  - {x}" for x in e["top_gaps"]]
+    L += [f"- Boundary: {e['boundary']}", ""]
+    return L
+
+
 def render_md(res: Dict[str, Any]) -> str:
     st, m, c = res["stats"], res["meta"], res["counts"]
     L: List[str] = [f"# {TITLE}", "",
@@ -92,6 +130,7 @@ def render_md(res: Dict[str, Any]) -> str:
           "| 缺口定位 | 泛泛而谈“建议完善” | 每条指出第几条、缺什么、怎么补 |",
           "| 合规边界 | 可能编造名录/级别或给出越界结论 | 不认定法定身份，只提示缺口与通用合规建议 |",
           "| 隐私与版权 | 数据可能被上传/留存 | 纯本机处理，数据不离开电脑 |", ""]
+    L += _en_md(res)
     return "\n".join(L)
 
 
@@ -145,8 +184,22 @@ h2{{margin-top:26px}} .note{{color:#666;font-size:13px}}
 <tr><td>缺口定位</td><td>泛泛而谈</td><td>逐条指出第几条、缺什么、怎么补</td></tr>
 <tr><td>合规边界</td><td>可能编造名录/级别</td><td>不认定法定身份，只提示缺口</td></tr>
 <tr><td>隐私与版权</td><td>可能上传留存</td><td>纯本机处理</td></tr></table>
+{_en_html(res)}
 <p class="note">{html.escape(APP_NAME)} v{html.escape(VERSION)} · 生成于 {html.escape(m['generated_at'])}</p>
 </body></html>"""
+
+
+def _en_html(res: Dict[str, Any]) -> str:
+    e = english_summary(res)
+    gaps = "".join(f"<li>{html.escape(x)}</li>" for x in e["top_gaps"]) or "<li>None</li>"
+    return (f"<h2>English Summary</h2><div class='card'><p><b>{html.escape(e['title'])}</b></p>"
+            f"<p>Grade <b>{html.escape(e['grade'])}</b>: blocking {e['counts']['blocking']} · warning {e['counts']['warning']} · info {e['counts']['info']}</p>"
+            f"<p>Entries: {e['entries']} (real {e['real_entries']} / placeholder {e['placeholder_rows']})</p>"
+            f"<p>Coverage: source {html.escape(e['coverage']['source'])} · authorization {html.escape(e['coverage']['authorization'])} · "
+            f"protection measures {html.escape(e['coverage']['protection_measures'])}</p>"
+            f"<p>Endangered / lost: {e['endangered']} (with measures: {e['endangered_with_measures']})</p>"
+            f"<p><b>Top gaps:</b></p><ul>{gaps}</ul>"
+            f"<p class='note'>{html.escape(e['boundary'])}</p></div>")
 
 
 def write_docx(res: Dict[str, Any], path: Path) -> None:
