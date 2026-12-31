@@ -9,19 +9,23 @@
 from __future__ import annotations
 
 import datetime as _dt
+import hashlib
 import json
+import os
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
-from ..config import VERSION
+from ..config import VERSION, cache_dir
 from ..refs.parse import parse_references, title_similarity
 
 OPENALEX_WORKS = "https://api.openalex.org/works"
 EUROPEPMC_SEARCH = "https://www.ebi.ac.uk/europepmc/webservices/rest/search"
+SEMANTIC_SEARCH = "https://api.semanticscholar.org/graph/v1/paper"
 UA = f"lingshu-oa/{VERSION} (open-access full text locating; https://github.com/schvinkk/kk-lingshu)"
 
 OA_STATUS_CN = {
@@ -149,6 +153,99 @@ def lookup_europepmc(doi: str = "", title: str = "", mailto: str = "") -> Option
     return None
 
 
+# ------------------------------------------------------------------ 磁盘缓存（7 天）
+CACHE_TTL_DAYS = 7
+
+
+def _cache_enabled() -> bool:
+    """回归测试（pytest）下默认不读写缓存，避免测试假数据污染真实缓存；可用 LINGSHU_OA_CACHE=1 强制开启。"""
+    if os.environ.get("LINGSHU_OA_CACHE_FORCE") == "1":
+        return True
+    if os.environ.get("PYTEST_CURRENT_TEST"):
+        return False
+    return True
+
+
+def _cache_file() -> Path:
+    d = cache_dir() / "oa"
+    d.mkdir(parents=True, exist_ok=True)
+    return d / "oa_cache.json"
+
+
+def _cache_key(doi: str, title: str) -> str:
+    raw = (doi or "").strip().lower() or ("title:" + " ".join((title or "").lower().split()))
+    return hashlib.sha1(raw.encode("utf-8", errors="ignore")).hexdigest()[:20]
+
+
+def _cache_get(key: str) -> Optional[Dict[str, Any]]:
+    try:
+        data = json.loads(_cache_file().read_text("utf-8"))
+    except Exception:
+        return None
+    rec = (data or {}).get(key)
+    if not rec:
+        return None
+    try:
+        ts = _dt.datetime.fromisoformat(rec.get("ts", ""))
+    except Exception:
+        return None
+    if (_dt.datetime.now() - ts).days > CACHE_TTL_DAYS:
+        return None
+    val = rec.get("value")
+    return dict(val) if isinstance(val, dict) else None
+
+
+def _cache_put(key: str, value: Dict[str, Any]) -> None:
+    fp = _cache_file()
+    try:
+        data = json.loads(fp.read_text("utf-8")) if fp.exists() else {}
+        if not isinstance(data, dict):
+            data = {}
+        data[key] = {"ts": _dt.datetime.now().isoformat(timespec="seconds"), "value": value}
+        # 只保留最近 2000 条，避免文件无限增长
+        if len(data) > 2000:
+            ordered = sorted(data.items(), key=lambda kv: kv[1].get("ts", ""), reverse=True)[:2000]
+            data = dict(ordered)
+        fp.write_text(json.dumps(data, ensure_ascii=False), "utf-8")
+    except Exception:
+        pass
+
+
+def lookup_semanticscholar(doi: str = "", title: str = "", mailto: str = "") -> Optional[Dict[str, Any]]:
+    """Semantic Scholar（免费公开接口，无需密钥）兜底：返回 openAccessPdf。"""
+    doi = str(doi or "").strip().lower()
+    if doi:
+        url = f"{SEMANTIC_SEARCH}/DOI:{urllib.parse.quote(doi, safe='/:')}?fields=title,year,venue,openAccessPdf,isOpenAccess,externalIds"
+    elif title:
+        url = f"{SEMANTIC_SEARCH}/search?query={urllib.parse.quote(title)}&limit=3&fields=title,year,venue,openAccessPdf,isOpenAccess,externalIds"
+    else:
+        return None
+    data = _get_json(url, timeout=15)
+    items = data.get("data") if isinstance(data, dict) and "data" in data else ([data] if isinstance(data, dict) and data else [])
+    for it in items or []:
+        t = it.get("title") or ""
+        if title and not doi and title_similarity(title, t) < 0.85:
+            continue
+        pdf = ((it.get("openAccessPdf") or {}).get("url") or "").strip()
+        if not pdf:
+            continue
+        return {
+            "matched_title": t,
+            "doi": (it.get("externalIds") or {}).get("DOI", "").lower() or doi,
+            "year": str(it.get("year") or ""),
+            "venue": it.get("venue") or "",
+            "is_oa": True,
+            "oa_status": "green",
+            "best_url": pdf,
+            "pdf_url": pdf,
+            "landing_url": "",
+            "license": "",
+            "source_venue": "Semantic Scholar",
+            "source": "Semantic Scholar",
+        }
+    return None
+
+
 def locate_ref(ref: Dict[str, Any], *, mailto: str = "") -> Dict[str, Any]:
     """对单条文献定位开放获取全文；返回统一结构。"""
     doi = str(ref.get("doi") or "").strip().lower()
@@ -165,6 +262,13 @@ def locate_ref(ref: Dict[str, Any], *, mailto: str = "") -> Dict[str, Any]:
     if not doi and not title:
         out.update(oa_status="not_matched", note="缺少标题与 DOI，无法检索")
         return out
+    ck = _cache_key(doi, title)
+    if _cache_enabled():
+        cached = _cache_get(ck)
+        if cached:
+            cached["index"] = out["index"]
+            cached["note"] = (cached.get("note") or "") + "（来自本地缓存，7 天内有效）"
+            return cached
     found: Optional[Dict[str, Any]] = None
     errors = []
     try:
@@ -184,11 +288,26 @@ def locate_ref(ref: Dict[str, Any], *, mailto: str = "") -> Dict[str, Any]:
                     found["source"] = "OpenAlex + Europe PMC"
         except Exception as e:  # noqa: BLE001
             errors.append(f"Europe PMC: {e}")
+    if found is None or not found.get("best_url"):
+        # 仍无免费全文 → Semantic Scholar 兜底（其 openAccessPdf 常覆盖机构库/预印本）
+        try:
+            s2 = lookup_semanticscholar(doi=doi or (found or {}).get("doi", ""), title=title if not doi else "", mailto=mailto)
+            if s2 and s2.get("best_url"):
+                if found is None:
+                    found = s2
+                else:
+                    found = dict(found)
+                    found.update({k: v for k, v in s2.items() if v})
+                    found["source"] = (found.get("source") or "") + " + Semantic Scholar"
+        except Exception as e:  # noqa: BLE001
+            errors.append(f"Semantic Scholar: {e}")
     if found is None:
         if errors:
             out.update(oa_status="error", note="；".join(errors)[:160])
         else:
-            out.update(oa_status="not_matched", note="OpenAlex/Europe PMC 均未检索到足够相似的记录")
+            out.update(oa_status="not_matched", note="OpenAlex / Europe PMC / Semantic Scholar 均未检索到足够相似的记录")
+            if _cache_enabled():
+                _cache_put(ck, out)
         return out
     status = found.get("oa_status") or "closed"
     out.update({
@@ -208,10 +327,20 @@ def locate_ref(ref: Dict[str, Any], *, mailto: str = "") -> Dict[str, Any]:
     })
     if errors and out["oa_status"] == "closed":
         out["note"] += f"（部分接口报错：{'；'.join(errors)[:100]}）"
+    if _cache_enabled() and out["oa_status"] in ("gold", "green", "hybrid", "bronze", "diamond", "closed", "not_matched"):
+        _cache_put(ck, out)
     return out
 
 
-def locate_all(refs: List[Dict[str, Any]], *, mailto: str = "", pause: float = 0.25) -> List[Dict[str, Any]]:
+def locate_all(refs: List[Dict[str, Any]], *, mailto: str = "", pause: float = 0.25,
+               workers: int = 4) -> List[Dict[str, Any]]:
+    """批量定位：默认 4 路并发（保持输入顺序）；workers<=1 时退回串行并按 pause 间隔。"""
+    refs = list(refs)
+    if not refs:
+        return []
+    if workers and workers > 1 and len(refs) > 1:
+        with ThreadPoolExecutor(max_workers=min(int(workers), len(refs))) as ex:
+            return list(ex.map(lambda r: locate_ref(r, mailto=mailto), refs))
     out = []
     for i, ref in enumerate(refs):
         out.append(locate_ref(ref, mailto=mailto))
@@ -221,7 +350,7 @@ def locate_all(refs: List[Dict[str, Any]], *, mailto: str = "", pause: float = 0
 
 
 def run_oa(refs_path=None, *, dois: Optional[List[str]] = None, mailto: str = "", out_dir=None,
-           pause: float = 0.25) -> Dict[str, Any]:
+           pause: float = 0.25, workers: int = 4) -> Dict[str, Any]:
     refs: List[Dict[str, Any]] = []
     src_desc = ""
     if refs_path:
@@ -237,7 +366,7 @@ def run_oa(refs_path=None, *, dois: Optional[List[str]] = None, mailto: str = ""
             refs.append({"index": str(len(refs) + 1), "raw": d, "title": "", "doi": d})
     if not refs:
         raise ValueError("没有可查询的文献：请提供参考文献文件或 --doi")
-    results = locate_all(refs, mailto=mailto, pause=pause)
+    results = locate_all(refs, mailto=mailto, pause=pause, workers=workers)
     counts: Dict[str, int] = {}
     for r in results:
         counts[r["oa_status"]] = counts.get(r["oa_status"], 0) + 1
@@ -245,7 +374,7 @@ def run_oa(refs_path=None, *, dois: Optional[List[str]] = None, mailto: str = ""
     res = {
         "meta": {"version": VERSION, "module": "oa", "generated_at": now.isoformat(timespec="seconds"),
                  "refs_path": src_desc, "n_refs": len(refs), "mailto": mailto},
-        "declaration": "本模块只查询 OpenAlex / Europe PMC 的公开接口，给出合法的免费全文（OA）链接；不绕过付费墙、不下载或托管任何论文全文，查不到就写未发现，不编造链接。",
+        "declaration": "本模块只查询 OpenAlex / Europe PMC / Semantic Scholar 的公开接口，给出合法的免费全文（OA）链接；不绕过付费墙、不下载或托管任何论文全文，查不到就写未发现，不编造链接。",
         "summary": {"n_refs": len(results), "n_oa": sum(1 for r in results if r["is_oa"]),
                     "n_closed": sum(1 for r in results if r["oa_status"] == "closed"),
                     "n_not_matched": sum(1 for r in results if r["oa_status"] == "not_matched"),
@@ -255,7 +384,8 @@ def run_oa(refs_path=None, *, dois: Optional[List[str]] = None, mailto: str = ""
         "results": results,
         "oa_status_cn": OA_STATUS_CN,
         "limitations": [
-            "OpenAlex 覆盖全球开放获取记录与仓储，Europe PMC 覆盖生物医学/部分中医药英文文献；中文期刊（知网/万方/维普）多为闭源，查不到属正常，不代表文献不存在",
+            "OpenAlex 覆盖全球开放获取记录与仓储，Europe PMC 覆盖生物医学/部分中医药英文文献，Semantic Scholar 作为第三兜底；中文期刊（知网/万方/维普）多为闭源，查不到属正常，不代表文献不存在",
+            "同一 DOI/标题 7 天内重复查询会命中本地缓存（~/.lingshu/cache/oa）；结果按 4 路并发查询，顺序与输入一致",
             "OA 状态来自 OpenAlex/Europe PMC 公开元数据，链接可用性以出版社实际页面为准；部分链接可能需要机构网络或验证码",
             "只提供合法公开链接，不含任何付费墙绕过或盗版下载",
             "预印本/作者接受稿（绿色 OA）与正式发表版内容可能不同，引用时请核对版本",

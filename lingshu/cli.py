@@ -1394,7 +1394,8 @@ def build_parser() -> argparse.ArgumentParser:
     oa_p.add_argument("--doi", action="append", default=[], help="直接指定 DOI（可多次）；与 refs 可同时用")
     oa_p.add_argument("--mailto", default="", help="联系邮箱（可选；填入后使用 OpenAlex polite pool 更稳定）")
     oa_p.add_argument("--out", default=None, help="输出目录（默认 ./开放获取_<时间>）")
-    oa_p.add_argument("--pause", type=float, default=0.25, help="相邻请求间隔秒数（默认 0.25）")
+    oa_p.add_argument("--pause", type=float, default=0.25, help="相邻请求间隔秒数（仅 --workers 1 串行时生效）")
+    oa_p.add_argument("--workers", type=int, default=4, help="并发查询线程数（默认 4；1 为串行）")
     oa_p.add_argument("--json", action="store_true")
     oa_p.set_defaults(func=cmd_oa)
 
@@ -1478,7 +1479,8 @@ def cmd_oa(args) -> int:
     from .oa import run_oa
 
     res = run_oa(getattr(args, "refs", None), dois=getattr(args, "doi", None), mailto=getattr(args, "mailto", ""),
-                 out_dir=getattr(args, "out", None), pause=getattr(args, "pause", 0.25))
+                 out_dir=getattr(args, "out", None), pause=getattr(args, "pause", 0.25),
+                 workers=getattr(args, "workers", 4))
     if getattr(args, "json", False):
         print(json.dumps({"summary": res["summary"], "files": res["files"]}, ensure_ascii=False))
         return 0
