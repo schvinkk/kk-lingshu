@@ -838,7 +838,7 @@ def cmd_doctor(args) -> int:
 def build_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(
         prog="lingshu",
-        description=f"{APP_NAME}（{APP_CN}）— 开源中药科研引擎：网络药理学 · 处方分析 · 药用植物 · 原创性自检 · 中医诊疗逻辑 · 民族医药 · 参考文献核验 · 投稿前总检 · 论文反向核查 · 开放获取",
+        description=f"{APP_NAME}（{APP_CN}）— 开源中药科研引擎：网络药理学 · 处方分析 · 药用植物 · 原创性自检 · 中医诊疗逻辑 · 民族医药 · 参考文献核验 · 投稿前总检 · 论文反向核查 · 开放获取 · 文化资源保护",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="""常用示例：
   lingshu np demo --disease "diabetic nephropathy" --out ./out
@@ -1399,6 +1399,17 @@ def build_parser() -> argparse.ArgumentParser:
     oa_p.add_argument("--json", action="store_true")
     oa_p.set_defaults(func=cmd_oa)
 
+    he = sub.add_parser("heritage", help="文化资源保护：中医药/民族医药文化资源登记模板、来源/授权/保护缺口审计、保护档案报告")
+    he_sub = he.add_subparsers(dest="heritage_cmd", required=True)
+    h_init = he_sub.add_parser("init", help="生成文化资源登记模板（xlsx/csv）与填写说明")
+    h_init.add_argument("--project", required=True, help="输出目录")
+    h_init.set_defaults(func=cmd_heritage)
+    h_run = he_sub.add_parser("run", help="运行文化资源登记审计并生成保护档案报告（md/html/docx/csv/xlsx）")
+    h_run.add_argument("--data", required=True, help="文化资源登记表（.xlsx/.xls/.csv/.json）")
+    h_run.add_argument("--out", default=None, help="输出目录（默认 登记表同目录/文化资源保护报告）")
+    h_run.add_argument("--json", action="store_true")
+    h_run.set_defaults(func=cmd_heritage)
+
     sub.add_parser("doctor", help="检查网络与依赖").set_defaults(func=cmd_doctor)
     return ap
 
@@ -1421,6 +1432,37 @@ def cmd_clinic(args) -> int:
     from .tcm_clinic import cli as cc
     return {"init": cc.cmd_init, "check": cc.cmd_check, "run": cc.cmd_run,
             "guard": cc.cmd_guard, "lib": cc.cmd_lib}[args.clinic_cmd](args)
+
+
+def cmd_heritage(args) -> int:
+    from .heritage import run_heritage, write_template
+
+    if getattr(args, "heritage_cmd", "") == "init":
+        files = write_template(args.project)
+        print(f"\n{APP_NAME} · 文化资源登记模板")
+        for k, v in files.items():
+            print(f"  {k}: {v}")
+        return 0
+    res = run_heritage(args.data, out_dir=getattr(args, "out", None))
+    files = res["files"]
+    if getattr(args, "json", False):
+        print(json.dumps({"ok": res["ok"], "grade": res["grade"], "counts": res["counts"],
+                          "stats": {k: res["stats"][k] for k in ("n_total", "n_real", "n_placeholder",
+                                                                  "pct_source", "pct_auth", "pct_measures")},
+                          "files": files}, ensure_ascii=False))
+        return 0 if res["ok"] else 2
+    c, st = res["counts"], res["stats"]
+    print(f"\n{APP_NAME} · 文化资源保护档案（heritage）")
+    print(f"结论: {res['verdict']}（等级 {res['grade']}）")
+    print(f"登记 {st['n_total']} 条（真实 {st['n_real']} / 示例占位 {st['n_placeholder']}）｜阻断 {c['阻断']} / 警告 {c['警告']} / 提示 {c['提示']}")
+    print(f"来源出处覆盖 {st['pct_source']}%｜授权状态覆盖 {st['pct_auth']}%｜保护措施覆盖 {st['pct_measures']}%")
+    for f in res["findings"][:12]:
+        print(f"  [{f['level']}] {f['rule']} · {f['title']}（{f['location']}）")
+    if len(res["findings"]) > 12:
+        print(f"  …… 另有 {len(res['findings']) - 12} 条，见报告")
+    print(f"报告: {files['html']}")
+    print(f"清单: {files['csv']}")
+    return 0 if res["ok"] else 2
 
 
 def cmd_ethnic(args) -> int:
