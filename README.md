@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/assets/banner.svg" alt="灵素 Lingshu — 开源中药网络药理学与处方分析引擎" width="100%">
+  <img src="docs/assets/banner.svg" alt="灵素 Lingshu — 开源中药科研引擎" width="100%">
 </p>
 
 <p align="center">
