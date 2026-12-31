@@ -97,6 +97,7 @@ _PAGE = r"""<!doctype html>
   <button class="tab" id="tabCHECKUP" onclick="showTab('checkup')">⑨ 投稿前总检</button>
   <button class="tab" id="tabPAPERCHECK" onclick="showTab('papercheck')">⑩ 论文反向核查</button>
   <button class="tab" id="tabOA" onclick="showTab('oa')">⑪ 开放获取</button>
+  <button class="tab" id="tabHERITAGE" onclick="showTab('heritage')">⑫ 文化资源保护</button>
 </div>
 
 <!-- ============ 网络药理学 ============ -->
@@ -408,6 +409,11 @@ F01,白术"></textarea>
         <option value="mongolian">蒙医 mongolian</option>
         <option value="uyghur">维医 uyghur</option>
         <option value="dai">傣医 dai</option>
+        <option value="miao">苗医 miao</option>
+        <option value="zhuang">壮医 zhuang</option>
+        <option value="yao">瑶医 yao</option>
+        <option value="korean">朝医 korean</option>
+        <option value="kazakh">哈萨克医 kazakh</option>
         <option value="other">其他 other</option>
       </select>
       <div class="hint">默认只返回该体系的子图谱</div>
@@ -459,12 +465,28 @@ F01,白术"></textarea>
   </div>
   <div class="hint" style="margin-top:10px">只查 OpenAlex + Europe PMC 公开接口返回的合法免费全文（金色/绿色/混合 OA），不绕过付费墙、不下载盗版；查不到写「未发现免费全文」。需要联网。</div>
 </div>
+
+<!-- ============ 文化资源保护（heritage） ============ -->
+<div id="panelHERITAGE" style="display:none">
+<div class="card">
+  <div>
+    <label>文化资源登记表（.xlsx/.xls/.csv/.json；列名见 <code>lingshu heritage init</code> 模板）</label>
+    <input type="file" id="htFile" accept=".xlsx,.xls,.csv,.json" onchange="readHeritageFile(this)">
+    <div class="hint">审计内容：必填缺失、来源出处、授权/惠益分享状态、保护级别、濒危/失传是否登记保护措施、重复登记、示例占位行。纯本机处理，不上传云端。</div>
+  </div>
+  <div style="margin-top:14px">
+    <button id="btnHeritage" onclick="runHeritage()">运行文化资源保护审计</button>
+    <span id="htState" class="sub"></span>
+  </div>
+  <div class="hint" style="margin-top:10px">只做登记缺口提示，不认定非遗/地理标志/道地药材等法定身份；未授权/待确认内容不要公开发布或商用。先运行 <code>lingshu heritage init --project 目录</code> 取登记模板。</div>
+</div>
+</div>
 </div>
 
 <script>
 let rxFileB64 = null, rxFileName = null;
 function showTab(which){
-  const map = {np: 'panelNP', rx: 'panelRX', dock: 'panelDOCK', flora: 'panelFLORA', orig: 'panelORIG', clinic: 'panelCLINIC', ethnic: 'panelETHNIC', refs: 'panelREFS', checkup: 'panelCHECKUP', papercheck: 'panelPAPERCHECK', oa: 'panelOA'};
+  const map = {np: 'panelNP', rx: 'panelRX', dock: 'panelDOCK', flora: 'panelFLORA', orig: 'panelORIG', clinic: 'panelCLINIC', ethnic: 'panelETHNIC', refs: 'panelREFS', checkup: 'panelCHECKUP', papercheck: 'panelPAPERCHECK', oa: 'panelOA', heritage: 'panelHERITAGE'};
   for(const k in map){ document.getElementById(map[k]).style.display = (k === which) ? '' : 'none'; }
   document.getElementById('tabNP').classList.toggle('on', which === 'np');
   document.getElementById('tabRX').classList.toggle('on', which === 'rx');
@@ -477,6 +499,7 @@ function showTab(which){
   document.getElementById('tabCHECKUP').classList.toggle('on', which === 'checkup');
   document.getElementById('tabPAPERCHECK').classList.toggle('on', which === 'papercheck');
   document.getElementById('tabOA').classList.toggle('on', which === 'oa');
+  document.getElementById('tabHERITAGE').classList.toggle('on', which === 'heritage');
 }
 function esc(s){ return String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
 function kpi(el, items){
@@ -782,7 +805,8 @@ async function runOa(){
   }catch(e){ document.getElementById('resultErr').textContent = String(e); st.textContent=''; }
   btn.disabled = false;
 }
-async function runCheckup(){
+  document.getElementById('tabOA').classList.toggle('on', which === 'oa');
+  document.getElementById('tabHERITAGE').classList.toggle('on', which === 'heritage');
   const btn = document.getElementById('btnCheckup'), st = document.getElementById('ckState');
   const manu = document.getElementById('ckManu').value.trim();
   if(!manu){ st.textContent = '请填写论文素材包目录'; return; }
@@ -994,6 +1018,8 @@ class Handler(BaseHTTPRequestHandler):
             self._handle_papercheck(self._read_json())
         elif parsed.path == "/api/oa":
             self._handle_oa(self._read_json())
+        elif parsed.path == "/api/heritage":
+            self._handle_heritage(self._read_json())
         elif parsed.path == "/api/dock-analyze":
             self._handle_dock_analyze(self._read_json())
         else:
@@ -1252,8 +1278,9 @@ class Handler(BaseHTTPRequestHandler):
                 self._json({"ok": False, "error": f"暂不支持的数据表类型：{ext}（支持 .xlsx / .xls / .csv / .json）"})
                 return
             sysname = str(body.get("system") or "tibetan").lower()
-            if sysname not in ("tibetan", "mongolian", "uyghur", "dai", "other"):
-                self._json({"ok": False, "error": f"不支持的体系：{sysname}"})
+            from .ethnic_medicine.vocab import SYSTEMS as _ETH_SYS
+            if sysname not in _ETH_SYS:
+                self._json({"ok": False, "error": f"不支持的体系：{sysname}（可选：{'/'.join(_ETH_SYS)}）"})
                 return
             stamp = time.strftime("%Y%m%d_%H%M%S")
             name = f"ethnic_{stamp}"
@@ -1438,6 +1465,43 @@ class Handler(BaseHTTPRequestHandler):
                         "report_url": f"{rel}/{Path(files['html']).name}",
                         "csv_url": f"{rel}/{Path(files['csv']).name}" if files.get("csv") else None,
                         "disclaimer": "只输出 OpenAlex / Europe PMC 公开返回的合法免费全文链接；不绕过付费墙、不下载或托管论文；查不到写「未发现免费全文」并给正规获取建议。"})
+        except Exception as e:
+            self._json({"ok": False, "error": f"{type(e).__name__}: {e}"})
+
+    def _handle_heritage(self, body: dict):
+        import base64 as _b64
+        from .heritage import run_heritage
+        try:
+            b64 = body.get("file_base64")
+            fname = str(body.get("filename") or "文化资源登记表.xlsx")
+            if not b64:
+                self._json({"ok": False, "error": "请先选择文化资源登记表（.xlsx/.xls/.csv/.json）"})
+                return
+            ext = Path(fname).suffix.lower()
+            if ext not in (".xlsx", ".xls", ".csv", ".json"):
+                self._json({"ok": False, "error": f"不支持的登记表类型：{ext}（支持 .xlsx/.xls/.csv/.json）"})
+                return
+            name = f"heritage_{time.strftime('%Y%m%d_%H%M%S')}"
+            out = OUT_ROOT / name
+            out.mkdir(parents=True, exist_ok=True)
+            rp = out / f"文化资源登记表{ext}"
+            rp.write_bytes(_b64.b64decode(str(b64).split("|")[-1].split(",")[-1]))
+            res = run_heritage(rp, out_dir=out)
+            rel = f"/files/{name}"
+            st, c, files = res["stats"], res["counts"], res.get("files") or {}
+            kpis = [["登记条目", f"{st['n_total']}（真实 {st['n_real']}）"],
+                    ["等级", res["grade"]],
+                    ["阻断 / 警告 / 提示", f"{c['阻断']} / {c['警告']} / {c['提示']}"],
+                    ["来源出处覆盖", f"{st['pct_source']}%"],
+                    ["授权状态覆盖", f"{st['pct_auth']}%"],
+                    ["保护措施覆盖", f"{st['pct_measures']}%"]]
+            self._json({"ok": True, "name": name, "kpis": kpis,
+                        "grade": res["grade"],
+                        "report_url": f"{rel}/{Path(files['html']).name}",
+                        "docx_url": f"{rel}/{Path(files['docx']).name}" if files.get("docx") else None,
+                        "xlsx_url": f"{rel}/{Path(files['xlsx']).name}" if files.get("xlsx") else None,
+                        "csv_url": f"{rel}/{Path(files['csv']).name}" if files.get("csv") else None,
+                        "disclaimer": "只做登记缺口提示，不认定非遗/地理标志/道地药材等法定身份；未授权/待确认内容不要公开发布或商用。"})
         except Exception as e:
             self._json({"ok": False, "error": f"{type(e).__name__}: {e}"})
 

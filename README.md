@@ -20,10 +20,11 @@
 | 药用植物研究 | `lingshu flora` | 12 个研究类型：栽培、品质、生态适生、遗传、微生物组、民族植物学… |
 | 中医诊疗逻辑 | `lingshu clinic` | 证候判定依据审计、方证术语匹配、体质—证候关联、疗效统计审计（无 AI 辨证） |
 | 原创性自检 | `lingshu orig` | AI 风格风险分（可解释）、本地查重自查、守恒校验的句法改写 |
-| 民族医药 | `lingshu ethnic` | 藏/蒙/维/傣医数据契约门禁、体系内子图谱、三名锚定、带依据与置信度的跨体系映射、体系内方剂分析（不做默认跨体系翻译） |
+| 民族医药 | `lingshu ethnic` | 藏/蒙/维/傣/苗/壮/瑶/朝/哈萨克医数据契约门禁、体系内子图谱、三名锚定、带依据与置信度的跨体系映射、体系内方剂分析（不做默认跨体系翻译） |
 | 参考文献核验 | `lingshu refs` | 逐条对 Crossref/DOI 核验参考文献（已核实/疑似吻合/DOI 写错/未检索到…），核对正文 `[n]` 引用编号；只核验不编造 |
 | 投稿前总检 | `lingshu checkup` | 汇总素材包完整性 + 参考文献核验 + 可选数字溯源为一张终检清单（A 通过 / B 有条件通过 / C 不通过），给出必改项与圆桌角色自审 |
 | 论文反向核查 | `lingshu papercheck` | 对任意论文（.docx/.pdf/.md/.txt）做 14 类内部一致性审计：样本量、增长率、t 值、关联规则、拓扑、总计、时间线、术语，逐条给算式与证据（A/B/C/D 等级） |
+| 文化资源保护 | `lingshu heritage` | 中医药/民族医药文化资源登记模板 → 来源出处、授权/惠益分享、保护级别、保护措施、重复登记缺口审计 → 保护档案报告（md/html/docx/xlsx/csv） |
 | 开放获取全文定位 | `lingshu oa` | 对参考文献/DOI 清单查询 OpenAlex、Europe PMC、Semantic Scholar，找出合法的免费全文（金色/绿色/混合 OA），第一屏给直达链接；4 路并发 + 7 天本地缓存；不绕过付费墙、不编造链接 |
 | 湿实验 / 规范 / 写作 | `lingshu wet` / `checklist` / `manuscript` / `study` | 原始数据留痕、自查清单、事实台账、一键全流程 |
 
@@ -39,7 +40,7 @@
 >
 > **投稿前想知道参考文献是不是真的、DOI 有没有写错、正文引用编号对不对得上？** `lingshu refs check --refs 参考文献.bib --text 正文.docx --out refs_out`：逐条对 Crossref 公开记录核验（有 DOI 先按 DOI 查，无 DOI 按标题+作者+年份检索、每次只取 5 条候选），给出 `verified` / `probable` / `mismatch` / `doi_not_found` / `not_found` / `network_error` 判定与标题相似度、年份差、期刊相似度；无 DOI 但命中会提示 Crossref 记录的 DOI，DOI 查无此号但标题命中会提示「疑似 DOI 写错」；同时核对正文 `[n]` 引用编号与文献表的差集。**只核验、不补写、不生成文献**；中文文献未命中会提示去 CNKI/万方核对而不是说「不存在」；`--offline` 只做结构检查。见 [《参考文献核验》](docs/参考文献核验.md)。
 >
-> **有藏医 / 蒙医 / 维医 / 傣医的民族医药数据（病名、证候、三因/三根/密杂吉-合力特/风火水土、方剂、药味）？** `lingshu ethnic init` 建模板 → `ethnic check` 门禁（缺体系 / 用中医寒热虚实填民族医框架 / 术语无出处 / 映射无依据统统拦截）→ `ethnic run --system tibetan` 出 `ethnic_medicine报告.docx/html` + `ethnic_medicine结果.xlsx` + manifest：体系内子图谱（默认只含本体系，跨体系须显式 `--cross-system`）、三名锚定（民族药名—中医名—植物学名，植物学名复用 flora 归一）、跨体系映射（equivalent 必须有依据，analogous/低置信度 `usable_for_downstream=否`，unmapped 单列不合并）、体系内方剂分析（**不做中医式君臣佐使**，仅显式 `--tcm-comparison` 才对比并标注「跨体系对比，非体系内分析」）。**映射不等于等价**；词表全部标【待核实】。见 [《民族医药模块》](docs/民族医药模块.md)。
+> **有藏医 / 蒙医 / 维医 / 傣医 / 苗医 / 壮医 / 瑶医 / 朝医 / 哈萨克医的民族医药数据（病名、证候、三因/三根/密杂吉-合力特/风火水土、方剂、药味）？** `lingshu ethnic init` 建模板 → `ethnic check` 门禁（缺体系 / 用中医寒热虚实填民族医框架 / 术语无出处 / 映射无依据统统拦截）→ `ethnic run --system tibetan` 出 `ethnic_medicine报告.docx/html` + `ethnic_medicine结果.xlsx` + manifest：体系内子图谱（默认只含本体系，跨体系须显式 `--cross-system`）、三名锚定（民族药名—中医名—植物学名，植物学名复用 flora 归一）、跨体系映射（equivalent 必须有依据，analogous/低置信度 `usable_for_downstream=否`，unmapped 单列不合并）、体系内方剂分析（**不做中医式君臣佐使**，仅显式 `--tcm-comparison` 才对比并标注「跨体系对比，非体系内分析」）。**映射不等于等价**；词表全部标【待核实】。见 [《民族医药模块》](docs/民族医药模块.md)。
 >
 > **投稿前自查：论文像不像大模型写的、和往届论文有没有撞车？** `lingshu orig check --text 初稿.docx --corpus 往届论文/` 给出一份**可解释、可复现、纯本地**的《原创性自查报告》：8 个写作特征的风格风险分（0–100，附每个特征的当前值/权重/参考端点，并定位到高风险段落）、按连续 N 字口径的本地查重自查（给出重合片段、长度与来源）、文内重复句清单与逐条修改建议；加 `--rewrite` 还能生成**数字/英文/引文守恒校验**过的修订稿（Word + Markdown），也可以在 `lingshu ui` 的「⑤ 原创性自查」页签里上传即用。**它不是知网 AIGC/维普/Turnitin 之类官方检测器，分数不能对外声称为官方 AI 率或查重率**——原因与方法写在 [《原创性自检》](docs/原创性自检.md)。
 >
@@ -60,6 +61,7 @@
 - **药用植物与资源研究同样一条命令**：`lingshu flora init` 建项目与四 sheet 模板（填表说明 / 样本表 / 字段清单 / 错误码）→ `flora check` 门禁自检（重复编号、物种不可归一、缺坐标、图层版本缺失、合成数据混入统统拦截）→ `flora run` 出 `flora报告.docx`（可改可批注）+ `flora报告.html` + `flora结果.xlsx` + `tables/*.csv` + `figures/`（300dpi PNG / 可编辑 PDF）+ `flora_manifest.json`。统计内核不依赖 sklearn/statsmodels：Welch t / Mann-Whitney / ANOVA / Kruskal-Wallis + Cohen's d（95%CI）/ η²，Spearman + Fisher z CI，卡方/Fisher + Cramér's V，α 多样性、Bray-Curtis + PCoA + PERMANOVA，Na/Ne/Ho/He/PIC，IRLS 逻辑回归 + AUC，k-mer 条形码比对，超几何富集，EOO/AOO 草案。见 [《flora 使用说明》](docs/flora使用说明.md)。
 - **中医病案研究不靠 AI 辨证**：`lingshu clinic run --cases 病例.xlsx` 给出证候审计、方证术语匹配、体质—证候统计关联与疗效统计审计；每条结论都标明 evidence_type 与 limitations，内置术语库标 `待核实` 并在报告顶部回显版本号。见 [《中医诊疗逻辑》](docs/中医诊疗逻辑.md) 与 [《中医术语标准登记》](docs/中医术语标准登记.md)。
 - **免费读论文不花冤枉钱**：`lingshu oa 参考文献.bib`（或 `lingshu oa --doi 10.xxxx/xxxx`）查 OpenAlex + Europe PMC + Semantic Scholar 公开记录（4 路并发、7 天本地缓存），列出每篇文献的合法开放获取（OA）状态、许可与免费全文/PDF 链接，纯本机运行、不绕过付费墙、查不到就写「未发现免费全文」；输出 `开放获取报告.html/.md` 与 `开放获取清单.csv`。见 [《开放获取全文定位》](docs/开放获取全文定位.md)。
+- **中医药 / 民族医药文化资源保护与弘扬**：`lingshu heritage init --project ./文化资源` 取登记模板 → 填真实登记（非遗项目、传统知识、道地药材产区、典籍文献、民族医药技艺等）→ `lingshu heritage run --data 登记表.xlsx` 一键盘点：来源出处覆盖率、授权/惠益分享状态、保护级别、濒危/失传是否登记保护措施、重复登记与示例占位行，输出 `文化资源保护报告.md/.html/.docx` + `文化资源清单.csv` + `文化资源结果.xlsx`，并附圆桌评审与“与裸 AI 的对比”。只做登记缺口提示，不认定法定身份、不编造名录条目。见 [《文化资源保护与传承》](docs/文化资源保护与传承.md)。
 - **反向核查任意论文的自相矛盾**：`lingshu papercheck 论文.docx` 不依赖原始数据，对任意论文做 14 类内部一致性审计——平均度=2E/V、对称规则支持度相等、置信度=支持度/前项频率、增长率/改善率与配对 t 复算、表格合计、频数×百分比、高频药累计下限、方差分析是否有 F 值、试验时间线与封面起止日期、中药名错别字……每条给出算式、原文证据、位置与修改建议，输出 `反向核查报告.html/.md/.docx` 与 `反向核查明细.csv`，A/B/C/D 四级结论；真实样张校准与边界见 [《论文反向核查》](docs/论文反向核查.md)。
 - **投稿前一张终检清单**：`lingshu checkup --manuscript 素材包目录 [--np np结果目录 --paper 论文.docx]` 把「素材包完整性 / 事实台账 / 文献核验与文内引用 / 可选数字溯源」汇成一张 A/B/C 清单，不通过项与警告项直接列出、附 `终检报告.html/.docx` 与 `终检清单.xlsx`；发现红线退出码为 2（可接 CI / 脚本门禁）。见 [《投稿前总检》](docs/投稿前总检.md)。
 - **参考文献先核验再投稿**：`lingshu refs check --refs 参考文献.md --offline` 不联网也能查出缺标题/缺 DOI/缺年份/重复条目；联网后每条都有 Crossref 命中记录与相似度，正文 `[9]` 引了但表里没有的编号直接列出。还可随论文素材包一起跑：`lingshu manuscript --rx rxout --refs 参考文献.bib --refs-text 正文.docx`（`study` 同样支持 `--refs/--refs-text/--refs-offline`），素材包新增「参考文献核验」章节、`文献核验清单.csv` 追加 U01… 行。见 [《参考文献核验》](docs/参考文献核验.md)。
@@ -145,7 +147,7 @@
 
 ### 本地网页界面（`lingshu ui`）
 
-不想敲命令时，运行 `lingshu ui` 打开零依赖本地网页界面，共 11 个页签：① 网络药理学、② 处方分析、③ 对接结果解析、④ 药用植物研究、⑤ 原创性自查、⑥ 中医诊疗审计（上传病例表即出 tcm_clinic 报告）、⑦ 民族医药（上传民族医记录表选体系即出 ethnic_medicine 报告）、⑧ 参考文献核验（选文件或粘贴编号列表 + 正文，逐条核验并核对 `[n]` 引用编号，可离线）、⑨ 投稿前总检（填素材包目录即可出 A/B/C 终检报告与清单）、⑩ 论文反向核查（上传论文 .docx/.pdf/.md/.txt，14 类规则出 A/B/C/D 报告并可下载 Word/CSV）、⑪ 开放获取（上传参考文献或粘贴 DOI，查 OpenAlex + Europe PMC + Semantic Scholar 的合法免费全文）。数据与运行结果只保存在本机。
+不想敲命令时，运行 `lingshu ui` 打开零依赖本地网页界面，共 12 个页签：① 网络药理学、② 处方分析、③ 对接结果解析、④ 药用植物研究、⑤ 原创性自查、⑥ 中医诊疗审计（上传病例表即出 tcm_clinic 报告）、⑦ 民族医药（上传民族医记录表选体系即出 ethnic_medicine 报告）、⑧ 参考文献核验（选文件或粘贴编号列表 + 正文，逐条核验并核对 `[n]` 引用编号，可离线）、⑨ 投稿前总检（填素材包目录即可出 A/B/C 终检报告与清单）、⑩ 论文反向核查（上传论文 .docx/.pdf/.md/.txt，14 类规则出 A/B/C/D 报告并可下载 Word/CSV）、⑪ 开放获取（上传参考文献或粘贴 DOI，查 OpenAlex + Europe PMC + Semantic Scholar 的合法免费全文）、⑫ 文化资源保护（上传文化资源登记表，审计来源出处/授权/保护措施缺口并出保护档案报告）。数据与运行结果只保存在本机。
 
 ![灵素 Lingshu 本地网页界面](docs/assets/ui-home.png)
 
@@ -191,7 +193,7 @@ lingshu np run --pack ./my_pack --herbs 黄芪、丹参 \
 # 3) 批量跑多组（一份 CSV：name, herbs, disease），自动出对比矩阵
 lingshu np batch --spec jobs.csv --out ./batch_out --hub-method consensus
 
-# 4) 网页界面（11 个页签：网络药理学、处方分析、药材鉴定、……、论文反向核查、开放获取等）
+# 4) 网页界面（12 个页签：网络药理学、处方分析、药用植物、……、论文反向核查、开放获取、文化资源保护）
 lingshu ui --port 8765
 
 # 5) 参数敏感性分析（对应 SCM 0061—2021 B3.4.2）
