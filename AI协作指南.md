@@ -279,7 +279,18 @@ lingshu study --rx-input ./处方.xlsx --herbs-from-rx 1 --disease "insomnia" \
 
 ---
 
-## 6. 相关文档
+## 6. 药用植物数据（`flora`）的协作要点
+
+用户给的是产地/含量/栽培处理/组学/分布点这类**药用植物数据**时，不走 `np`/`rx`，走 `flora`：
+
+1. `lingshu flora init --project <D:/E: 盘目录> --type <类型>` —— 12 个类型见 `lingshu flora types`；
+2. 把数据填进模板的「样本表」sheet（示例行 `synthetic=1` 必须删除）；
+3. `lingshu flora check --samples <表> --type <类型>` —— **先把阻断项原文贴给用户确认**，不要自己猜着改数据；
+4. `lingshu flora run --samples <表> --type <类型> --project <目录> --json` —— `--json` 的摘要给你读，数字以它为准；
+5. 交付 `flora报告.docx`、`flora报告.html`、`flora结果.xlsx`、`flora_manifest.json`，并说明被跳过的块与限制；
+6. **红线**：不得替用户补物种拉丁名（查不到就请他提供）、不得在没有参考库时给物种结论、不得在没有背景点时声称做过 MaxEnt、不得把相关写成因果、不得改动 `flora_manifest.json` 里的数字。
+
+## 7. 相关文档
 
 - [README](README.md) — 项目总览、方法学与引用
 - [使用说明](使用说明.md) — 安装、数据准备、输出解读、FAQ

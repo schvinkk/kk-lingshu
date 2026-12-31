@@ -1,0 +1,13 @@
+﻿individual,population,L1,L2,L3,L4,L5
+文山_1,文山,A/A,T/T,A/A,T/T,G/G
+文山_2,文山,A/T,T/T,A/A,A/G,A/G
+文山_3,文山,A/T,G/G,A/T,A/G,T/T
+文山_4,文山,A/T,A/A,A/T,A/A,T/T
+红河_1,红河,T/T,G/G,A/G,A/G,A/T
+红河_2,红河,A/G,A/A,G/G,G/G,A/G
+红河_3,红河,A/T,G/G,A/A,A/G,A/A
+红河_4,红河,A/A,A/A,A/A,A/T,A/T
+大理_1,大理,G/G,A/G,G/G,T/T,A/G
+大理_2,大理,T/T,G/G,A/A,A/A,A/A
+大理_3,大理,A/T,A/A,A/A,A/G,A/G
+大理_4,大理,T/T,A/A,A/A,A/A,G/G

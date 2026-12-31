@@ -1188,8 +1188,55 @@ def build_parser() -> argparse.ArgumentParser:
     ck.add_argument("--out", default=None, help="输出报告路径（默认 <study>/科研流程与报告自检.md）")
     ck.set_defaults(func=cmd_checklist)
 
+    # --- flora：药用植物与中药资源研究 ---
+    from .flora.types import TYPES as _FLORA_TYPES
+    fl = sub.add_parser("flora", help="药用植物与中药资源研究（12 个类型：分类/遗传/生理/生态/栽培/代谢/微生物/育种/保护/加工/生物技术/民族植物学）")
+    fl_sub = fl.add_subparsers(dest="flora_cmd", required=True)
+    fl_sub.add_parser("types", help="列出 12 个研究类型与必填字段").set_defaults(func=cmd_flora)
+
+    fi = fl_sub.add_parser("init", help="建项目目录 + 样本表模板 + 使用说明（含着色错误码表）")
+    fi.add_argument("--project", required=True, help="项目目录（不要放 C 盘系统盘）")
+    fi.add_argument("--type", default="general", choices=list(_FLORA_TYPES))
+    fi.set_defaults(func=cmd_flora)
+
+    fc = fl_sub.add_parser("check", help="样本表门禁自检：先看能不能算（不产出结果）")
+    fc.add_argument("--samples", required=True, help="样本表 csv/xlsx")
+    fc.add_argument("--type", default="general", choices=list(_FLORA_TYPES))
+    fc.add_argument("--allow-synthetic", action="store_true", help="允许合成/演示数据（默认拦截）")
+    fc.add_argument("--json", action="store_true")
+    fc.set_defaults(func=cmd_flora)
+
+    fru = fl_sub.add_parser("run", help="运行分析：统计表 + 图 + Word/HTML 报告 + 复现清单")
+    fru.add_argument("--samples", required=True)
+    fru.add_argument("--type", default="general", choices=list(_FLORA_TYPES))
+    fru.add_argument("--project", default=None, help="项目目录（结果默认写入 <project>/results/）")
+    fru.add_argument("--out", default=None, help="指定输出目录（优先于 project）")
+    fru.add_argument("--title", default="", help="报告标题")
+    fru.add_argument("--alpha", type=float, default=0.05)
+    fru.add_argument("--abundance", default=None, help="丰度表（sample × taxon 或长表 sample/taxon/count）")
+    fru.add_argument("--genotype", default=None, help="基因型表（individual × locus，值形如 A/T）")
+    fru.add_argument("--references", default=None, help="参考序列表（ref_species, ref_sequence）")
+    fru.add_argument("--gene-sets", default=None, help="基因集 JSON：{通路: [基因,...]}")
+    fru.add_argument("--genes", default=None, help="差异基因列表 txt（一行一个）")
+    fru.add_argument("--species-ref", default=None, help="用户物种参考表 csv（species_cn,latin,aliases,family）")
+    fru.add_argument("--allow-synthetic", action="store_true")
+    fru.add_argument("--json", action="store_true", help="额外输出机器可读摘要（供 AI 助手读取）")
+    fru.set_defaults(func=cmd_flora)
+
+    fsp = fl_sub.add_parser("species", help="物种名归一查询 / 导出内置参考表")
+    fsp.add_argument("--query", default="", help="要查询的中文名、别名或拉丁名")
+    fsp.add_argument("--out", default="", help="导出 csv 路径")
+    fsp.set_defaults(func=cmd_flora)
+
     sub.add_parser("doctor", help="检查网络与依赖").set_defaults(func=cmd_doctor)
     return ap
+
+
+def cmd_flora(args) -> int:
+    from .flora import cli as flora_cli
+    table = {"types": flora_cli.cmd_types, "init": flora_cli.cmd_init, "check": flora_cli.cmd_check,
+             "run": flora_cli.cmd_run, "species": flora_cli.cmd_species}
+    return table[args.flora_cmd](args)
 
 
 def main(argv=None) -> int:
