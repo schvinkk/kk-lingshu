@@ -325,3 +325,12 @@ lingshu study --rx-input ./处方.xlsx --herbs-from-rx 1 --disease "insomnia" \
 4. 交付 `tcm_clinic报告.docx/html`、`tcm_clinic结果.xlsx`、`tcm_clinic_manifest.json`；
 5. **红线（`lingshu clinic guard` 会拦）**：① 不得据病例表「辨证」或写「证属/确诊为某证」（`AI_SYNDROME_DIAGNOSIS_FORBIDDEN`）；② 不得把方证 match_score 说成「该方有效」（`AI_EFFICACY_CLAIM_FORBIDDEN`）；③ 不得补全未记录的症状/舌脉（`AI_DATA_FABRICATION_FORBIDDEN`）；④ 不得把体质—证候关联写成因果（`AI_CAUSAL_OVERREACH_FORBIDDEN`）；⑤ mcid 缺失时不得写「临床有效/达到 MCID」（`AI_MCID_REQUIRED`）；
 6. 你写的任何解读性文字，先跑 `lingshu clinic guard --text <文件>`（必要时加 `--mcid-missing`），有命中就重写；报告里只能写「与标准条目的匹配程度」「观察性关联」「统计检验结果」。
+
+## 9. 民族医药（`ethnic`）的协作要点
+
+1. `lingshu ethnic init --project <非C盘目录>` 生成 `民族医记录模板.xlsx`（记录表 / 药味表 / 映射表 / 填写说明），让用户按模板填写；体系只能是 `tibetan / mongolian / uyghur / dai / other`，`theoretical_framework` 只能填该体系受控字段（如藏医 `rlung/mkhris_pa/bad_kan`），**不得用中医寒热虚实代替**；
+2. `lingshu ethnic check --data <文件>` —— 把阻断项（`SYSTEM_REQUIRED`、`CONTROLLED_VOCAB_VIOLATION`、`TERM_UNANCHORED`、`EQUIVALENCE_BASIS_REQUIRED` 等）原文贴给用户确认，**不得自己猜着补术语出处、补映射依据或把术语翻译成中医**；
+3. `lingshu ethnic run --data <文件> --system <体系> --out <目录> --json` —— 默认只做体系内子图谱与组成分析；只有用户明确要求跨体系对比时才加 `--tcm-comparison`，并在文字中保留「跨体系对比，非体系内分析」标注；
+4. 交付 `ethnic_medicine报告.docx/html`、`ethnic_medicine结果.xlsx`、`ethnic_medicine_manifest.json`；
+5. **红线（`lingshu ethnic guard` 会拦）**：① 不得由 AI 推断民族医术语含义（`AI_TERM_INFERENCE_FORBIDDEN`）；② 不得无依据把民族医术语译为/等同于中医（`AI_UNSUPPORTED_EQUIVALENCE_FORBIDDEN`）；③ 不得凭经验做映射（`AI_MAPPING_WITHOUT_BASIS_FORBIDDEN`）；④ 不得套用另一体系辨证逻辑/方剂配伍角色（`AI_CROSS_SYSTEM_LOGIC_FORBIDDEN`）；⑤ 不得把低置信度/analogous 映射用于下游计算（`AI_LOW_CONFIDENCE_MAPPING_FORBIDDEN`）；
+6. 你写的任何解读性文字，先跑 `lingshu ethnic guard --text <文件>`，有命中就重写；映射一律写「映射不等于等价」，`unmapped_terms` 只单列不合并，所有标准号/典籍页码/术语规模未核实前标【待核实】。

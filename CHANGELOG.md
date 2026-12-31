@@ -2,6 +2,33 @@
 
 本文件记录灵素每个公开版本的变化。版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## v0.23.0 — 2026-12-31
+
+**主题：新增 `ethnic_medicine` 民族医药模块——藏医 / 蒙医 / 维医 / 傣医数据契约门禁、体系内子图谱、三名锚定、跨体系映射（带依据与置信度）、体系内方剂分析。映射不等于等价，低置信度不入下游。**
+
+回答的是："民族医药数据怎么在不被『顺手翻译成中医』的前提下做结构化、出图谱、做有依据的对比？"
+答案：**先保住每个体系自己的概念**——默认只返回本体系的子图谱与组成分析；跨体系映射是显式、可选、必须带依据的对比层；没有典籍章节定位的边不能进入下游。
+
+### 新增
+
+- **`lingshu ethnic` 模块**（`lingshu/ethnic_medicine/`：`vocab.py` / `contract.py` / `subgraph.py` / `mapping.py` / `formula.py` / `guard.py` / `pipeline.py` / `report.py` / `cli.py`）
+  - **数据契约**：Excel 三表（记录表 / 药味表 / 映射表）或 CSV / JSON；阻断 `SYSTEM_REQUIRED`、`CONTROLLED_VOCAB_VIOLATION`（把中医寒热虚实填进民族医理论框架直接判违规）、`TERM_UNANCHORED`、`TERM_STANDARD_VERSION_REQUIRED`、`MAPPING_BASIS_REQUIRED`、`EQUIVALENCE_BASIS_REQUIRED`、`PARTIAL_DIFFERENCES_REQUIRED`、`MAPPING_TYPE_INVALID`、`DUPLICATE_RECORD_ID`；警告 `SOURCE_UNVERIFIED`（缺典籍章节定位）
+  - **体系内子图谱**：只返回 `--system` 指定体系（其他体系需显式 `--cross-system`）；节点 disease/syndrome/formula/herb/text，边 治疗/主治/组成/记载于，每条边带 `source_ref`、`source_unverified`、`usable_for_downstream`；`subgraph_version` 用内容哈希保证复现
+  - **三名锚定**：`ethnic_name`（保留原生书写）— `tcm_name`（+状态/依据）— `botanical_name`（复用 `flora.species.normalize_species` 归一为标准拉丁名 + 依据 + 置信度）+ `taxon_id`；逐条输出不合并
+  - **跨体系映射**：`mapping_type ∈ equivalent / partial / analogous / unmapped`；`usable_for_downstream` 由规则推导（不采信输入列）——only equivalent/partial + high/medium + 有依据才可为下游使用；analogous/low/unmapped 一律否；`unmapped_terms` 单列；`downstream_gate` 拦截低置信度映射进入下游
+  - **体系内方剂分析**：默认 `analysis_scope=in_system`，**不输出中医式君臣佐使**，无民族医功用词库时不做自动打分；治则填了却没出处 → `TREATMENT_PRINCIPLE_SOURCE_REQUIRED`；仅显式 `--tcm-comparison` 才调用 `tcm_clinic.formula_syndrome_match` 对比并标注「跨体系对比，非体系内分析」
+  - **AI 边界守卫**：`lingshu ethnic guard` 5 条错误码 `AI_TERM_INFERENCE_FORBIDDEN` / `AI_UNSUPPORTED_EQUIVALENCE_FORBIDDEN` / `AI_MAPPING_WITHOUT_BASIS_FORBIDDEN` / `AI_CROSS_SYSTEM_LOGIC_FORBIDDEN` / `AI_LOW_CONFIDENCE_MAPPING_FORBIDDEN`，可写 JSONL 审计日志
+  - **报告**：`ethnic_medicine报告.html/.md/.docx`（8 节含圆桌评审）、`ethnic_medicine结果.xlsx`（7 个工作表）、`ethnic_medicine_manifest.json`
+- **示例**：`examples/ethnic/示例_民族医记录.xlsx`（6 条记录覆盖藏/蒙/维/傣四个体系、9 味药、6 条映射；全部为演示占位，非真实文献）
+- **文档**：`docs/民族医药模块.md`（字段、门禁、五条链路、E1–E12 对照、圆桌评审、局限）、`docs/民族医药术语标准登记.md`、`docs/民族医药数据源登记.md`（全部标准号/典籍页码/术语规模标【待核实】，零内置映射，不联网）
+- **测试**：`tests/test_ethnic.py` 43 项——E1–E12 逐一覆盖 + 契约/映射/三名锚定/方剂分析/guard/CLI/报告
+
+### 打磨（本轮自审中发现）
+
+- 报告生成时方剂分析章节标题丢失 → 修正 md/docx 章节编号并改用 `match_score` 实际字段
+- `formula_in_system` 的局限说明原含「君臣佐使」字样，会让「默认输出不含配伍角色」的验收被字面误判 → 改为「方剂配伍角色判定」，并补 `source_unverified` 字段
+- 三名锚定中未映射药味不再被跳过：逐条输出 + `merge_guard` 提示同名未映射条目需人工确认
+
 ## v0.22.0 — 2026-12-31
 
 **主题：新增 `tcm_clinic` 中医诊疗逻辑分析模块——证候判定依据审计、方证术语匹配、体质—证候统计关联、疗效评价统计审计；确定性计算，无 AI 辨证。**
