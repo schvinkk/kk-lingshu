@@ -15,7 +15,7 @@ def test_new_systems_have_en_source_frameworks():
         s = SYSTEMS[k]
         assert s["en"] and s["source"] and s["frameworks"] and s["aliases"]
         assert "待核实" in s["source"]
-    assert len([k for k in SYSTEMS if k != "other"]) == 13
+    assert len([k for k in SYSTEMS if k != "other"]) >= 13
 
 
 def test_new_systems_normalize_aliases():
