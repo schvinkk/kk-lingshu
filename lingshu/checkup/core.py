@@ -213,7 +213,7 @@ def _check_papercheck(paper: Optional[str | Path], out: Path, items: List[Dict[s
     """把 lingshu papercheck（论文内部一致性）纳入总检清单。"""
     if not enabled:
         items.append(_item("papercheck", "论文反向核查（papercheck）", "SKIP",
-                           "未要求：加 --papercheck（配合 --paper 草稿）可把 14 类内部一致性规则纳入总检", ""))
+                           "未开启：提供 --paper 草稿时默认自动做论文反向核查；也可显式加 --papercheck", ""))
         return None
     if not paper:
         items.append(_item("papercheck", "论文反向核查（papercheck）", "FAIL",
@@ -260,7 +260,13 @@ def _check_papercheck(paper: Optional[str | Path], out: Path, items: List[Dict[s
 
 def run_checkup(manuscript: str | Path, np_dir: Optional[str | Path] = None, paper: Optional[str | Path] = None,
                 out_dir: Optional[str | Path] = None, refs_dir: Optional[str | Path] = None,
-                papercheck: bool = False) -> Dict[str, Any]:
+                papercheck: Optional[bool] = None) -> Dict[str, Any]:
+    """投稿前总检。
+
+    papercheck=None（默认）表示「提供 --paper 草稿时自动做论文反向核查」；显式 False 可关闭。
+    """
+    if papercheck is None:
+        papercheck = paper is not None
     ms = Path(manuscript)
     if not ms.exists():
         raise FileNotFoundError(f"素材包目录不存在：{ms}")

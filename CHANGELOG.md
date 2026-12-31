@@ -2,6 +2,16 @@
 
 本文件记录灵素每个公开版本的变化。版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## v0.46.0
+
+### 新增 / 改进
+- `checkup` 提供 `--paper` 草稿时默认自动做论文反向核查（不再必须加 `--papercheck`）；新增 `--no-papercheck` 显式关闭；UI ⑨ 勾选框语义同步（已填草稿默认自动开启）。
+- 新增 `lingshu heritage lib [--json]`：输出文化资源登记参考词表（15 个民族医药体系、类别建议、保护级别/授权状态/传承状态、法规与公约参考）。
+- 修正 CLI checkup `--papercheck` 帮助文案为「14 类中文 + 9 类英文」。
+
+### 测试
+- 新增 `tests/test_v46_checkup_auto_lib.py`（4 项）；更新 v33 对 CLI 标志的源码断言；全量 pytest 通过。
+
 ## v0.45.0
 
 ### 新增
