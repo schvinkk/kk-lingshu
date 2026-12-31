@@ -89,6 +89,7 @@ _PAGE = r"""<!doctype html>
   <button class="tab on" id="tabNP" onclick="showTab('np')">① 网络药理学</button>
   <button class="tab" id="tabRX" onclick="showTab('rx')">② 处方分析</button>
   <button class="tab" id="tabDOCK" onclick="showTab('dock')">③ 对接结果解析</button>
+  <button class="tab" id="tabFLORA" onclick="showTab('flora')">④ 药用植物研究</button>
 </div>
 
 <!-- ============ 网络药理学 ============ -->
@@ -217,14 +218,63 @@ F01,白术"></textarea>
 </div>
 
 </div>
+
+<!-- ============ 药用植物研究 ============ -->
+<div id="panelFLORA" style="display:none">
+<div class="card">
+  <div class="grid">
+    <div>
+      <label>研究类型</label>
+      <select id="flType">
+        <option value="cultivation">栽培与种植（处理→产量/品质）</option>
+        <option value="physiology">生理与品质性状</option>
+        <option value="ecology">生态与适生区（需坐标+环境图层）</option>
+        <option value="metabolism">代谢与成分</option>
+        <option value="microbiome">微生物组（需丰度表）</option>
+        <option value="genetics">遗传多样性（需基因型表）</option>
+        <option value="taxonomy">分类与鉴定（需参考序列）</option>
+        <option value="breeding">育种与种质</option>
+        <option value="conservation">保护与资源评估</option>
+        <option value="postharvest">采收与加工</option>
+        <option value="biotech">生物技术</option>
+        <option value="ethnobotany">民族植物学</option>
+        <option value="general">通用探索</option>
+      </select>
+      <div class="hint">不确定选哪个？先看 <code>lingshu flora types</code>，或先用「通用」跑描述统计</div>
+    </div>
+    <div>
+      <label>样本表（csv / xlsx，必需）</label>
+      <input id="flFile" type="file" accept=".csv,.xlsx,.xls" onchange="readFlFile(this,'samples')">
+      <div class="hint">一行一个样本；示例行 <code>synthetic=1</code> 请删除后再上传</div>
+    </div>
+  </div>
+  <details>
+    <summary>可选附表（按类型）</summary>
+    <div class="grid" style="margin-top:10px">
+      <div><label>丰度表（微生物组/成分）</label><input id="flAb" type="file" accept=".csv,.xlsx" onchange="readFlFile(this,'abundance')"></div>
+      <div><label>基因型表（遗传多样性）</label><input id="flGe" type="file" accept=".csv,.xlsx" onchange="readFlFile(this,'genotype')"></div>
+      <div><label>α 水平</label><input id="flAlpha" type="number" step="0.01" value="0.05"></div>
+      <div style="display:flex;align-items:center;gap:8px">
+        <input id="flSyn" type="checkbox" style="width:auto"><label for="flSyn" style="margin:0">允许合成/演示数据</label>
+      </div>
+    </div>
+  </details>
+  <div style="margin-top:14px">
+    <button id="btnFlora" onclick="runFlora()">运行药用植物分析</button>
+    <span id="flState" class="sub"></span>
+  </div>
+</div>
+</div>
+
 <script>
 let rxFileB64 = null, rxFileName = null;
 function showTab(which){
-  const map = {np: 'panelNP', rx: 'panelRX', dock: 'panelDOCK'};
+  const map = {np: 'panelNP', rx: 'panelRX', dock: 'panelDOCK', flora: 'panelFLORA'};
   for(const k in map){ document.getElementById(map[k]).style.display = (k === which) ? '' : 'none'; }
   document.getElementById('tabNP').classList.toggle('on', which === 'np');
   document.getElementById('tabRX').classList.toggle('on', which === 'rx');
   document.getElementById('tabDOCK').classList.toggle('on', which === 'dock');
+  document.getElementById('tabFLORA').classList.toggle('on', which === 'flora');
 }
 function esc(s){ return String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
 function kpi(el, items){
@@ -299,6 +349,48 @@ async function runDock(){
     document.getElementById('resultLinks').innerHTML =
       `<a href="${res.report_url}" target="_blank"><button class="ghost">新窗口打开报告</button></a>`;
     st.textContent = '完成 ✓';
+  }catch(e){ document.getElementById('resultErr').textContent = String(e); st.textContent=''; }
+  btn.disabled = false;
+}
+
+const flFiles = {};
+function readFlFile(input, key){
+  const f = input.files && input.files[0];
+  if(!f){ delete flFiles[key]; return; }
+  const r = new FileReader();
+  r.onload = () => { flFiles[key] = {b64: String(r.result), name: f.name}; };
+  r.readAsDataURL(f);
+}
+async function runFlora(){
+  const btn = document.getElementById('btnFlora'), st = document.getElementById('flState');
+  if(!flFiles.samples){ st.textContent = '请先选择样本表'; return; }
+  btn.disabled = true; st.innerHTML = '<span class="spin"></span>正在分析…';
+  document.getElementById('resultErr').textContent = '';
+  document.getElementById('resultCard').style.display = '';
+  try{
+    const res = await postJSON('/api/flora', {
+      study_type: document.getElementById('flType').value,
+      file_base64: flFiles.samples.b64, filename: flFiles.samples.name,
+      abundance_base64: flFiles.abundance ? flFiles.abundance.b64 : null,
+      abundance_filename: flFiles.abundance ? flFiles.abundance.name : null,
+      genotype_base64: flFiles.genotype ? flFiles.genotype.b64 : null,
+      genotype_filename: flFiles.genotype ? flFiles.genotype.name : null,
+      alpha: +document.getElementById('flAlpha').value || 0.05,
+      allow_synthetic: document.getElementById('flSyn').checked
+    });
+    if(!res.ok && !res.report_url){ document.getElementById('resultErr').textContent = res.error || '运行失败'; btn.disabled=false; st.textContent=''; return; }
+    document.getElementById('resultTitle').textContent = '药用植物研究结果 · ' + res.name;
+    kpi(document.getElementById('kpis'), res.kpis);
+    document.getElementById('reportFrame').src = res.report_url;
+    document.getElementById('reportFrame').style.display = '';
+    let links = `<a href="${res.report_url}" target="_blank"><button class="ghost">新窗口打开报告</button></a>`;
+    if(res.docx_url) links += ` <a href="${res.docx_url}" target="_blank"><button class="ghost">下载 Word 报告</button></a>`;
+    if(res.xlsx_url) links += ` <a href="${res.xlsx_url}" target="_blank"><button class="ghost">下载 Excel</button></a>`;
+    if(res.issues && res.issues.length){
+      links += `<div class="sub" style="margin-top:10px">门禁提示：${res.issues.map(i=>`<code>${esc(i.code)}</code> ${esc(i.message)}`).join('；')}</div>`;
+    }
+    document.getElementById('resultLinks').innerHTML = links;
+    st.textContent = res.ok ? '完成 ✓' : '已生成报告，但门禁未通过';
   }catch(e){ document.getElementById('resultErr').textContent = String(e); st.textContent=''; }
   btn.disabled = false;
 }
@@ -443,6 +535,8 @@ class Handler(BaseHTTPRequestHandler):
             self._handle_np(self._read_json())
         elif parsed.path == "/api/rx":
             self._handle_rx(self._read_json())
+        elif parsed.path == "/api/flora":
+            self._handle_flora(self._read_json())
         elif parsed.path == "/api/dock-analyze":
             self._handle_dock_analyze(self._read_json())
         else:
@@ -556,6 +650,60 @@ class Handler(BaseHTTPRequestHandler):
             )
         except Exception as exc:
             self._json({"ok": False, "error": f"{type(exc).__name__}: {exc}"})
+
+
+    def _handle_flora(self, body: dict):
+        import base64 as _b64
+        from .flora import analyses as FA
+        from .flora import report as FR
+        from .flora.contract import read_samples
+
+        try:
+            st_key = str(body.get("study_type") or "general")
+            b64 = body.get("file_base64")
+            if not b64:
+                self._json({"ok": False, "error": "请先选择样本表（csv/xlsx）"})
+                return
+            stamp = time.strftime("%Y%m%d_%H%M%S")
+            name = f"flora_{st_key}_{stamp}"
+            out = OUT_ROOT / name
+            out.mkdir(parents=True, exist_ok=True)
+            ext = Path(str(body.get("filename") or "samples.csv")).suffix.lower() or ".csv"
+            sp = out / f"样本表{ext}"
+            sp.write_bytes(_b64.b64decode(str(b64).split(",")[-1]))
+
+            extras = {}
+            for key in ("abundance", "genotype"):
+                raw_b = body.get(f"{key}_base64")
+                if raw_b:
+                    e2 = Path(str(body.get(f"{key}_filename") or f"{key}.csv")).suffix.lower() or ".csv"
+                    pf = out / f"{key}{e2}"
+                    pf.write_bytes(_b64.b64decode(str(raw_b).split(",")[-1]))
+                    extras[key] = read_samples(pf)
+
+            df = read_samples(sp)
+            run = FA.run_analysis(df, st_key, extras=extras,
+                                  alpha=float(body.get("alpha") or 0.05),
+                                  allow_synthetic=bool(body.get("allow_synthetic")))
+            outs = FR.save_all(run, run.contract.df, out, title=f"{run.study_type.cn}分析报告",
+                               inputs={"samples": f"{sp.name} sha256:{FA.sha256(sp)[:16]}"},
+                               command="lingshu ui → flora")
+            rel = f"/files/{name}"
+            self._json({
+                "ok": run.ok,
+                "name": name,
+                "study_type": run.study_type.key,
+                "kpis": [["研究类型", run.study_type.cn],
+                         ["样本数", str(run.contract.n_samples)],
+                         ["统计表", str(len(run.tables))],
+                         ["阻断项", str(len(run.contract.blocks))]],
+                "issues": [i.as_dict() for i in run.contract.issues],
+                "report_url": f"{rel}/{Path(outs['html']).name}",
+                "docx_url": f"{rel}/{Path(outs['docx']).name}" if outs.get("docx") else None,
+                "xlsx_url": f"{rel}/{Path(outs['excel']).name}" if outs.get("excel") else None,
+            })
+        except Exception as e:
+            self._json({"ok": False, "error": f"{type(e).__name__}: {e}"})
 
     def _handle_dock_analyze(self, body: dict):
         import html as _html

@@ -2,6 +2,41 @@
 
 本文件记录灵素每个公开版本的变化。版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## v0.20.0 — 2026-12-31
+
+**主题：新增 `flora` 模块——药用植物与中药资源研究（12 个研究类型），把"数据 → 可发表结论"这一段做成一键可复现的流程。**
+
+回答的是另一个问题："通用大模型也能帮你分析植物数据，那这个项目还有什么用？"
+答案同样只有一句话：**报告里的每个数字都能回指一张表、一个检验、一个数据来源版本；没有输入的，它不会编。**
+
+### 新增
+
+- **`lingshu flora` 模块**（`lingshu/flora/`：`contract.py` / `species.py` / `types.py` / `stats.py` / `analyses.py` / `report.py` / `cli.py`）
+  - **12 个研究类型**：`taxonomy` 分类鉴定、`genetics` 遗传多样性、`physiology` 生理品质、`ecology` 生态适生、`cultivation` 栽培种植、`metabolism` 代谢成分、`microbiome` 微生物组、`breeding` 育种种质、`conservation` 保护评估、`postharvest` 采收加工、`biotech` 生物技术、`ethnobotany` 民族植物学（外加 `general` 通用）
+  - **数据契约 `flora_sample`**：共有必填 + 按类型追加；重复 sample_id、物种不可归一、坐标缺失、图层版本缺失、合成数据混入均为**阻断**，每组重复数 < 3 标 `UNDER_POWERED` 且不给显著性结论
+  - **物种正名归一**：内置 78 条常用药用植物（中文正名/别名/拉丁名/科），支持 `--species-ref` 覆盖；别名→medium、尾部匹配→low，**均要求人工确认**；查不到就阻断，不猜物种
+  - **确定性统计内核**（`stats.py`，不依赖 sklearn/statsmodels）：Welch t / Mann-Whitney / ANOVA / Kruskal-Wallis + Cohen's d（含 95%CI）/ η² / ε²；Spearman 为主 + Fisher z 置信区间；卡方/Fisher + Cramér's V；α 多样性（Observed/Shannon/Simpson/Chao1）；Bray-Curtis + PCoA + PERMANOVA（含 `min_achievable_p` 提示）；Na/Ne/Ho/He/PIC；IRLS 逻辑回归 + AUC；环境包络 + 马氏距离；k-mer Jaccard 条形码比对；超几何富集；EOO/AOO 草案
+  - **报告**：`flora报告.docx`（可改可批注）、`flora报告.html`（自包含图文）、`flora结果.xlsx`（每表一 sheet）、`tables/*.csv`、`figures/`（300dpi PNG + 可编辑 PDF/SVG）、`flora_manifest.json`（输入 SHA-256、参数、种子、跑过的块、跳过原因、限制、AI 边界）
+  - **报告固定七节**：一页速览（只列 q<0.05 且声明无因果）→ 数据与门禁 → 方法 → 结果 → 限制与 AI 边界 → 复现与溯源 → 本类型验收判据
+  - **诚实跳过**：没有参考序列库不做物种鉴定、没有基因集不做通路富集、没有背景点不假装跑 MaxEnt（退化为包络法并写明）、分布点 < 5 不给 EOO/AOO
+- **CLI**：`lingshu flora types | init | check | run | species`
+  - `init` 生成项目目录 + 四 sheet 模板（填表说明 / 样本表 / 字段清单 / 错误码）+ 该项目专用的 `使用说明.md`
+  - `check` 只做门禁自检，返回码 2 表示有阻断项
+  - `run` 支持 `--json` 输出机器可读摘要（供 AI 助手读取，避免 AI 自己编数字）
+- **文档**：`docs/flora使用说明.md`（12 类型对照、字段详解、门禁错误码、结果解读、与 AI 协作提示词、FAQ）、`docs/flora数据源登记.md`（数据源许可证与计算口径登记，未核实条目显式标【待核实】）
+- **测试**：`tests/test_flora.py` 26 项——用**已知答案**验证统计量（BH 手算、Shannon=ln4、He/Ho/PIC 手算、AUC=1、BC 距离完全分离、超几何富集），并覆盖门禁阻断、诚实跳过、报告落盘、CLI 返回码
+
+### 修复
+
+- Excel 样本表自动挑「样本表」sheet（避免误读说明页导致"缺 sample_id"）
+- 相关分析跳过零方差变量，避免 `ConstantInputWarning`
+- 坐标不再被误当作品质指标进入相关矩阵
+- 门禁未通过时仍产出 HTML/manifest 说明阻断原因（xlsx 写占位表，不再因空表崩溃）
+
+### 兼容性
+
+- 既有 `np` / `rx` / `wet` / `study` / `ui` / `manuscript` 行为不变；全量测试 194 项通过
+
 ## v0.19.9 — 2026-12-31
 
 **主题：论文核验（`np audit`）——把论文里的每个数字对回真实台账；结果指纹（`np fingerprint`）——一页纸交给导师复核。**
