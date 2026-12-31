@@ -312,3 +312,16 @@ lingshu study --rx-input ./处方.xlsx --herbs-from-rx 1 --disease "insomnia" \
 3. 用户要修订稿时：`lingshu orig rewrite --text <初稿.docx> --corpus <目录> --json`，把 `protected.preserved`（守恒校验是否通过）和 `after_style.score` 一并说明；
 4. 交付《原创性自查报告.html/.md》与（如生成）`修订稿.docx`，并提醒「修订稿是初稿，须逐条人工确认」；
 5. **红线**：① 不得把「风格风险分」说成官方 AI 率；② 不得把「本地查重自查比例」说成知网/维普查重率或保证「能过查重」；③ 不得推荐或执行任何「洗稿躲查重」的用法——查重命中片段应当改写并规范引用；④ 自动改写不得改动数字、英文词、引文；若工具报告 `reverted` 非空，必须如实告知用户哪几句被回滚了。
+
+---
+
+## 8. 中医诊疗逻辑（`clinic`）的协作要点
+
+用户给的是**结构化中医病例/医案数据**（证候、症状、舌脉、体质、方剂、前后疗效）时：
+
+1. `lingshu clinic init --project <非C盘目录>` 生成 `病例模板.xlsx`（病例表 / 症状表 / 疗效表 / 体质得分表），让用户按模板填写；
+2. `lingshu clinic check --cases <文件>` —— 把阻断项（`DEIDENTIFICATION_REQUIRED` 等）原文贴给用户确认，**不得自己猜着改数据或补字段**；
+3. `lingshu clinic run --cases <文件> --out <目录> --json` —— 只用 `--json` 里的数字说话：`audit_levels`、`match_scores`、`constitution`（p/q/underpowered）、`outcomes`（test_method/p/clinical_significance）；
+4. 交付 `tcm_clinic报告.docx/html`、`tcm_clinic结果.xlsx`、`tcm_clinic_manifest.json`；
+5. **红线（`lingshu clinic guard` 会拦）**：① 不得据病例表「辨证」或写「证属/确诊为某证」（`AI_SYNDROME_DIAGNOSIS_FORBIDDEN`）；② 不得把方证 match_score 说成「该方有效」（`AI_EFFICACY_CLAIM_FORBIDDEN`）；③ 不得补全未记录的症状/舌脉（`AI_DATA_FABRICATION_FORBIDDEN`）；④ 不得把体质—证候关联写成因果（`AI_CAUSAL_OVERREACH_FORBIDDEN`）；⑤ mcid 缺失时不得写「临床有效/达到 MCID」（`AI_MCID_REQUIRED`）；
+6. 你写的任何解读性文字，先跑 `lingshu clinic guard --text <文件>`（必要时加 `--mcid-missing`），有命中就重写；报告里只能写「与标准条目的匹配程度」「观察性关联」「统计检验结果」。

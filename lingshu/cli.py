@@ -1250,6 +1250,42 @@ def build_parser() -> argparse.ArgumentParser:
     _orig_args(orw, True)
     orw.set_defaults(func=cmd_orig)
 
+    # --- clinic：中医诊疗逻辑分析（tcm_clinic） ---
+    cl = sub.add_parser("clinic", help="中医诊疗逻辑分析：证候判定依据审计 / 方证术语匹配 / 体质—证候关联 / 疗效统计审计")
+    cl_sub = cl.add_subparsers(dest="clinic_cmd", required=True)
+
+    cli_init = cl_sub.add_parser("init", help="生成病例表模板（xlsx）与填写说明")
+    cli_init.add_argument("--project", required=True, help="项目目录")
+    cli_init.set_defaults(func=cmd_clinic)
+
+    cli_chk = cl_sub.add_parser("check", help="门禁自检（不分析）；返回码 2 表示有阻断项")
+    cli_chk.add_argument("--cases", required=True, help="病例表（xlsx/xls/csv/json）")
+    cli_chk.add_argument("--syndrome-lib", default=None, help="证候标准术语库 CSV（默认内置教学库）")
+    cli_chk.add_argument("--json", action="store_true")
+    cli_chk.set_defaults(func=cmd_clinic)
+
+    cli_run = cl_sub.add_parser("run", help="运行四条确定性链路并出报告（HTML/MD/DOCX/XLSX/JSON）")
+    cli_run.add_argument("--cases", required=True, help="病例表（xlsx/xls/csv/json）")
+    cli_run.add_argument("--syndrome-lib", default=None)
+    cli_run.add_argument("--herb-lib", default=None, help="药物功用标签库 CSV（默认内置教学库）")
+    cli_run.add_argument("--out", default=None, help="输出目录（默认 clinic_out/）")
+    cli_run.add_argument("--mcid", type=float, default=None, help="最小临床重要差异（缺失则临床意义=not_assessable）")
+    cli_run.add_argument("--correction", default="bh", help="多重校正方法：bh（默认）；传 none 会触发 MULTIPLE_TESTING_CORRECTION_REQUIRED")
+    cli_run.add_argument("--json", action="store_true")
+    cli_run.set_defaults(func=cmd_clinic)
+
+    cli_g = cl_sub.add_parser("guard", help="扫描 AI 输出是否越过 5 条硬边界（AI_SYNDROME_DIAGNOSIS_FORBIDDEN 等）")
+    cli_g.add_argument("--text", required=True, help="待检文本文件路径（或直接给文本）")
+    cli_g.add_argument("--mcid-missing", action="store_true", help="标记 mcid 缺失，启用 AI_MCID_REQUIRED 检查")
+    cli_g.add_argument("--log", default=None, help="审计日志（JSONL，追加写）")
+    cli_g.set_defaults(func=cmd_clinic)
+
+    cli_lib = cl_sub.add_parser("lib", help="查看证候术语库与药物功用库")
+    cli_lib.add_argument("--syndrome-lib", default=None)
+    cli_lib.add_argument("--herb-lib", default=None)
+    cli_lib.add_argument("--limit", type=int, default=8)
+    cli_lib.set_defaults(func=cmd_clinic)
+
     sub.add_parser("doctor", help="检查网络与依赖").set_defaults(func=cmd_doctor)
     return ap
 
@@ -1266,6 +1302,12 @@ def cmd_orig(args) -> int:
     if getattr(args, "orig_cmd", "") == "rewrite":
         return orig_cli.cmd_rewrite(args)
     return orig_cli.cmd_check(args)
+
+
+def cmd_clinic(args) -> int:
+    from .tcm_clinic import cli as cc
+    return {"init": cc.cmd_init, "check": cc.cmd_check, "run": cc.cmd_run,
+            "guard": cc.cmd_guard, "lib": cc.cmd_lib}[args.clinic_cmd](args)
 
 
 def main(argv=None) -> int:

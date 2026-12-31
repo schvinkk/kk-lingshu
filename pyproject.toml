@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "lingshu"
-version = "0.21.0"
-description = "灵素 Lingshu — 开源的中药网络药理学与处方分析引擎（可复现 / 可审计 / 出版级绘图）"
+version = "0.22.0"
+description = "灵素 Lingshu — 开源中药科研引擎：网络药理学、处方分析、药用植物、中医诊疗逻辑审计、原创性自检（可复现 / 可审计 / 无 AI 编造）"
 readme = "README.md"
 requires-python = ">=3.9"
 license = { text = "MIT" }

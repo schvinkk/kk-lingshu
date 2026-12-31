@@ -2,6 +2,40 @@
 
 本文件记录灵素每个公开版本的变化。版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## v0.22.0 — 2026-12-31
+
+**主题：新增 `tcm_clinic` 中医诊疗逻辑分析模块——证候判定依据审计、方证术语匹配、体质—证候统计关联、疗效评价统计审计；确定性计算，无 AI 辨证。**
+
+回答的是："中医病案研究能不能不靠『AI 辨证』，而把每一步依据做成可复核的审计？"
+答案：能——**证候只比对标准条目的匹配程度、方证只比术语、体质证候只给统计关联、疗效只给配对检验与 MCID 分区**；越界的话由 `clinic guard` 拒绝并记审计日志。
+
+### 新增
+
+- **`lingshu clinic` 模块**（`lingshu/tcm_clinic/`：`contract.py` / `vocab.py` / `libraries.py` / `analyses.py` / `guard.py` / `pipeline.py` / `report.py` / `cli.py`）
+  - **数据契约 tcm_case**：Excel 四表（病例表 / 症状表 / 疗效表 / 体质得分表）或 CSV / JSON；硬阻断 `DEIDENTIFICATION_REQUIRED`、`ETHICS_APPROVAL_REQUIRED`、`SYNDROME_TERM_UNANCHORED`、`CONTROLLED_VOCAB_VIOLATION`、`TERM_LIBRARY_VERSION_REQUIRED`、`DUPLICATE_CASE_ID`；`PATHOGENESIS_CHAIN_MISSING` 只阻断方证匹配；`DEVICE_UNRECORDED` 等为警告
+  - **证候判定依据审计**：病例字段 vs 标准条目（症状/舌/脉）逐条比对 → matched/unmatched/extra、coverage_ratio、extra_ratio、match_level（full/partial/insufficient，阈值可配置并记录依据），不出现「确诊」措辞
+  - **方证术语匹配**：药物功用标签（逐条记录 source）vs 证候标准治则治法 → direct/partial/none + 依据，`match_score`（unweighted_count 口径写明），未收录药味单列；固定 limitations「术语匹配不等于疗效判定」
+  - **体质—证候统计关联**：列联表、卡方（期望频数<5 且 2×2 → Fisher）、Cramér's V、逐对 OR + Woolf 95%CI（Haldane 校正）+ BH q；n<30 或期望频数<5 标 underpowered；`--correction` 非 bh/fdr → `MULTIPLE_TESTING_CORRECTION_REQUIRED`
+  - **疗效评价统计审计**：Shapiro-Wilk → 配对 t / Wilcoxon；Cohen's d_z 或 r + 95%CI；MCID 缺失 → `not_assessable`，有 → `mcid_reached`/`mcid_not_reached`；n<10 标 underpowered；**统计检验（7.1）与临床意义（7.2）在 HTML/MD/DOCX 中物理分区**
+  - **AI 边界守卫**：`lingshu clinic guard` 扫描 5 类越界措辞 → `AI_SYNDROME_DIAGNOSIS_FORBIDDEN` / `AI_EFFICACY_CLAIM_FORBIDDEN` / `AI_DATA_FABRICATION_FORBIDDEN` / `AI_CAUSAL_OVERREACH_FORBIDDEN` / `AI_MCID_REQUIRED`，可写 JSONL 审计日志
+  - **报告**：`tcm_clinic报告.html/.md/.docx`、`tcm_clinic结果.xlsx`（8 个工作表）、`tcm_clinic_manifest.json`（输入 SHA-256、库版本、阈值及依据、校正方法、MCID、全量结果）
+- **内置起步术语库**（全部 `source_status=待核实`，报告顶部回显版本号）：`tcm_syndrome_starter.csv`（11 证候）、`tcm_herb_functions_starter.csv`（61 味药）；`docs/中医术语标准登记.md` 逐条登记标准与核实状态
+- **示例**：`examples/clinic/示例_病例.xlsx`（120 例合成演示数据，`make_example.py` 可复现）；实测 full_match 120/120、方证均分 0.88、体质证候 p=2.1e-47 V=0.82、VAS d_z=−2.14、MCID 缺失 not_assessable（`--mcid 2.0` → mcid_reached）
+- **文档**：`docs/中医诊疗逻辑.md`（字段字典、门禁、四条链路、阈值依据、guard、T1–T12 对照、圆桌评审、局限）、`docs/中医术语标准登记.md`
+- **测试**：`tests/test_tcm_clinic.py` 36 项——覆盖 T1–T12 与手算已知答案（BH、2×2 卡方 25.6、Cramér's V、d_z、OR）
+
+### 修复 / 打磨（本轮自审中发现）
+
+- 脉位/脉率/脉势（中/平/实）曾被计入「额外项」导致示例全员 partial_match → 额外项只计脉形，结构字段仍可参与匹配
+- `python -m lingshu` 不传递退出码（`clinic check` 的 2、`guard` 的 1 都变成 0）→ `__main__.py` 改为 `raise SystemExit(main())`
+- 包 `__init__` 导出 `guard` 函数遮蔽同名子模块，`cli.py` 里 `G.require_clean` 报错 → 改显式导入，导出名改 `guard_text`
+- 极小 p 值被四舍五入为 0.0 → 改为三位有效数字科学计数
+- docx 表格列数与数据列数不一致 → 补齐
+
+### 兼容性
+
+- 既有 `np` / `rx` / `wet` / `study` / `ui` / `manuscript` / `flora` / `orig` 行为不变；`lingshu clinic` 为新增子命令；全量测试通过（255 项）
+
 ## v0.21.0 — 2026-12-31
 
 **主题：新增 `orig` 原创性自检模块——论文初稿的「AI 味」与「撞车」自查，以及不改数字的句法级改写。**

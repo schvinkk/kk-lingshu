@@ -10,7 +10,7 @@ from pathlib import Path
 
 APP_NAME = "Lingshu"
 APP_CN = "灵素"
-VERSION = "0.21.0"
+VERSION = "0.22.0"
 USER_AGENT = f"lingshu/{VERSION} (open-source TCM network pharmacology; https://github.com/schvinkk/kk-lingshu)"
 
 
