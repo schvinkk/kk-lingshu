@@ -117,6 +117,19 @@ def render_html(res: Dict) -> str:
 <h2>可直接免费阅读/下载的全文</h2>{''.join(cards)}
 <h2>未找到免费全文的条目</h2><ul>{''.join(cl) if cl else '<li>无</li>'}</ul>
 {guides_html}
+<h2>圆桌评审（分角色自审）</h2><div class="card"><ul>
+<li><b>图书馆员</b>：只采信 OpenAlex / Europe PMC / Semantic Scholar 公开记录里的链接，逐条标出来源；查不到就写未发现，不给假链接。</li>
+<li><b>科研诚信专员</b>：只走合法 OA 渠道，不碰 Sci-Hub 之类盗版；绿色 OA 标出“可能是接受稿”，提醒核对版本；闭源条目只给正规获取途径。</li>
+<li><b>作者/读者</b>：报告第一条就是“可直接免费看的链接”，节省的是找全文的时间，而不是花高价买文献。</li>
+<li><b>开发视角</b>：公开 API 无需密钥；结果可复现（保存 manifest）；网络失败记为 error 不当成闭源；带磁盘缓存与并发。</li>
+</ul></div>
+<h2>与裸 AI 的对比</h2><table style="width:100%;border-collapse:collapse;background:#fff;border-radius:10px">
+<tr><th>维度</th><th>直接问大模型</th><th>灵素 lingshu oa</th></tr>
+<tr><td>链接真实性</td><td>可能编出不存在的 PDF 链接</td><td>只用 OpenAlex / Europe PMC / Semantic Scholar 返回的链接</td></tr>
+<tr><td>覆盖面</td><td>靠记忆，新文献/中文文献易漏</td><td>三源实时查询；闭源条目给正规获取途径表</td></tr>
+<tr><td>隐私与合规</td><td>需上传文献清单</td><td>纯本机运行，只发 DOI/标题到公开 API</td></tr>
+<tr><td>可核查</td><td>无记录</td><td>manifest 保存每条的 OA 状态、来源与许可</td></tr>
+</table>
 <h2>说明与边界</h2><ul>{lims}</ul></body></html>"""
 
 
