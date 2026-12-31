@@ -261,3 +261,41 @@ def check_en_anova_no_f(doc: PaperDoc) -> List[dict]:
               "The text mentions ANOVA and a P value, but never reports the F statistic or degrees of freedom; reviewers usually request F(df1, df2).",
               ctx[:220], "Statistical analysis / Results",
               "Report F(df1, df2) = ..., P = ... for every ANOVA result, or state which post-hoc test produced the P value.")]
+
+
+# ------------------------------------------------------------------ E8 P = 0.000
+_EN_PZERO = re.compile(r"\b[Pp]\s*(?:=|<|≤|<=)\s*0?\.0{3,}\b")
+
+
+def check_en_p_zero(doc: PaperDoc) -> List[dict]:
+    """英文统计报告：P = 0.000（或 P < 0.000）在统计软件里是精度舍入，规范写法应为 P < 0.001。"""
+    out: List[dict] = []
+    text = doc.text or ""
+    for m in _EN_PZERO.finditer(text):
+        a, b = max(0, m.start() - 60), min(len(text), m.end() + 60)
+        ctx = re.sub(r"\s+", " ", text[a:b])
+        out.append(F("统计报告规范", "高", "P value reported as 0.000",
+                     "P = 0.000 / P < 0.000 is a rounding artefact; journals require 'P < 0.001'.",
+                     ctx[:200], "Statistical reporting",
+                     "Replace with P < 0.001 (or report the exact value if > 0.001)."))
+    return out
+
+
+# ------------------------------------------------------------------ E9 95% CI 上下限倒置
+_EN_CI = re.compile(r"95\s*%\s*(?:CI|confidence\s+interval)\s*[:：,]?\s*(-?\d+(?:\.\d+)?)\s*(?:%|–|—|-|to|,|，)\s*(-?\d+(?:\.\d+)?)", re.I)
+
+
+def check_en_ci_order(doc: PaperDoc) -> List[dict]:
+    """英文论文 95% CI 下限不得大于上限（如 95% CI: 3.2–1.1 属笔误）。"""
+    out: List[dict] = []
+    text = doc.text or ""
+    for m in _EN_CI.finditer(text):
+        lo, hi = float(m.group(1)), float(m.group(2))
+        if lo > hi:
+            a, b = max(0, m.start() - 40), min(len(text), m.end() + 40)
+            ctx = re.sub(r"\s+", " ", text[a:b])
+            out.append(F("置信区间自洽", "高", "95% CI lower bound exceeds upper bound",
+                         f"Reported CI is {lo:g} to {hi:g}; the lower limit must not exceed the upper limit.",
+                         ctx[:200], "Results",
+                         "Check the CI values / dash formatting; re-extract from the statistics output."))
+    return out

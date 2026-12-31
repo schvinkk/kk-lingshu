@@ -52,4 +52,4 @@ def test_heritage_english_summary(tmp_path):
 
 def test_ui_hint_mentions_english_rules():
     ui = (ROOT / "lingshu" / "ui.py").read_text(encoding="utf-8")
-    assert "7 类英文论文专项规则" in ui and "ANOVA F" in ui
+    assert "9 类英文论文专项规则" in ui and "ANOVA F" in ui and "95% CI order" in ui
