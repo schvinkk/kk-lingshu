@@ -21,6 +21,8 @@
 >
 > **要写论文 / 有论文大纲或参考例文？** 把真实结果 + 大纲 + 例文一起交给 AI 或命令行：`lingshu manuscript ... --outline 我的大纲.md --examples 例文1.pdf 例文2.docx --target-journal "目标期刊"`（或 `study` 同样加这三个参数）。灵素会生成 `写作工作包`、`事实台账.csv`、`文献核验清单.csv` 与 `事实引文对照表模板.csv`：正文数字对应 fact_id、例文只学结构不照抄、不编造文献/DOI/引语，缺证据写 `[待补证据：……]`。详见 [《AI 协作指南》](AI协作指南.md) 第 1 节第 8 步。
 >
+> **投稿前自查：论文像不像大模型写的、和往届论文有没有撞车？** `lingshu orig check --text 初稿.docx --corpus 往届论文/` 给出一份**可解释、可复现、纯本地**的《原创性自查报告》：8 个写作特征的风格风险分（0–100，附每个特征的当前值/权重/参考端点，并定位到高风险段落）、按连续 N 字口径的本地查重自查（给出重合片段、长度与来源）、文内重复句清单与逐条修改建议；加 `--rewrite` 还能生成**数字/英文/引文守恒校验**过的修订稿（Word + Markdown），也可以在 `lingshu ui` 的「⑤ 原创性自查」页签里上传即用。**它不是知网 AIGC/维普/Turnitin 之类官方检测器，分数不能对外声称为官方 AI 率或查重率**——原因与方法写在 [《原创性自检》](docs/原创性自检.md)。
+>
 > **另一半：药材资源侧（`flora`）**：分类鉴定 / 遗传多样性 / 生理品质 / 生态适生 / 栽培 / 代谢成分 / 微生物组 / 育种种质 / 保护评估 / 采收加工 / 生物技术 / 民族植物学 共 12 个研究类型，走同一套「先门禁、再确定性统计、最后写清限制」的流程：物种名必须归一并回显确认、缺坐标不许做适生、没有参考库就不做鉴定、没有基因集就不做富集、分布点 < 5 不给面积指标——**没有输入就跳过并写明，绝不编结果**。见 [《flora 使用说明》](docs/flora使用说明.md)。
 >
 > **⚠️ Windows 禁止安装到 C 盘系统盘**：仓库、虚拟环境、pip 缓存、临时目录、`LINGSHU_HOME` 都必须放在 D: / E: / F: 等非系统盘；`scripts\install.ps1` 检测到 C 盘会直接拒绝，AI 协作指南与 SKILL 也写入了同样规则。灵素的初衷是把完整科研引擎做好，让用户通过 AI 与它协同完成严谨研究，而不是自己折腾环境。
@@ -36,6 +38,7 @@
 - **交付能改**：除 HTML 报告与 Excel 外，网络药理学与处方分析都会同步导出可编辑的 **Word 报告（`.docx`）**，方便导师批注、补写讨论、转 PDF 投稿。
 - **投稿前有人替你挑错**：`lingshu checklist` 按 SCM 0061—2021 与常见审稿要求逐项核对，区分「有证据 / 缺证据 / 需人工确认」。
 - **药用植物与资源研究同样一条命令**：`lingshu flora init` 建项目与四 sheet 模板（填表说明 / 样本表 / 字段清单 / 错误码）→ `flora check` 门禁自检（重复编号、物种不可归一、缺坐标、图层版本缺失、合成数据混入统统拦截）→ `flora run` 出 `flora报告.docx`（可改可批注）+ `flora报告.html` + `flora结果.xlsx` + `tables/*.csv` + `figures/`（300dpi PNG / 可编辑 PDF）+ `flora_manifest.json`。统计内核不依赖 sklearn/statsmodels：Welch t / Mann-Whitney / ANOVA / Kruskal-Wallis + Cohen's d（95%CI）/ η²，Spearman + Fisher z CI，卡方/Fisher + Cramér's V，α 多样性、Bray-Curtis + PCoA + PERMANOVA，Na/Ne/Ho/He/PIC，IRLS 逻辑回归 + AUC，k-mer 条形码比对，超几何富集，EOO/AOO 草案。见 [《flora 使用说明》](docs/flora使用说明.md)。
+- **产出先自查再做投稿前处理**：`lingshu orig rewrite --text 初稿.docx --corpus 往届论文/` 删模板词、删空泛修饰、拆长句，逐句校验数字/英文词/引文多重集不变（不通过就回滚并记录），输出《原创性自查报告》`原创性自查报告.html/.md/orig_report.json` 与 `修订稿.docx/.md`；`lingshu ui` 第 ⑤ 页签可上传即用。见 [《原创性自检》](docs/原创性自检.md)。
 - **写论文不靠编**：`lingshu manuscript --outline 大纲 --examples 例文 --target-journal 期刊` 把真实输出整理成 `事实台账.csv`（每个数字带 fact_id 与来源字段）和 `写作工作包`，按作者大纲组织、参考例文只抽结构不复制原文；内置 `文献核验清单.csv` 提醒核对原文，AI 只允许引用已核实文献。
 
 <p align="center">

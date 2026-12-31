@@ -90,6 +90,7 @@ _PAGE = r"""<!doctype html>
   <button class="tab" id="tabRX" onclick="showTab('rx')">② 处方分析</button>
   <button class="tab" id="tabDOCK" onclick="showTab('dock')">③ 对接结果解析</button>
   <button class="tab" id="tabFLORA" onclick="showTab('flora')">④ 药用植物研究</button>
+  <button class="tab" id="tabORIG" onclick="showTab('orig')">⑤ 原创性自查</button>
 </div>
 
 <!-- ============ 网络药理学 ============ -->
@@ -266,15 +267,49 @@ F01,白术"></textarea>
 </div>
 </div>
 
+<!-- ============ 原创性自查 ============ -->
+<div id="panelORIG" style="display:none">
+<div class="card">
+  <div class="grid">
+    <div>
+      <label>待检文稿（.md / .txt / .docx，必需）</label>
+      <input id="ogFile" type="file" accept=".md,.markdown,.txt,.docx" onchange="readOrigFile(this)">
+      <div class="hint">论文初稿、研究报告、开题报告都可；Word 请用 .docx 格式</div>
+    </div>
+    <div>
+      <label>比对语料（可多选：往届论文 / 参考例文 / 自己的旧稿）</label>
+      <input id="ogCorpus" type="file" accept=".md,.markdown,.txt,.docx" multiple onchange="readOrigCorpus(this)">
+      <div class="hint">不查重可以不选；只在本地比对，不上传任何外部数据库</div>
+    </div>
+  </div>
+  <div style="margin-top:12px;display:flex;gap:18px;flex-wrap:wrap;align-items:flex-end">
+    <div>
+      <label>判重口径（连续 N 字相同即命中）</label>
+      <input id="ogShingle" type="number" value="13" min="3" style="width:130px">
+    </div>
+    <div style="display:flex;align-items:center;gap:8px;padding-bottom:6px">
+      <input id="ogRewrite" type="checkbox" style="width:auto">
+      <label for="ogRewrite" style="margin:0">同时生成修订稿（只改句法，数字/英文/引文守恒校验）</label>
+    </div>
+  </div>
+  <div style="margin-top:14px">
+    <button id="btnOrig" onclick="runOrig()">开始原创性自查</button>
+    <span id="ogState" class="sub"></span>
+  </div>
+  <div class="hint" style="margin-top:10px">说明：本工具是「可解释的风格学自检 + 本地查重自查」，不是知网 AIGC / 维普 / Turnitin 等官方检测器，分数不能对外声称为官方 AI 率或查重率。</div>
+</div>
+</div>
+
 <script>
 let rxFileB64 = null, rxFileName = null;
 function showTab(which){
-  const map = {np: 'panelNP', rx: 'panelRX', dock: 'panelDOCK', flora: 'panelFLORA'};
+  const map = {np: 'panelNP', rx: 'panelRX', dock: 'panelDOCK', flora: 'panelFLORA', orig: 'panelORIG'};
   for(const k in map){ document.getElementById(map[k]).style.display = (k === which) ? '' : 'none'; }
   document.getElementById('tabNP').classList.toggle('on', which === 'np');
   document.getElementById('tabRX').classList.toggle('on', which === 'rx');
   document.getElementById('tabDOCK').classList.toggle('on', which === 'dock');
   document.getElementById('tabFLORA').classList.toggle('on', which === 'flora');
+  document.getElementById('tabORIG').classList.toggle('on', which === 'orig');
 }
 function esc(s){ return String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
 function kpi(el, items){
@@ -391,6 +426,49 @@ async function runFlora(){
     }
     document.getElementById('resultLinks').innerHTML = links;
     st.textContent = res.ok ? '完成 ✓' : '已生成报告，但门禁未通过';
+  }catch(e){ document.getElementById('resultErr').textContent = String(e); st.textContent=''; }
+  btn.disabled = false;
+}
+const ogFiles = {text: null, corpus: []};
+function readOrigFile(input){
+  const f = input.files && input.files[0];
+  if(!f){ ogFiles.text = null; return; }
+  const r = new FileReader();
+  r.onload = () => { ogFiles.text = {b64: String(r.result), name: f.name}; };
+  r.readAsDataURL(f);
+}
+function readOrigCorpus(input){
+  ogFiles.corpus = [];
+  Array.from(input.files || []).forEach(f => {
+    const r = new FileReader();
+    r.onload = () => { ogFiles.corpus.push({b64: String(r.result), name: f.name}); };
+    r.readAsDataURL(f);
+  });
+}
+async function runOrig(){
+  const btn = document.getElementById('btnOrig'), st = document.getElementById('ogState');
+  if(!ogFiles.text){ st.textContent = '请先选择待检文稿'; return; }
+  btn.disabled = true; st.innerHTML = '<span class="spin"></span>正在检查…';
+  document.getElementById('resultErr').textContent = '';
+  document.getElementById('resultCard').style.display = '';
+  try{
+    const res = await postJSON('/api/orig', {
+      file_base64: ogFiles.text.b64, filename: ogFiles.text.name,
+      corpus: ogFiles.corpus,
+      shingle: +document.getElementById('ogShingle').value || 13,
+      rewrite: document.getElementById('ogRewrite').checked
+    });
+    if(!res.ok){ document.getElementById('resultErr').textContent = res.error || '运行失败'; btn.disabled=false; st.textContent=''; return; }
+    document.getElementById('resultTitle').textContent = '原创性自查报告 · ' + res.name;
+    kpi(document.getElementById('kpis'), res.kpis);
+    document.getElementById('reportFrame').src = res.report_url;
+    document.getElementById('reportFrame').style.display = '';
+    let links = `<a href="${res.report_url}" target="_blank"><button class="ghost">新窗口打开报告</button></a>`;
+    if(res.docx_url) links += ` <a href="${res.docx_url}" target="_blank"><button class="ghost">下载修订稿 Word</button></a>`;
+    if(res.md_url) links += ` <a href="${res.md_url}" target="_blank"><button class="ghost">下载修订稿 Markdown</button></a>`;
+    links += `<div class="sub" style="margin-top:10px">${esc(res.disclaimer || '')}</div>`;
+    document.getElementById('resultLinks').innerHTML = links;
+    st.textContent = '完成 ✓';
   }catch(e){ document.getElementById('resultErr').textContent = String(e); st.textContent=''; }
   btn.disabled = false;
 }
@@ -537,6 +615,8 @@ class Handler(BaseHTTPRequestHandler):
             self._handle_rx(self._read_json())
         elif parsed.path == "/api/flora":
             self._handle_flora(self._read_json())
+        elif parsed.path == "/api/orig":
+            self._handle_orig(self._read_json())
         elif parsed.path == "/api/dock-analyze":
             self._handle_dock_analyze(self._read_json())
         else:
@@ -651,6 +731,81 @@ class Handler(BaseHTTPRequestHandler):
         except Exception as exc:
             self._json({"ok": False, "error": f"{type(exc).__name__}: {exc}"})
 
+
+    def _handle_orig(self, body: dict):
+        import base64 as _b64
+        from .orig import analyze_style, check_similarity, internal_duplicates, rewrite_text
+        from .orig import score_text, suggestions_for
+        from .orig.report import write_reports
+        from .orig.text import read_doc_text
+
+        try:
+            b64 = body.get("file_base64")
+            fname = str(body.get("filename") or "文稿.md")
+            if not b64:
+                self._json({"ok": False, "error": "请先选择待检文稿（.md / .txt / .docx）"})
+                return
+            stamp = time.strftime("%Y%m%d_%H%M%S")
+            name = f"orig_{stamp}"
+            out = OUT_ROOT / name
+            out.mkdir(parents=True, exist_ok=True)
+            ext = Path(fname).suffix.lower() or ".md"
+            if ext not in (".md", ".markdown", ".txt", ".docx"):
+                self._json({"ok": False, "error": f"暂不支持的文稿类型：{ext}（支持 .md / .txt / .docx）"})
+                return
+            sp = out / f"原稿{ext}"
+            sp.write_bytes(_b64.b64decode(str(b64).split(",")[-1]))
+            text, note = read_doc_text(sp)
+            if not text.strip():
+                self._json({"ok": False, "error": note or "文稿内容为空"})
+                return
+
+            corpus = []
+            for i, item in enumerate(body.get("corpus") or []):
+                cb = str(item.get("b64") or "")
+                if not cb:
+                    continue
+                cn = Path(str(item.get("name") or f"语料{i + 1}.md")).name
+                cpath = out / "语料" / cn
+                cpath.parent.mkdir(parents=True, exist_ok=True)
+                cpath.write_bytes(_b64.b64decode(cb.split(",")[-1]))
+                ct, _ = read_doc_text(cpath)
+                if ct.strip():
+                    corpus.append({"name": cn, "text": ct})
+
+            shingle = max(3, int(body.get("shingle") or 13))
+            style = analyze_style(text)
+            sim = check_similarity(text, corpus, shingle=shingle)
+            dup = internal_duplicates(text)
+            sugg = suggestions_for(style, sim, dup)
+            rw = None
+            after = None
+            if body.get("rewrite"):
+                rw = rewrite_text(text)
+                after = score_text(rw["text"])
+            files = write_reports(out, doc_name=fname, text=text, style=style, sim=sim, dup=dup,
+                                  suggestions=sugg, rewrite=rw, after_style=after,
+                                  command="lingshu ui → orig")
+            rel = f"/files/{name}"
+            kpis = [["风格风险分", f"{style['score']}（{style['band']}）"],
+                    ["高风险段落", str(len(style.get("risky_paragraphs", [])))]]
+            if sim.get("has_corpus"):
+                kpis.append(["查重自查", f"{sim['match_ratio'] * 100:.2f}%"])
+            else:
+                kpis.append(["查重自查", "未提供语料"])
+            if rw:
+                kpis.append(["改写后风险分", f"{after['score']}（{after['band']}）"])
+            self._json({
+                "ok": True,
+                "name": name,
+                "kpis": kpis,
+                "report_url": f"{rel}/{Path(files['html']).name}",
+                "docx_url": f"{rel}/{Path(files['rewrite_docx']).name}" if files.get("rewrite_docx") else None,
+                "md_url": f"{rel}/{Path(files['rewrite_md']).name}" if files.get("rewrite_md") else None,
+                "disclaimer": style["disclaimer"],
+            })
+        except Exception as e:
+            self._json({"ok": False, "error": f"{type(e).__name__}: {e}"})
 
     def _handle_flora(self, body: dict):
         import base64 as _b64
