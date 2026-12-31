@@ -342,3 +342,11 @@ lingshu study --rx-input ./处方.xlsx --herbs-from-rx 1 --disease "insomnia" \
 3. `suggested_doi` 只是 Crossref 命中记录的转录，必须让作者核对原文后再改；
 4. 离线环境用 `--offline` 只做结构检查，并在交付说明里写明「未联网核验」；
 5. 交付 `refs报告.html/.md/.docx`、`refs结果.xlsx`、`refs_manifest.json`，引用文献一律以 `refs结果.xlsx` 的 `status` 为准。
+
+
+## 11. 投稿前总检（`checkup`）的协作要点
+
+- 用户说「帮我看看能不能投了 / 投稿前检查一遍 / 有没有遗漏」时，先跑 `lingshu checkup --manuscript <素材包目录> --json`，再按结果处理。
+- 如果素材包是同一次 np 结果生成的，加 `--np <np结果目录> --paper <待投稿草稿>` 做数字/基因/通路/成分溯源（内部调用 `lingshu np audit`）。
+- 判定口径：`FAIL 不通过` 为硬性阻断项（参考文献 DOI 写错 / 未检索到 / 引用了但文献表里没有 / 数字红线…），必须处理后重跑；`WARN 警告` 需逐条确认；`INFO` 仅提示。退出码 0 = 通过或有条件通过，2 = 存在阻断项。
+- 红线：不得为了让总检通过而删除真实数据或编造文献；「未检索到」不等于不存在（中文文献去 CNKI/万方/维普核对）；总检不替代导师、审稿人与学校查重/AI 率平台。

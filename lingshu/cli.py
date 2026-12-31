@@ -828,7 +828,7 @@ def cmd_doctor(args) -> int:
 def build_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(
         prog="lingshu",
-        description=f"{APP_NAME}（{APP_CN}）— 开源中药科研引擎：网络药理学 · 处方分析 · 药用植物 · 原创性自检 · 中医诊疗逻辑 · 民族医药 · 参考文献核验",
+        description=f"{APP_NAME}（{APP_CN}）— 开源中药科研引擎：网络药理学 · 处方分析 · 药用植物 · 原创性自检 · 中医诊疗逻辑 · 民族医药 · 参考文献核验 · 投稿前总检",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="""常用示例：
   lingshu np demo --disease "diabetic nephropathy" --out ./out
@@ -1359,6 +1359,16 @@ def build_parser() -> argparse.ArgumentParser:
     rf_bib.add_argument("--out", default=None)
     rf_bib.set_defaults(func=cmd_refs)
 
+    # --- checkup：投稿前总检 ---
+    ck = sub.add_parser("checkup", help="投稿前总检：汇总论文素材包完整性 + 参考文献核验 + 可选数字溯源为一张终检清单")
+    ck.add_argument("--manuscript", required=True, help="论文素材包输出目录（lingshu manuscript/study 的目录，含 manifest.json）")
+    ck.add_argument("--np", default=None, help="网络药理学结果目录（提供则对 --paper 做数字/基因/通路/成分逐条溯源）")
+    ck.add_argument("--paper", default=None, help="待投稿草稿文件（.docx/.md/.txt），配合 --np 使用")
+    ck.add_argument("--refs", dest="refs_dir", default=None, help="参考文献核验结果目录（默认取素材包内的 refs/）")
+    ck.add_argument("--out", default=None, help="终检输出目录（默认 <素材包>/终检）")
+    ck.add_argument("--json", action="store_true")
+    ck.set_defaults(func=cmd_checkup)
+
     sub.add_parser("doctor", help="检查网络与依赖").set_defaults(func=cmd_doctor)
     return ap
 
@@ -1387,6 +1397,29 @@ def cmd_ethnic(args) -> int:
     from .ethnic_medicine import cli as ec
     return {"init": ec.cmd_init, "check": ec.cmd_check, "run": ec.cmd_run,
             "guard": ec.cmd_guard, "lib": ec.cmd_lib}[args.ethnic_cmd](args)
+
+
+def cmd_checkup(args) -> int:
+    from .checkup import run_checkup
+
+    res = run_checkup(args.manuscript, np_dir=getattr(args, "np", None), paper=getattr(args, "paper", None),
+                      out_dir=getattr(args, "out", None), refs_dir=getattr(args, "refs_dir", None))
+    files = res.get("files") or {}
+    if getattr(args, "json", False):
+        print(json.dumps({"ok": res["ok"], "verdict": res["verdict"], "grade": res["grade"],
+                          "counts": res["counts"], "files": {k: str(v) for k, v in files.items() if v},
+                          "numbers_audit": res.get("numbers_audit")}, ensure_ascii=False))
+        return 0 if res["ok"] else 2
+    c = res["counts"]
+    print(f"\n{APP_NAME} · 投稿前总检")
+    print(f"结论: {res['verdict']}（等级 {res['grade']}）")
+    print(f"通过 {c['PASS']} / 警告 {c['WARN']} / 不通过 {c['FAIL']} / 提示 {c['INFO']} / 未做 {c['SKIP']}")
+    for it in res["items"]:
+        if it["status"] in ("FAIL", "WARN"):
+            print(f"  [{it['status_cn']}] {it['group_cn']} · {it['title']}：{it['detail']}")
+    print(f"报告: {files.get('html') or files.get('md')}")
+    print(f"清单: {files.get('xlsx')}")
+    return 0 if res["ok"] else 2
 
 
 def cmd_refs(args) -> int:
