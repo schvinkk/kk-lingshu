@@ -2,6 +2,14 @@
 
 本文件记录灵素每个公开版本的变化。版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## v0.48.0
+
+### 修复 / 对齐
+- `heritage` 的 DOCX 报告补齐此前只在 MD/HTML 出现的三段内容：English Summary（含 Top gaps 与 Boundary）、与裸 AI 的对比、国际公约与国内法规参考。
+
+### 测试
+- 新增 `tests/test_v48_heritage_docx_parity.py`（1 项，校验 DOCX 段与英文摘要字段）；全量 pytest 通过。
+
 ## v0.47.0
 
 ### 新增
