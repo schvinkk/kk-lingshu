@@ -9,6 +9,7 @@
 1. 中药网络药理学（`lingshu np`）：成分筛选 → 靶点 → 疾病靶点 → 交集 → PPI 拓扑 → 富集 → 图/表/方法学
 2. 中药处方分析（`lingshu rx`）：频次 → 共现网络 → Apriori 关联规则 → Jaccard 聚类
 3. 药用植物与中药资源研究（`lingshu flora`）：12 个研究类型（分类鉴定 / 遗传多样性 / 生理品质 / 生态适生 / 栽培 / 代谢成分 / 微生物组 / 育种种质 / 保护评估 / 采收加工 / 生物技术 / 民族植物学），统一走「门禁 → 确定性统计 → 报告 + 复现清单」
+4. 原创性自检（`lingshu orig`）：风格风险分（8 个可解释写作特征）+ 本地 n-gram 查重自查 + 改写建议 + 守恒校验过的修订稿；**不是官方检测器，不得把分数说成官方 AI 率/查重率**
 
 代码规模小、无框架依赖，`pyproject.toml` 即可安装。**不要引入 Django/FastAPI 之类的服务框架**，这个工具是 CLI 优先。
 
@@ -21,6 +22,7 @@
 3. 按 `SKILL.md` 运行 `rx` / `study` / `np` 等真实命令；需要规范化用 `--normalize-terms`，两/钱换算需用户给出的 `--liang-grams`
 4. 交付真实存在的 HTML/Word/Excel 报告、`study_summary.md`、`科研流程与报告自检.md` 与 `run_manifest.json`，如实说明未解析药名、被阻断方剂、未做 DL 等局限；**不得编造数字**
 5. 当前环境不能执行命令时，明确说明限制，只做文档/数据格式/已有结果的解读，不假装运行；用户只是要分析时不要修改仓库源码、不要提交 commit/tag
+7. 用户给的是**论文/报告初稿并问「AI 味重不重、会不会撞车、怎么改」**时：走 `lingshu orig check --text <初稿.docx> --corpus <往届论文或例文目录> --json`，把 `--json` 摘要里的分数、查重比例、高风险段落转述给用户；要修订稿就 `lingshu orig rewrite`（并在交付时明确「自动改写只是初稿，须逐条人工确认」）。**红线**：不得把风格风险分说成官方 AI 率、不得把本地查重比例说成知网/维普查重率、不得替用户编造「已通过官方检测」
 6. 用户给的是**药用植物/药材资源数据**（产地、含量、栽培处理、组学、分布点等）时：走 `lingshu flora`——先 `flora init --project <非C盘目录> --type <类型>` 建项目与模板，按 `docs/flora使用说明.md` 把数据填进「样本表」sheet，先 `flora check` 把阻断项贴给用户确认，再 `flora run`；交付 `flora报告.docx/html`、`flora结果.xlsx`、`flora_manifest.json`。**没有参考序列库就不做物种鉴定、没有基因集就不做通路富集、没有背景点不假装跑 MaxEnt**——如实写进限制，不得编造数字或物种名
 7. 用户要写论文/按大纲/参考例文/润色草稿时，读 `AI协作指南.md` 第 1 节第 8 步：先用真实结果跑 `manuscript --outline <大纲> --examples <例文> --target-journal "<期刊>"`，按 `写作工作包.md` / `事实台账.csv`（fact_id）/ `文献核验清单.csv` 写；不得编造文献/DOI/引语，例文只学结构不照抄，缺证据标 `[待补证据：……]`，不覆盖用户原稿
 
@@ -66,6 +68,8 @@ lingshu flora types                      # 12 个研究类型
 lingshu flora init --project /tmp/flora --type cultivation
 lingshu flora check --samples 样本表.xlsx --type cultivation
 lingshu flora run --samples 样本表.xlsx --type cultivation --project /tmp/flora --json
+lingshu orig check --text 初稿.docx --corpus 往届论文/ --json   # 风格自检 + 本地查重自查
+lingshu orig rewrite --text 初稿.docx --corpus 往届论文/          # 追加守恒校验过的修订稿
 ```
 
 ## 环境坑（踩过的）

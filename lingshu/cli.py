@@ -1228,6 +1228,28 @@ def build_parser() -> argparse.ArgumentParser:
     fsp.add_argument("--out", default="", help="导出 csv 路径")
     fsp.set_defaults(func=cmd_flora)
 
+    # --- orig：原创性自检（AI 风格 + 查重自查 + 改写） ---
+    og = sub.add_parser("orig", help="原创性自检：AI 风格自检（可解释特征）+ 查重自查（n-gram）+ 改写建议/修订稿")
+    og_sub = og.add_subparsers(dest="orig_cmd", required=True)
+
+    def _orig_args(p, rewrite_default):
+        p.add_argument("--text", required=True, help="待检文本（.md/.txt/.docx）或目录")
+        p.add_argument("--corpus", action="append", default=[],
+                       help="比对语料（文件或目录，可多次）；不给则只做文内重复检测")
+        p.add_argument("--shingle", type=int, default=13, help="连续 N 字相同即判重（默认 13，对应知网公开口径）")
+        p.add_argument("--out", default=None, help="输出目录（默认 orig_check/check_<时间>/）")
+        p.add_argument("--rewrite", action="store_true", default=rewrite_default,
+                       help="同时生成修订稿（数字/英文/引文守恒校验）")
+        p.add_argument("--json", action="store_true", help="输出机器可读摘要")
+
+    oc = og_sub.add_parser("check", help="检查：风格风险分 + 特征明细 + 查重自查 + 修改清单")
+    _orig_args(oc, False)
+    oc.set_defaults(func=cmd_orig)
+
+    orw = og_sub.add_parser("rewrite", help="检查并生成修订稿（.md + .docx）；改写只动句法、不动数字")
+    _orig_args(orw, True)
+    orw.set_defaults(func=cmd_orig)
+
     sub.add_parser("doctor", help="检查网络与依赖").set_defaults(func=cmd_doctor)
     return ap
 
@@ -1237,6 +1259,13 @@ def cmd_flora(args) -> int:
     table = {"types": flora_cli.cmd_types, "init": flora_cli.cmd_init, "check": flora_cli.cmd_check,
              "run": flora_cli.cmd_run, "species": flora_cli.cmd_species}
     return table[args.flora_cmd](args)
+
+
+def cmd_orig(args) -> int:
+    from .orig import cli as orig_cli
+    if getattr(args, "orig_cmd", "") == "rewrite":
+        return orig_cli.cmd_rewrite(args)
+    return orig_cli.cmd_check(args)
 
 
 def main(argv=None) -> int:
