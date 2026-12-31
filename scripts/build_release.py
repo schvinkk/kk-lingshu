@@ -44,6 +44,7 @@ def _pick_python() -> str:
     注意：cwd 必须在仓库外（这里用 dist/）——仓库根目录有个历史遗留的 `build/` 文件夹，
     在仓库根目录跑 `python -m build` 会把它当成包而报 "No module named build.__main__"。
     """
+    DIST.mkdir(parents=True, exist_ok=True)   # 首次构建时 dist/ 可能不存在
     cands = [shutil.which("python3"), sys.executable, str(ROOT / ".venv" / "bin" / "python")]
     for c in cands:
         if not c:
