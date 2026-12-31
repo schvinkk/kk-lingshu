@@ -723,6 +723,15 @@ def run_checks(doc: PaperDoc) -> List[dict]:
             findings.extend(fn(doc))
         except Exception as exc:  # 单条规则异常不拖垮整篇报告
             findings.append(F("引擎提示", "低", f"规则 {name} 执行异常", f"{type(exc).__name__}: {exc}", "", "", "请反馈该论文以便修复规则。"))
+    # 英文论文专项规则（v0.38.0）：仅在文本/表格出现英文模式时才会触发
+    try:
+        from . import checks_en
+        for fn in (checks_en.check_en_network_topology, checks_en.check_en_threshold_conflict,
+                   checks_en.check_en_growth_rate, checks_en.check_en_assoc_rules,
+                   checks_en.check_en_table_totals):
+            findings.extend(fn(doc))
+    except Exception as exc:  # noqa: BLE001
+        findings.append(F("引擎提示", "低", "英文规则执行异常", f"{type(exc).__name__}: {exc}", "", "", "请反馈该论文以便修复规则。"))
     findings.sort(key=lambda f: ({"高": 0, "中": 1, "低": 2}.get(f["level"], 3), f["rule"]))
     return findings
 
