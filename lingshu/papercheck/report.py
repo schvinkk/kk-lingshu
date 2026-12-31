@@ -6,7 +6,7 @@ import html
 import json
 from datetime import datetime
 from pathlib import Path
-from typing import Dict, List
+from typing import Any, Dict, List
 
 from ..config import APP_NAME, VERSION
 from .checks import LEVEL_CN, score_findings
@@ -57,12 +57,15 @@ def render_md(res: Dict) -> str:
             lines.append(f"- **建议**：{f['suggestion']}")
         lines.append("")
     lines += ["## 三、圆桌评审（分角色自审）", "",
-              "- **统计审稿人**：重点是能否用表内数字复算（平均度、t 值、增长率、有效率）；本次每条“高”级问题都附算式，审稿人可在 1 分钟内复核。",
-              "- **科研诚信专员**：不直接定性造假，只指出“自相矛盾”，把最终判断交给原始记录；避免误伤真实数据（如只做舍入容差内的提示）。",
-              "- **期刊编辑**：关注样本量口径、统计量完整性（F 值/自由度）、术语规范（中药名错字）——这些是送审前最常见的退稿/返修点。",
-              "- **作者/导师视角**：每条问题给“位置 + 建议”，可直接照着改；不制造无法执行的泛泛质疑。",
-              "- **局限**：只读文本与表格数值，不接触原始数据库/原始问卷；PDF 版若表格被拆散，表级规则可能漏检，建议同时提供 .docx。",
-              "", "## 四、与裸 AI 的对比", "",
+              "> 以下发言由本次实际检出的问题自动生成，每个角色只说自己该管的部分。", ""]
+    for talk in build_roundtable(res):
+        lines.append(f"### {talk['role']}")
+        lines.append(f"- **职责**：{talk['duty']}")
+        for pt in talk["points"]:
+            lines.append(f"  - {pt}")
+        lines.append(f"- **结论**：{talk['verdict']}")
+        lines.append("")
+    lines += ["## 四、与裸 AI 的对比", "",
               "| 维度 | 直接问大模型 | 灵素 papercheck |",
               "|---|---|---|",
               "| 算术核对 | 容易“看漏”或心算错，且每次说法可能不同 | 确定性代码逐行复算，结果可复现 |",
@@ -72,6 +75,73 @@ def render_md(res: Dict) -> str:
               "", "> 说明：裸 AI 也能发现部分矛盾，但不可复现、无固定口径；本工具把“可复核”固化为 14 条确定性规则，适合答辩/投稿前自查。", ""]
     return "\n".join(lines)
 
+
+
+# ------------------------------------------------------------------ 数据驱动的圆桌评审
+ROLE_MAP = {
+    "统计审稿人": {
+        "duty": "用表内数字复算统计量（平均度、t 值、增长率、有效率、关联规则支持度/置信度/提升度）",
+        "rules": ("网络拓扑自洽", "配对 t 值复算", "增长率/改善率复算", "关联规则自洽",
+                  "表格合计行自洽", "频数×百分比复算", "编造模式（数列规律）"),
+        "verdict": "算术与统计自洽性是审稿人最快能验证的硬伤，必须逐条重算后再投稿。",
+    },
+    "科研诚信审查员": {
+        "duty": "区分“计算错误/笔误”与“无法由原始数据解释的规律性痕迹”，只陈述证据、不下造假定论",
+        "rules": ("编造模式（数列规律）", "样本量口径矛盾", "阈值前后矛盾", "成分数口径"),
+        "verdict": "出现“连续等差”“同一指标多个阈值/口径”时，需要原始数据库或统计输出佐证；无法佐证前不要投稿。",
+    },
+    "期刊编辑": {
+        "duty": "核对样本量口径、统计量完整性（F 值/自由度）、研究时间线与术语规范等送审前常见退修点",
+        "rules": ("统计量完整性", "研究时间线矛盾", "术语规范", "样本量口径矛盾", "高频药累计频次自洽"),
+        "verdict": "样本量、时间线、统计量表、专业术语是编辑部初审最容易退稿的点。",
+    },
+    "作者/导师（用户视角）": {
+        "duty": "给作者一份可以直接照单修改的优先级清单：先改阻断项，再改警告，最后改措辞",
+        "rules": (),  # 汇总全部
+        "verdict": "按“先改高级 → 再改中级 → 最后低级”的顺序处理，每改一条保存一次并重新跑一遍核查。",
+    },
+}
+
+
+def build_roundtable(res: Dict) -> List[Dict[str, Any]]:
+    """按实际检出的问题，为每个角色生成有针对性的发言（而非固定模板）。"""
+    findings = res.get("findings") or []
+    talks: List[Dict[str, Any]] = []
+    for role, cfg in ROLE_MAP.items():
+        rules = cfg["rules"]
+        if rules:
+            hits = [f for f in findings if f["rule"] in rules]
+        else:
+            hits = list(findings)
+        points: List[str] = []
+        if role == "作者/导师（用户视角）":
+            for f in findings[:8]:
+                if f.get("suggestion"):
+                    points.append(f"[{f['level']}] {f['title']} → {f['suggestion']}")
+            if len(findings) > 8:
+                points.append(f"其余 {len(findings) - 8} 条见上文“逐条问题清单”。")
+            if not findings:
+                points.append("未检出内部一致性问题：可把这张报告作为“自查通过”的记录随稿件存档，答辩时可直接出示。")
+        else:
+            for f in hits[:6]:
+                ev = f"（{f.get('location')}）" if f.get("location") else ""
+                points.append(f"[{f['level']}] {f['rule']}·{f['title']}{ev}")
+            if len(hits) > 6:
+                points.append(f"另有 {len(hits) - 6} 条同类问题，见“逐条问题清单”。")
+            if not hits:
+                points.append("本角色关注范围内未发现问题。")
+        talks.append({"role": role, "duty": cfg["duty"], "points": points, "verdict": cfg["verdict"]})
+    talks.append({
+        "role": "共同边界（所有角色一致同意）",
+        "duty": "说明这份自动评审能做什么、不能做什么",
+        "points": [
+            "只读取论文的文本与表格数值，不接触原始数据库、原始问卷或统计软件输出。",
+            "只陈述“自相矛盾/无法复算”，不直接定性造假；是否为真实数据以原始记录、导师与编辑部审核为准。",
+            "PDF 表格若被排版拆散，表级规则可能漏检，建议同时提供 .docx 原件。",
+        ],
+        "verdict": "把这份报告当作“投稿/答辩前的体检单”，而不是判决书。",
+    })
+    return talks
 
 def _badge(lv: str) -> str:
     color = {"高": "#c0392b", "中": "#d68910", "低": "#2471a3"}.get(lv, "#555")
@@ -90,6 +160,13 @@ def render_html(res: Dict) -> str:
 {f"<p><b>建议：</b>{html.escape(f['suggestion'])}</p>" if f.get('suggestion') else ""}
 </div>""")
     guide = "".join(f"<li><b>{k}</b>：{html.escape(v)}</li>" for k, v in GUIDE)
+    rt_parts = []
+    for talk in build_roundtable(res):
+        pts = "".join(f"<li>{html.escape(pt)}</li>" for pt in talk["points"])
+        rt_parts.append(f"<div class='card'><div class='card-h'><span class='rule'>{html.escape(talk['role'])}</span></div>"
+                        f"<p><b>职责：</b>{html.escape(talk['duty'])}</p><ul>{pts}</ul>"
+                        f"<p><b>结论：</b>{html.escape(talk['verdict'])}</p></div>")
+    roundtable_html = "".join(rt_parts)
     body = "\n".join(rows) or "<p>未检出内部一致性问题。</p>"
     return f"""<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8">
 <title>论文反向核查报告 · {html.escape(res['paper_name'])}</title>
@@ -114,13 +191,8 @@ h2{{margin-top:26px}}
 <p class="note">{html.escape(DISCLAIMER)}</p>
 <h2>逐条问题清单</h2>{body}
 <h2>圆桌评审（分角色自审）</h2>
-<ul>
-<li><b>统计审稿人</b>：每条“高”级问题都能在 1 分钟内用表内数字复算。</li>
-<li><b>科研诚信专员</b>：只指出“自相矛盾”，不下“造假”定论，最终交给原始记录判断，避免误伤。</li>
-<li><b>期刊编辑</b>：关注样本量口径、统计量完整性、术语规范等送审前常见硬伤。</li>
-<li><b>作者/导师</b>：每条给出位置与修改建议，可直接照单修改。</li>
-<li><b>局限</b>：只读文本与表格，不接触原始数据；PDF 表格若被拆散可能漏检，建议同时给 .docx。</li>
-</ul>
+<p class="note">以下发言由本次实际检出的问题自动生成，每个角色只说自己该管的部分。</p>
+{roundtable_html}
 <h2>与裸 AI 的对比</h2>
 <table><tr><th>维度</th><th>直接问大模型</th><th>灵素 papercheck</th></tr>
 <tr><td>算术核对</td><td>容易看漏/心算错，每次说法可能不同</td><td>确定性代码复算，可复现</td></tr>
@@ -158,12 +230,13 @@ def render_docx(res: Dict, path: Path) -> bool:
         if f.get("suggestion"):
             d.add_paragraph(f"建议：{f['suggestion']}")
     d.add_heading("圆桌评审（分角色自审）", level=1)
-    for t in ["统计审稿人：每条高级问题均附算式，可 1 分钟复算。",
-              "科研诚信专员：只指出自相矛盾，不下造假定论，避免误伤真实数据。",
-              "期刊编辑：样本量口径、统计量完整性、术语规范是送审前常见退修点。",
-              "作者/导师：每条给位置与修改建议，可直接照单修改。",
-              "局限：只读文本与表格，不接触原始数据；PDF 表格被拆散时可能漏检，建议同时给 .docx。"]:
-        d.add_paragraph(t, style="List Bullet")
+    d.add_paragraph("以下发言由本次实际检出的问题自动生成，每个角色只说自己该管的部分。")
+    for talk in build_roundtable(res):
+        d.add_heading(talk["role"], level=2)
+        d.add_paragraph(f"职责：{talk['duty']}")
+        for pt in talk["points"]:
+            d.add_paragraph(pt, style="List Bullet")
+        d.add_paragraph(f"结论：{talk['verdict']}")
     d.add_heading("与裸 AI 的对比", level=1)
     tb = d.add_table(rows=1, cols=3)
     tb.style = "Light Grid Accent 1" if "Light Grid Accent 1" in [s.name for s in d.styles] else None
