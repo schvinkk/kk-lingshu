@@ -239,6 +239,19 @@ def write_docx(res: Dict[str, Any], path: Path) -> None:
     d.add_heading("资源统计", level=1)
     for k in ("by_category", "by_system", "by_level", "by_inheritance", "by_authorization"):
         d.add_paragraph(f"{k}: {json.dumps(st[k], ensure_ascii=False)}")
+    e = english_summary(res)
+    d.add_heading("English Summary", level=1)
+    d.add_paragraph(f"{e['title']} — Grade {e['grade']}: blocking {e['counts']['blocking']} · "
+                    f"warning {e['counts']['warning']} · info {e['counts']['info']}")
+    d.add_paragraph(f"Entries: {e['entries']} (real {e['real_entries']} / placeholder {e['placeholder_rows']}); "
+                    f"coverage source {e['coverage']['source']} · authorization {e['coverage']['authorization']} · "
+                    f"protection measures {e['coverage']['protection_measures']}; endangered {e['endangered']} "
+                    f"(with measures {e['endangered_with_measures']}).")
+    if e["top_gaps"]:
+        d.add_paragraph("Top gaps:")
+        for g in e["top_gaps"]:
+            d.add_paragraph(g, style="List Bullet")
+    d.add_paragraph(f"Boundary: {e['boundary']}")
     d.add_heading("圆桌评审（分角色自审）", level=1)
     for t in _roundtable(res):
         d.add_heading(t["role"], level=2)
@@ -246,6 +259,17 @@ def write_docx(res: Dict[str, Any], path: Path) -> None:
         for p in t["points"]:
             d.add_paragraph(p, style="List Bullet")
         d.add_paragraph(f"结论：{t['verdict']}")
+    cmp = [("统计口径", "直接问大模型：每次说法不同、易漏计 → 灵素 heritage：确定性计数，可复现"),
+           ("缺口定位", "直接问大模型：泛泛而谈“建议完善” → 灵素 heritage：每条指出第几条、缺什么、怎么补"),
+           ("合规边界", "直接问大模型：可能编造名录/级别或给出越界结论 → 灵素 heritage：不认定法定身份，只提示缺口与通用合规建议"),
+           ("隐私与版权", "直接问大模型：数据可能被上传/留存 → 灵素 heritage：纯本机处理，数据不离开电脑")]
+    d.add_heading("与裸 AI 的对比", level=1)
+    for k, v in cmp:
+        d.add_paragraph(f"{k}：{v}", style="List Bullet")
+    d.add_heading("国际公约与国内法规参考（信息提示，非法律意见）", level=1)
+    for g in LEGAL_REFS:
+        d.add_paragraph(f"{g['name']}：{g['note']}", style="List Bullet")
+    d.add_paragraph("以上为项目内公开资料整理的信息提示，不构成法律意见；申报、授权、惠益分享等具体事项以现行法律法规、官方文本与主管部门要求为准。")
     d.save(str(path))
 
 
