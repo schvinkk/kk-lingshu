@@ -7,6 +7,10 @@
 v0.36.0 新增体系（依据公开教学/政府/标准资料整理，来源见 docs/民族医药术语标准登记.md）：
   miao（苗医·两纲五经/冷病热病）、zhuang（壮医·阴阳为本/三气同步/三道两路/毒虚致病）、
   yao（瑶医·盈亏平衡/三元和谐/症同疾异）、korean（朝医·四象人）、kazakh（哈萨克医·六元）。
+
+v0.41.0 新增体系（均有公开标准/专著/政府或行业资料出处，仍标【待核实】）：
+  yi（彝医·一元/二气/五行/六路/毒邪，T/CMAM Y3—2021）、tujia（土家医·三元学说/气血精/毒气，T/CMAM T19-2018）、
+  dong（侗医·五位一体/六性六味）、she（畲医·六神/疳积/痧症，《中国畲族医药学》）。
 """
 
 from __future__ import annotations
@@ -37,6 +41,26 @@ SYSTEMS: Dict[str, Dict[str, object]] = {
                "aliases": {"六元": "six_yuan", "天元": "tian_yuan", "地元": "di_yuan", "明元": "ming_yuan",
                            "暗元": "an_yuan", "寒元": "han_yuan", "热元": "re_yuan"},
                "source": "哈萨克医六元学说（《哈萨克医典》；中国民族文化资源网）"},
+    "yi": {"cn": "彝医", "en": "Yi medicine",
+           "frameworks": ["one_yuan", "two_qi", "five_elements", "six_paths", "toxin"],
+           "aliases": {"一元": "one_yuan", "二气": "two_qi", "清气": "two_qi", "浊气": "two_qi",
+                       "五行": "five_elements", "六路": "six_paths", "二气六路": "six_paths", "毒邪": "toxin", "毒": "toxin"},
+           "source": "彝医基础理论核心“一元、二气、五行、六路、毒邪理论”；二气六路（中国民族医药协会团体标准 T/CMAM Y3—2021《彝医药名词术语》）【待核实】"},
+    "tujia": {"cn": "土家医", "en": "Tujia medicine",
+              "frameworks": ["three_yuan", "qi_xue_jing", "toxin_qi", "cold_heat"],
+              "aliases": {"三元": "three_yuan", "上元": "three_yuan", "中元": "three_yuan", "下元": "three_yuan",
+                          "气血精": "qi_xue_jing", "内三元": "qi_xue_jing", "毒气": "toxin_qi", "冷热失衡": "cold_heat"},
+              "source": "土家医“三元学说”（上元脑心肺/中元胃肠肝/下元肾膀胱生殖）与毒气学说；《土家医药名词术语》T/CMAM T19-2018、吉首大学学报综述【待核实】"},
+    "dong": {"cn": "侗医", "en": "Dong medicine",
+             "frameworks": ["five_in_one", "qi_water", "six_natures", "six_flavors", "cold_heat"],
+             "aliases": {"五位一体": "five_in_one", "气水": "qi_water", "六性": "six_natures", "六味": "six_flavors",
+                         "冷病": "cold_heat", "热病": "cold_heat"},
+             "source": "侗医天、地、气、水、人五位一体；六性（热凉收散退补）六味（酸涩苦辣香淡甜）；中国民族文化资源库/《中国侗药学》（注意文献另有“七气/三性六味”分歧）【待核实】"},
+    "she": {"cn": "畲医", "en": "She medicine",
+            "frameworks": ["six_shen", "ganji", "sha"],
+            "aliases": {"六神": "six_shen", "心神": "six_shen", "肝神": "six_shen", "肺神": "six_shen", "脾神": "six_shen",
+                        "肾神": "six_shen", "胆神": "six_shen", "疳积": "ganji", "痧症": "sha", "痧": "sha"},
+            "source": "畲医三大理论：六神学说、疳积理论、痧症理论；《中国畲族医药学》（雷后兴、李水福，中国中医药出版社 2007）【待核实】"},
     "other": {"cn": "其他（预留）", "en": "Other (reserved)", "frameworks": [], "aliases": {}},
 }
 
