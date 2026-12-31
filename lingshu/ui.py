@@ -83,7 +83,7 @@ _PAGE = r"""<!doctype html>
 </style></head>
 <body><div class="wrap">
 <h1>灵素 Lingshu</h1>
-<div class="sub">开源中药科研引擎 · 网络药理学 / 处方分析 / 药用植物 / 原创性自检 / 中医诊疗审计 / 民族医药 · 本地运行，数据不出本机</div>
+<div class="sub">开源中药科研引擎 · 网络药理学 / 处方分析 / 药用植物 / 原创性自检 / 中医诊疗审计 / 民族医药 / 参考文献核验 · 本地运行，数据不出本机</div>
 
 <div class="tabs">
   <button class="tab on" id="tabNP" onclick="showTab('np')">① 网络药理学</button>
@@ -93,6 +93,7 @@ _PAGE = r"""<!doctype html>
   <button class="tab" id="tabORIG" onclick="showTab('orig')">⑤ 原创性自查</button>
   <button class="tab" id="tabCLINIC" onclick="showTab('clinic')">⑥ 中医诊疗审计</button>
   <button class="tab" id="tabETHNIC" onclick="showTab('ethnic')">⑦ 民族医药</button>
+  <button class="tab" id="tabREFS" onclick="showTab('refs')">⑧ 参考文献核验</button>
 </div>
 
 <!-- ============ 网络药理学 ============ -->
@@ -208,6 +209,40 @@ F01,白术"></textarea>
     <button id="btnDOCK" onclick="runDock()">解析对接结果</button>
     <span class="hint" id="dockState"></span>
   </div>
+</div>
+</div>
+
+<!-- ============ 参考文献核验 ============ -->
+<div id="panelREFS" style="display:none">
+<div class="card">
+  <div class="grid">
+    <div>
+      <label>参考文献文件（.bib / .ris / .md / .txt / .docx / .csv / .xlsx）</label>
+      <input id="rfFile" type="file" accept=".bib,.ris,.md,.txt,.docx,.csv,.xlsx" onchange="readRefsFile(this)">
+      <div class="hint">不选文件时可用下方文本框直接粘贴编号式参考文献（每行一条）</div>
+    </div>
+    <div>
+      <label>正文 / 初稿（可选，检查 [n] 引用编号；不选文件时粘贴到下方文本框）</label>
+      <input id="rfTextFile" type="file" accept=".md,.txt,.docx" onchange="readRefsTextFile(this)">
+      <div class="hint">支持 <code>[1]</code>、<code>[1,2]</code>、<code>[1-3]</code> 数字编号制</div>
+    </div>
+  </div>
+  <div style="margin-top:12px">
+    <label>参考文献列表（或直接粘贴；每行一条，如 <code>[1] 作者. 标题[J]. 期刊, 2020.</code>）</label>
+    <textarea id="rfText" rows="5" placeholder="[1] Hopkins AL. Network pharmacology: the next paradigm in drug discovery. Nat Chem Biol. 2008. doi:10.1038/nchembio.118&#10;[2] ..."></textarea>
+  </div>
+  <div style="margin-top:10px">
+    <label>正文文本（可选；粘贴含 [1] [2] 的段落）</label>
+    <textarea id="rfBody" rows="3" placeholder="……如网络药理学强调多靶点整体调节[1-2]……"></textarea>
+  </div>
+  <div style="margin-top:12px">
+    <label style="font-weight:400"><input type="checkbox" id="rfOffline" style="width:auto"> 离线模式（只做结构检查，不联网，--offline）</label>
+  </div>
+  <div style="margin-top:14px">
+    <button id="btnRefs" onclick="runRefsCheck()">运行参考文献核验</button>
+    <span id="rfState" class="sub"></span>
+  </div>
+  <div class="hint" style="margin-top:10px">只核验、不补写、不生成文献：逐条与 Crossref 公开记录比对，给出已核实 / 疑似吻合 / DOI 不符 / DOI 查无此号 / 未检索到 / 未核验；未检索到不等于不存在（中文文献请去 CNKI / 万方 / 维普核对）。</div>
 </div>
 </div>
 
@@ -361,7 +396,7 @@ F01,白术"></textarea>
 <script>
 let rxFileB64 = null, rxFileName = null;
 function showTab(which){
-  const map = {np: 'panelNP', rx: 'panelRX', dock: 'panelDOCK', flora: 'panelFLORA', orig: 'panelORIG', clinic: 'panelCLINIC', ethnic: 'panelETHNIC'};
+  const map = {np: 'panelNP', rx: 'panelRX', dock: 'panelDOCK', flora: 'panelFLORA', orig: 'panelORIG', clinic: 'panelCLINIC', ethnic: 'panelETHNIC', refs: 'panelREFS'};
   for(const k in map){ document.getElementById(map[k]).style.display = (k === which) ? '' : 'none'; }
   document.getElementById('tabNP').classList.toggle('on', which === 'np');
   document.getElementById('tabRX').classList.toggle('on', which === 'rx');
@@ -370,6 +405,7 @@ function showTab(which){
   document.getElementById('tabORIG').classList.toggle('on', which === 'orig');
   document.getElementById('tabCLINIC').classList.toggle('on', which === 'clinic');
   document.getElementById('tabETHNIC').classList.toggle('on', which === 'ethnic');
+  document.getElementById('tabREFS').classList.toggle('on', which === 'refs');
 }
 function esc(s){ return String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
 function kpi(el, items){
@@ -573,6 +609,51 @@ function readEthnicFile(input){
   r.onload = () => { etState.file = {b64: String(r.result), name: f.name}; };
   r.readAsDataURL(f);
 }
+const rfState = {file: null, textFile: null};
+function readRefsFile(input){
+  const f = input.files && input.files[0];
+  if(!f){ rfState.file = null; return; }
+  const r = new FileReader();
+  r.onload = () => { rfState.file = {b64: String(r.result), name: f.name}; };
+  r.readAsDataURL(f);
+}
+function readRefsTextFile(input){
+  const f = input.files && input.files[0];
+  if(!f){ rfState.textFile = null; return; }
+  const r = new FileReader();
+  r.onload = () => { rfState.textFile = {b64: String(r.result), name: f.name}; };
+  r.readAsDataURL(f);
+}
+async function runRefsCheck(){
+  const btn = document.getElementById('btnRefs'), st = document.getElementById('rfState');
+  const pasted = document.getElementById('rfText').value.trim();
+  const bodyTxt = document.getElementById('rfBody').value.trim();
+  if(!rfState.file && !pasted){ st.textContent = '请选择参考文献文件，或粘贴参考文献列表'; return; }
+  btn.disabled = true; st.innerHTML = '<span class="spin"></span>正在核验参考文献…';
+  document.getElementById('resultErr').textContent = '';
+  document.getElementById('resultCard').style.display = '';
+  try{
+    const res = await postJSON('/api/refs', {
+      file_base64: rfState.file ? rfState.file.b64 : null,
+      filename: rfState.file ? rfState.file.name : null,
+      refs_text: pasted,
+      body_text: bodyTxt,
+      offline: document.getElementById('rfOffline').checked
+    });
+    if(!res.ok){ document.getElementById('resultErr').textContent = res.error || '运行失败'; btn.disabled=false; st.textContent=''; return; }
+    document.getElementById('resultTitle').textContent = '参考文献核验报告 · ' + res.name;
+    kpi(document.getElementById('kpis'), res.kpis);
+    document.getElementById('reportFrame').src = res.report_url;
+    document.getElementById('reportFrame').style.display = '';
+    let links = `<a href="${res.report_url}" target="_blank"><button class="ghost">新窗口打开报告</button></a>`;
+    if(res.docx_url) links += ` <a href="${res.docx_url}" target="_blank"><button class="ghost">下载 Word 报告</button></a>`;
+    if(res.xlsx_url) links += ` <a href="${res.xlsx_url}" target="_blank"><button class="ghost">下载结果 Excel</button></a>`;
+    links += `<div class="sub" style="margin-top:10px">${esc(res.disclaimer || '')}</div>`;
+    document.getElementById('resultLinks').innerHTML = links;
+    st.textContent = '完成 ✓';
+  }catch(e){ document.getElementById('resultErr').textContent = String(e); st.textContent=''; }
+  btn.disabled = false;
+}
 async function runEthnic(){
   const btn = document.getElementById('btnEthnic'), st = document.getElementById('etState');
   if(!etState.file){ st.textContent = '请先选择民族医数据表'; return; }
@@ -749,6 +830,8 @@ class Handler(BaseHTTPRequestHandler):
             self._handle_clinic(self._read_json())
         elif parsed.path == "/api/ethnic":
             self._handle_ethnic(self._read_json())
+        elif parsed.path == "/api/refs":
+            self._handle_refs(self._read_json())
         elif parsed.path == "/api/dock-analyze":
             self._handle_dock_analyze(self._read_json())
         else:
@@ -1034,6 +1117,56 @@ class Handler(BaseHTTPRequestHandler):
                         "docx_url": f"{rel}/{Path(files['docx']).name}" if files.get("docx") else None,
                         "xlsx_url": f"{rel}/{Path(files['xlsx']).name}" if files.get("xlsx") else None,
                         "disclaimer": "本模块为民族医药数据的事实登记、结构化与受控对比工具；映射不等于等价，所有输出需领域专家复核，不构成诊疗建议。"})
+        except Exception as e:
+            self._json({"ok": False, "error": f"{type(e).__name__}: {e}"})
+
+    def _handle_refs(self, body: dict):
+        import base64 as _b64
+        from .refs.pipeline import run_refs
+        from .refs.report import save_all as refs_save_all
+        try:
+            b64 = body.get("file_base64")
+            pasted = str(body.get("refs_text") or "").strip()
+            fname = str(body.get("filename") or "")
+            if not b64 and not pasted:
+                self._json({"ok": False, "error": "请选择参考文献文件，或粘贴参考文献列表"})
+                return
+            stamp = time.strftime("%Y%m%d_%H%M%S")
+            name = f"refs_{stamp}"
+            out = OUT_ROOT / name
+            out.mkdir(parents=True, exist_ok=True)
+            if b64 and fname:
+                ext = Path(fname).suffix.lower()
+                if ext not in (".bib", ".ris", ".md", ".txt", ".docx", ".csv", ".xlsx"):
+                    self._json({"ok": False, "error": f"暂不支持的参考文献文件类型：{ext}（支持 .bib/.ris/.md/.txt/.docx/.csv/.xlsx）"})
+                    return
+                sp = out / f"参考文献{ext}"
+                sp.write_bytes(_b64.b64decode(str(b64).split(",")[-1]))
+            else:
+                sp = out / "参考文献.md"
+                sp.write_text(pasted, encoding="utf-8")
+            tp = None
+            body_txt = str(body.get("body_text") or "").strip()
+            if body_txt:
+                tp = out / "正文.txt"
+                tp.write_text(body_txt, encoding="utf-8")
+            run = run_refs(sp, text_path=tp, offline=bool(body.get("offline")))
+            files = refs_save_all(run, out)
+            rel = f"/files/{name}"
+            s, c = run["summary"], run["summary"]["counts"]
+            kpis = [["总条数", str(s["n_refs"])],
+                    ["已核实", str(c["verified"])],
+                    ["疑似吻合（需复核）", str(c["probable"])],
+                    ["需作者处理", str(s["needs_attention"])],
+                    ["结构问题", str(s["n_structural_issues"])]]
+            cc = run.get("citation_check")
+            if cc:
+                kpis.append(["文内引用差集", f"引而未列 {len(cc['cited_not_listed'])} / 列而未引 {len(cc['listed_not_cited'])}"])
+            self._json({"ok": True, "name": name, "kpis": kpis,
+                        "report_url": f"{rel}/{Path(files['html']).name}",
+                        "docx_url": f"{rel}/{Path(files['docx']).name}" if files.get("docx") else None,
+                        "xlsx_url": f"{rel}/{Path(files['xlsx']).name}" if files.get("xlsx") else None,
+                        "disclaimer": "只核验、不补写、不生成文献；未检索到不等于不存在（中文文献请去 CNKI/万方/维普核对）；离线/网络失败标为未核验。"})
         except Exception as e:
             self._json({"ok": False, "error": f"{type(e).__name__}: {e}"})
 
