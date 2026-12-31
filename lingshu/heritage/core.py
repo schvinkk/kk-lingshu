@@ -196,6 +196,44 @@ def summarize(records: List[Dict[str, str]]) -> Dict[str, Any]:
     }
 
 
+def from_ethnic(path: str | Path) -> Dict[str, Any]:
+    """把 lingshu ethnic 的民族医记录表转成文化资源登记条目（草稿）。
+
+    - 一条 ethnic 记录 → 一条 heritage 条目（类别=民族医药传统知识），来源出处取 source_text；
+    - 授权状态默认“待确认”、传承状态默认“待核实”、保护级别留空，交由 heritage 审计提示用户补齐；
+    - 不做任何改名或推断，仅原样搬运 + 标注来源记录号。
+    """
+    from ..ethnic_medicine.contract import read_ethnic
+    from ..ethnic_medicine.vocab import SYSTEMS
+
+    eth = read_ethnic(path)
+    rows: List[Dict[str, str]] = []
+    for i, r in enumerate(eth.get("records") or [], 1):
+        sysname = _s(r.get("system")).lower()
+        sys_cn = str(SYSTEMS.get(sysname, {}).get("cn", sysname or "未填"))
+        formula = _s(r.get("formula_name_native"))
+        disease = _s(r.get("disease_name_native"))
+        name = formula or disease
+        if formula and disease:
+            name = f"{formula}（用于{disease}）"
+        if not name:
+            name = ""
+        src_parts = []
+        for k in ("source_text", "disease_term_source", "syndrome_term_source", "treatment_principle_source"):
+            v = _s(r.get(k))
+            if v and v not in src_parts:
+                src_parts.append(v)
+        rows.append({
+            "id": _s(r.get("record_id")) or f"E{i:03d}",
+            "name": name, "category": "民族医药传统知识", "system": sys_cn, "region": "",
+            "level": "", "registry_no": "",
+            "source": "；".join(src_parts),
+            "authorization": "待确认", "inheritance": "待核实", "measures": "",
+            "note": f"由 lingshu ethnic 记录 {_s(r.get('record_id')) or i} 自动转换；请补充地区/保护级别/授权/传承状态",
+        })
+    return {"records": rows, "source": str(path), "format": "ethnic"}
+
+
 def write_template(out_dir: str | Path) -> Dict[str, str]:
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
@@ -221,8 +259,14 @@ def write_template(out_dir: str | Path) -> Dict[str, str]:
     return {"xlsx": str(xlsx), "csv": str(csvp), "readme": str(readme)}
 
 
-def run_heritage(data_path: str | Path, out_dir: Optional[str | Path] = None) -> Dict[str, Any]:
-    reg = read_registry(data_path)
+def run_heritage(data_path: Optional[str | Path] = None, out_dir: Optional[str | Path] = None,
+                 records: Optional[List[Dict[str, str]]] = None, source: str = "") -> Dict[str, Any]:
+    if records is not None:
+        reg = {"records": records, "source": source or "(内存记录)", "format": "records"}
+    elif data_path is not None:
+        reg = read_registry(data_path)
+    else:
+        raise ValueError("缺少登记表：请提供 --data 或 --from-ethnic")
     records = reg["records"]
     findings = audit(records)
     stats = summarize(records)
@@ -244,7 +288,7 @@ def run_heritage(data_path: str | Path, out_dir: Optional[str | Path] = None) ->
                        "保护与授权建议为通用合规提示（参考《非物质文化遗产法》《中医药法》、生物多样性公约/名古屋议定书精神），"
                        "具体以现行法律法规和主管部门认定为准。",
     }
-    out = Path(out_dir) if out_dir else (Path(data_path).parent / "文化资源保护报告")
+    out = Path(out_dir) if out_dir else (Path(data_path).parent / "文化资源保护报告" if data_path else Path.cwd() / "文化资源保护报告")
     out.mkdir(parents=True, exist_ok=True)
     from .report import save_all
     res["files"] = save_all(res, out)

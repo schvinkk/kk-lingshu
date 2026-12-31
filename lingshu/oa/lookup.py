@@ -40,6 +40,29 @@ OA_STATUS_CN = {
 }
 
 
+# 未发现合法免费全文时的“正规获取途径”（非 OA 兜底，全部为公开公益/机构渠道）
+RETRIEVAL_GUIDES = [
+    {"channel": "机构订阅（首选）", "url": "",
+     "how": "通过学校/医院图书馆的校园网或远程访问（VPN）使用已订购的知网、万方、维普、ScienceDirect、Web of Science 等数据库",
+     "note": "多数高校与三甲医院已购买中文数据库；远程入口以本校图书馆说明为准"},
+    {"channel": "国家科技图书文献中心 NSTL", "url": "https://www.nstl.gov.cn",
+     "how": "注册后按篇申请文献传递（可能按页收取成本费）",
+     "note": "国家级科技文献平台；网址与收费标准以官网为准"},
+    {"channel": "国家哲学社会科学文献中心", "url": "https://www.ncpssd.org",
+     "how": "免费注册后检索并在线阅读/下载人文社科类中文期刊论文",
+     "note": "公益免费平台；收录范围以官网为准"},
+    {"channel": "馆际互借 / 文献传递（CALIS、CASHL）", "url": "",
+     "how": "向本校图书馆馆际互借处提交申请，由合作馆提供文献传递",
+     "note": "CALIS 面向高校系统，CASHL 面向人文社科；入口与费用以本校图书馆为准"},
+    {"channel": "ChinaXiv 预印本平台", "url": "http://www.chinaxiv.org",
+     "how": "检索作者是否上传过预印本或接受稿",
+     "note": "中国科学院科技论文预发布平台；仅有作者主动上传的版本"},
+    {"channel": "联系通讯作者", "url": "",
+     "how": "用机构邮箱礼貌写信索取作者接受稿（accepted manuscript），注明论文标题、DOI 与用途",
+     "note": "多数作者愿在合规范围内分享；不得用于商业传播或二次分发"},
+]
+
+
 def _get_json(url: str, timeout: int = 20) -> Dict[str, Any]:
     req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept": "application/json"})
     try:
@@ -383,6 +406,7 @@ def run_oa(refs_path=None, *, dois: Optional[List[str]] = None, mailto: str = ""
                     "by_status_cn": {OA_STATUS_CN.get(k, k): v for k, v in counts.items()}},
         "results": results,
         "oa_status_cn": OA_STATUS_CN,
+        "retrieval_guides": RETRIEVAL_GUIDES,
         "limitations": [
             "OpenAlex 覆盖全球开放获取记录与仓储，Europe PMC 覆盖生物医学/部分中医药英文文献，Semantic Scholar 作为第三兜底；中文期刊（知网/万方/维普）多为闭源，查不到属正常，不代表文献不存在",
             "同一 DOI/标题 7 天内重复查询会命中本地缓存（~/.lingshu/cache/oa）；结果按 4 路并发查询，顺序与输入一致",

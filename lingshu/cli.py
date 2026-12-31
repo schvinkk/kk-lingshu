@@ -1405,7 +1405,8 @@ def build_parser() -> argparse.ArgumentParser:
     h_init.add_argument("--project", required=True, help="输出目录")
     h_init.set_defaults(func=cmd_heritage)
     h_run = he_sub.add_parser("run", help="运行文化资源登记审计并生成保护档案报告（md/html/docx/csv/xlsx）")
-    h_run.add_argument("--data", required=True, help="文化资源登记表（.xlsx/.xls/.csv/.json）")
+    h_run.add_argument("--data", default=None, help="文化资源登记表（.xlsx/.xls/.csv/.json）")
+    h_run.add_argument("--from-ethnic", dest="from_ethnic", default=None, help="直接从民族医数据（xlsx）生成登记草稿并审计（联动 lingshu ethnic）")
     h_run.add_argument("--out", default=None, help="输出目录（默认 登记表同目录/文化资源保护报告）")
     h_run.add_argument("--json", action="store_true")
     h_run.set_defaults(func=cmd_heritage)
@@ -1443,7 +1444,15 @@ def cmd_heritage(args) -> int:
         for k, v in files.items():
             print(f"  {k}: {v}")
         return 0
-    res = run_heritage(args.data, out_dir=getattr(args, "out", None))
+    if getattr(args, "from_ethnic", None):
+        from .heritage import from_ethnic as _from_ethnic
+        reg = _from_ethnic(args.from_ethnic)
+        res = run_heritage(None, out_dir=getattr(args, "out", None), records=reg["records"], source=reg["source"])
+    elif getattr(args, "data", None):
+        res = run_heritage(args.data, out_dir=getattr(args, "out", None))
+    else:
+        print("请提供 --data 登记表 或 --from-ethnic 民族医数据.xlsx")
+        return 2
     files = res["files"]
     if getattr(args, "json", False):
         print(json.dumps({"ok": res["ok"], "grade": res["grade"], "counts": res["counts"],

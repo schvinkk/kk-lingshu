@@ -121,11 +121,12 @@ def cmd_guard(args) -> int:
 def cmd_lib(args) -> int:
     rows = []
     for k, v in vocab.SYSTEMS.items():
-        rows.append({"system": k, "cn": v["cn"], "frameworks": "|".join(v["frameworks"]), "aliases": "|".join(v["aliases"].keys())})
+        rows.append({"system": k, "cn": v["cn"], "en": v.get("en", ""), "frameworks": "|".join(v["frameworks"]),
+                     "aliases": "|".join(v["aliases"].keys())})
     if getattr(args, "json", False):
         print(json.dumps(rows, ensure_ascii=False, indent=2))
     else:
         for r in rows:
-            print(f"{r['system']:<10} {r['cn']:<8} 框架字段：{r['frameworks'] or '—'}　别称：{r['aliases'] or '—'}")
+            print(f"{r['system']:<10} {r['cn']:<8} {r['en']:<48} 框架字段：{r['frameworks'] or '—'}　别称：{r['aliases'] or '—'}")
         print("（词表为教学整理【待核实】，正式发表前须核对标准原文）")
     return 0

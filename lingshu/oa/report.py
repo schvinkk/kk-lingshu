@@ -49,6 +49,13 @@ def render_md(res: Dict) -> str:
         lines.append("无。")
     for r in closed:
         lines.append(f"- [{r['index']}] {r['title'] or r['matched_title'] or r['doi']}：{r['doi_url'] or '无 DOI'} —— {r['note']}")
+    guides = res.get("retrieval_guides") or []
+    if closed and guides:
+        lines += ["", "### 正规获取途径（不绕过付费墙）", "",
+                  "| 渠道 | 怎么用 | 说明 |", "| --- | --- | --- |"]
+        for g in guides:
+            how = g["how"] + (f"（{g['url']}）" if g.get("url") else "")
+            lines.append(f"| {g['channel']} | {how} | {g['note']} |")
     lines += ["", "## 三、说明与边界", ""]
     for x in res["limitations"]:
         lines.append(f"- {x}")
@@ -60,8 +67,8 @@ def render_md(res: Dict) -> str:
               "## 五、与裸 AI 的对比", "",
               "| 维度 | 直接问大模型 | 灵素 `lingshu oa` |",
               "|---|---|---|",
-              "| 链接真实性 | 可能编出不存在的 PDF 链接 | 只用两个公开 API 返回的链接 |",
-              "| 覆盖面 | 靠记忆，新文献/中文文献易漏 | OpenAlex 全球 + Europe PMC 生物医学实时查询 |",
+              "| 链接真实性 | 可能编出不存在的 PDF 链接 | 只用 OpenAlex / Europe PMC / Semantic Scholar 返回的链接 |",
+              "| 覆盖面 | 靠记忆，新文献/中文文献易漏 | 三源实时查询；闭源条目给正规获取途径表 |",
               "| 隐私与合规 | 需上传文献清单 | 纯本机运行，只发 DOI/标题到公开 API |",
               "| 可核查 | 无记录 | manifest 保存每条的 OA 状态、来源与许可 |", ""]
     return "\n".join(lines)
@@ -84,6 +91,16 @@ def render_html(res: Dict) -> str:
     for r in closed:
         cl.append(f"<li>[{html.escape(str(r['index']))}] {html.escape(r['title'] or r['matched_title'] or r['doi'])}：{html.escape(r['doi_url'] or '无 DOI')} —— {html.escape(r['note'])}</li>")
     lims = "".join(f"<li>{html.escape(x)}</li>" for x in res["limitations"])
+    gs = res.get("retrieval_guides") or []
+    guides_html = ""
+    if closed and gs:
+        grows = "".join(
+            f"<tr><td><b>{html.escape(g['channel'])}</b></td><td>{html.escape(g['how'])}"
+            + (f"<br><code>{html.escape(g['url'])}</code>" if g.get("url") else "")
+            + f"</td><td>{html.escape(g['note'])}</td></tr>" for g in gs)
+        guides_html = ("<h2>正规获取途径（不绕过付费墙）</h2><table style=\"width:100%;border-collapse:collapse;background:#fff;border-radius:10px\">"
+                       "<tr><th align='left'>渠道</th><th align='left'>怎么用</th><th align='left'>说明</th></tr>"
+                       + grows + "</table>")
     return f"""<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8"><title>开放获取全文定位报告</title>
 <style>body{{font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;max-width:960px;margin:24px auto;padding:0 18px;background:#f7f8fa;color:#222;line-height:1.65}}
 .hero{{background:linear-gradient(135deg,#0b3d2e,#1f8a70);color:#fff;padding:22px 26px;border-radius:14px}}
@@ -99,6 +116,7 @@ def render_html(res: Dict) -> str:
 <p class="note">{html.escape(res['declaration'])}</p>
 <h2>可直接免费阅读/下载的全文</h2>{''.join(cards)}
 <h2>未找到免费全文的条目</h2><ul>{''.join(cl) if cl else '<li>无</li>'}</ul>
+{guides_html}
 <h2>说明与边界</h2><ul>{lims}</ul></body></html>"""
 
 
