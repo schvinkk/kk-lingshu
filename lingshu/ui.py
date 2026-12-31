@@ -83,7 +83,7 @@ _PAGE = r"""<!doctype html>
 </style></head>
 <body><div class="wrap">
 <h1>灵素 Lingshu</h1>
-<div class="sub">开源的中药网络药理学 + 中药处方分析引擎 · 本地运行，数据不出本机</div>
+<div class="sub">开源中药科研引擎 · 网络药理学 / 处方分析 / 药用植物 / 原创性自检 / 中医诊疗审计 / 民族医药 · 本地运行，数据不出本机</div>
 
 <div class="tabs">
   <button class="tab on" id="tabNP" onclick="showTab('np')">① 网络药理学</button>
@@ -91,6 +91,8 @@ _PAGE = r"""<!doctype html>
   <button class="tab" id="tabDOCK" onclick="showTab('dock')">③ 对接结果解析</button>
   <button class="tab" id="tabFLORA" onclick="showTab('flora')">④ 药用植物研究</button>
   <button class="tab" id="tabORIG" onclick="showTab('orig')">⑤ 原创性自查</button>
+  <button class="tab" id="tabCLINIC" onclick="showTab('clinic')">⑥ 中医诊疗审计</button>
+  <button class="tab" id="tabETHNIC" onclick="showTab('ethnic')">⑦ 民族医药</button>
 </div>
 
 <!-- ============ 网络药理学 ============ -->
@@ -300,16 +302,74 @@ F01,白术"></textarea>
 </div>
 </div>
 
+<!-- ============ 中医诊疗审计 ============ -->
+<div id="panelCLINIC" style="display:none">
+<div class="card">
+  <div class="grid">
+    <div>
+      <label>病例表（.xlsx，含病例表 / 症状表 / 疗效表 / 体质得分表；.csv/.json 也可）</label>
+      <input id="clFile" type="file" accept=".xlsx,.xls,.csv,.json" onchange="readClinicFile(this)">
+      <div class="hint">可用 <code>lingshu clinic init --project 目录</code> 生成模板；未脱敏 / 临床无伦理号 / 证候未锚定 / 舌脉不在受控词表会被门禁拦截</div>
+    </div>
+    <div>
+      <label>最小临床重要差异 MCID（可空）</label>
+      <input id="clMcid" type="number" step="0.1" placeholder="留空 → 临床意义判为 not_assessable">
+      <div class="hint">不填只做统计检验，不会判「有效 / 无效」</div>
+    </div>
+  </div>
+  <div style="margin-top:14px">
+    <button id="btnClinic" onclick="runClinic()">运行诊疗逻辑审计</button>
+    <span id="clState" class="sub"></span>
+  </div>
+  <div class="hint" style="margin-top:10px">确定性计算、无 AI 辨证：证候只比对标准条目的匹配程度，方证只比术语，体质—证候只给统计关联，疗效只给配对检验与 MCID 分区。</div>
+</div>
+</div>
+
+<!-- ============ 民族医药 ============ -->
+<div id="panelETHNIC" style="display:none">
+<div class="card">
+  <div class="grid">
+    <div>
+      <label>民族医数据表（.xlsx，含记录表 / 药味表 / 映射表；.csv/.json 也可）</label>
+      <input id="etFile" type="file" accept=".xlsx,.xls,.csv,.json" onchange="readEthnicFile(this)">
+      <div class="hint">可用 <code>lingshu ethnic init --project 目录</code> 生成模板</div>
+    </div>
+    <div>
+      <label>体系</label>
+      <select id="etSystem">
+        <option value="tibetan">藏医 tibetan</option>
+        <option value="mongolian">蒙医 mongolian</option>
+        <option value="uyghur">维医 uyghur</option>
+        <option value="dai">傣医 dai</option>
+        <option value="other">其他 other</option>
+      </select>
+      <div class="hint">默认只返回该体系的子图谱</div>
+    </div>
+  </div>
+  <div style="margin-top:12px;display:flex;gap:18px;flex-wrap:wrap">
+    <label style="font-weight:400"><input type="checkbox" id="etCross" style="width:auto"> 显式允许跨体系查询（--cross-system）</label>
+    <label style="font-weight:400"><input type="checkbox" id="etTcm" style="width:auto"> 显式做与中医的跨体系对比（--tcm-comparison）</label>
+  </div>
+  <div style="margin-top:14px">
+    <button id="btnEthnic" onclick="runEthnic()">运行民族医药分析</button>
+    <span id="etState" class="sub"></span>
+  </div>
+  <div class="hint" style="margin-top:10px">映射不等于等价：equivalent 缺依据阻断，analogous / 低置信度不得用于下游计算，未映射术语单列不合并；默认不做中医式方剂配伍角色。</div>
+</div>
+</div>
+
 <script>
 let rxFileB64 = null, rxFileName = null;
 function showTab(which){
-  const map = {np: 'panelNP', rx: 'panelRX', dock: 'panelDOCK', flora: 'panelFLORA', orig: 'panelORIG'};
+  const map = {np: 'panelNP', rx: 'panelRX', dock: 'panelDOCK', flora: 'panelFLORA', orig: 'panelORIG', clinic: 'panelCLINIC', ethnic: 'panelETHNIC'};
   for(const k in map){ document.getElementById(map[k]).style.display = (k === which) ? '' : 'none'; }
   document.getElementById('tabNP').classList.toggle('on', which === 'np');
   document.getElementById('tabRX').classList.toggle('on', which === 'rx');
   document.getElementById('tabDOCK').classList.toggle('on', which === 'dock');
   document.getElementById('tabFLORA').classList.toggle('on', which === 'flora');
   document.getElementById('tabORIG').classList.toggle('on', which === 'orig');
+  document.getElementById('tabCLINIC').classList.toggle('on', which === 'clinic');
+  document.getElementById('tabETHNIC').classList.toggle('on', which === 'ethnic');
 }
 function esc(s){ return String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
 function kpi(el, items){
@@ -472,6 +532,74 @@ async function runOrig(){
   }catch(e){ document.getElementById('resultErr').textContent = String(e); st.textContent=''; }
   btn.disabled = false;
 }
+const clState = {file: null};
+function readClinicFile(input){
+  const f = input.files && input.files[0];
+  if(!f){ clState.file = null; return; }
+  const r = new FileReader();
+  r.onload = () => { clState.file = {b64: String(r.result), name: f.name}; };
+  r.readAsDataURL(f);
+}
+async function runClinic(){
+  const btn = document.getElementById('btnClinic'), st = document.getElementById('clState');
+  if(!clState.file){ st.textContent = '请先选择病例表'; return; }
+  btn.disabled = true; st.innerHTML = '<span class="spin"></span>正在运行四条确定性链路…';
+  document.getElementById('resultErr').textContent = '';
+  document.getElementById('resultCard').style.display = '';
+  try{
+    const res = await postJSON('/api/clinic', {
+      file_base64: clState.file.b64, filename: clState.file.name,
+      mcid: document.getElementById('clMcid').value
+    });
+    if(!res.ok){ document.getElementById('resultErr').textContent = res.error || '运行失败'; btn.disabled=false; st.textContent=''; return; }
+    document.getElementById('resultTitle').textContent = '中医诊疗逻辑审计报告 · ' + res.name;
+    kpi(document.getElementById('kpis'), res.kpis);
+    document.getElementById('reportFrame').src = res.report_url;
+    document.getElementById('reportFrame').style.display = '';
+    let links = `<a href="${res.report_url}" target="_blank"><button class="ghost">新窗口打开报告</button></a>`;
+    if(res.docx_url) links += ` <a href="${res.docx_url}" target="_blank"><button class="ghost">下载 Word 报告</button></a>`;
+    if(res.xlsx_url) links += ` <a href="${res.xlsx_url}" target="_blank"><button class="ghost">下载结果 Excel</button></a>`;
+    links += `<div class="sub" style="margin-top:10px">${esc(res.disclaimer || '')}</div>`;
+    document.getElementById('resultLinks').innerHTML = links;
+    st.textContent = '完成 ✓';
+  }catch(e){ document.getElementById('resultErr').textContent = String(e); st.textContent=''; }
+  btn.disabled = false;
+}
+const etState = {file: null};
+function readEthnicFile(input){
+  const f = input.files && input.files[0];
+  if(!f){ etState.file = null; return; }
+  const r = new FileReader();
+  r.onload = () => { etState.file = {b64: String(r.result), name: f.name}; };
+  r.readAsDataURL(f);
+}
+async function runEthnic(){
+  const btn = document.getElementById('btnEthnic'), st = document.getElementById('etState');
+  if(!etState.file){ st.textContent = '请先选择民族医数据表'; return; }
+  btn.disabled = true; st.innerHTML = '<span class="spin"></span>正在运行民族医药分析…';
+  document.getElementById('resultErr').textContent = '';
+  document.getElementById('resultCard').style.display = '';
+  try{
+    const res = await postJSON('/api/ethnic', {
+      file_base64: etState.file.b64, filename: etState.file.name,
+      system: document.getElementById('etSystem').value,
+      cross_system: document.getElementById('etCross').checked,
+      tcm_comparison: document.getElementById('etTcm').checked
+    });
+    if(!res.ok){ document.getElementById('resultErr').textContent = res.error || '运行失败'; btn.disabled=false; st.textContent=''; return; }
+    document.getElementById('resultTitle').textContent = '民族医药分析报告 · ' + res.name;
+    kpi(document.getElementById('kpis'), res.kpis);
+    document.getElementById('reportFrame').src = res.report_url;
+    document.getElementById('reportFrame').style.display = '';
+    let links = `<a href="${res.report_url}" target="_blank"><button class="ghost">新窗口打开报告</button></a>`;
+    if(res.docx_url) links += ` <a href="${res.docx_url}" target="_blank"><button class="ghost">下载 Word 报告</button></a>`;
+    if(res.xlsx_url) links += ` <a href="${res.xlsx_url}" target="_blank"><button class="ghost">下载结果 Excel</button></a>`;
+    links += `<div class="sub" style="margin-top:10px">${esc(res.disclaimer || '')}</div>`;
+    document.getElementById('resultLinks').innerHTML = links;
+    st.textContent = '完成 ✓';
+  }catch(e){ document.getElementById('resultErr').textContent = String(e); st.textContent=''; }
+  btn.disabled = false;
+}
 function loadDemoRx(){
   document.getElementById('rxText').value = `formula_id,formula_name,herb
 F01,四君子汤,人参
@@ -617,6 +745,10 @@ class Handler(BaseHTTPRequestHandler):
             self._handle_flora(self._read_json())
         elif parsed.path == "/api/orig":
             self._handle_orig(self._read_json())
+        elif parsed.path == "/api/clinic":
+            self._handle_clinic(self._read_json())
+        elif parsed.path == "/api/ethnic":
+            self._handle_ethnic(self._read_json())
         elif parsed.path == "/api/dock-analyze":
             self._handle_dock_analyze(self._read_json())
         else:
@@ -804,6 +936,104 @@ class Handler(BaseHTTPRequestHandler):
                 "md_url": f"{rel}/{Path(files['rewrite_md']).name}" if files.get("rewrite_md") else None,
                 "disclaimer": style["disclaimer"],
             })
+        except Exception as e:
+            self._json({"ok": False, "error": f"{type(e).__name__}: {e}"})
+
+    def _handle_clinic(self, body: dict):
+        import base64 as _b64
+        from .tcm_clinic.pipeline import run_clinic
+        from .tcm_clinic.report import save_all as clinic_save_all
+        try:
+            b64 = body.get("file_base64")
+            fname = str(body.get("filename") or "病例.xlsx")
+            if not b64:
+                self._json({"ok": False, "error": "请先选择病例表（.xlsx / .csv / .json）"})
+                return
+            ext = Path(fname).suffix.lower() or ".xlsx"
+            if ext not in (".xlsx", ".xls", ".csv", ".json"):
+                self._json({"ok": False, "error": f"暂不支持的病例表类型：{ext}（支持 .xlsx / .xls / .csv / .json）"})
+                return
+            stamp = time.strftime("%Y%m%d_%H%M%S")
+            name = f"clinic_{stamp}"
+            out = OUT_ROOT / name
+            out.mkdir(parents=True, exist_ok=True)
+            sp = out / f"病例{ext}"
+            sp.write_bytes(_b64.b64decode(str(b64).split(",")[-1]))
+            mcid_raw = body.get("mcid")
+            mcid = None
+            if mcid_raw not in (None, ""):
+                try:
+                    mcid = float(mcid_raw)
+                except (TypeError, ValueError):
+                    self._json({"ok": False, "error": "MCID 需为数字，或留空"})
+                    return
+            run = run_clinic(sp, mcid=mcid, command="lingshu ui → clinic")
+            files = clinic_save_all(run, out, command="lingshu ui → clinic")
+            rel = f"/files/{name}"
+            sa = run.get("syndrome_audit") or []
+            full = sum(1 for a in sa if a.get("match_level") == "full_match")
+            fm = [m.get("match_score") for m in (run.get("formula_match") or [])
+                  if isinstance(m.get("match_score"), (int, float)) and not m.get("blocked")]
+            ms = (run.get("outcome_audit") or {}).get("measures") or []
+            sig = sum(1 for m in ms if m.get("statistical_significant"))
+            cs = [str(m.get("clinical_significance", "")) for m in ms]
+            kpis = [["病例数", str(run["contract"]["n_usable"])],
+                    ["门禁阻断", str(len(run["contract"]["blocks"]))],
+                    ["证候 full_match", f"{full}/{len(sa)}" if sa else "—"],
+                    ["方证均分", f"{sum(fm) / len(fm):.2f}" if fm else "—"],
+                    ["疗效显著指标", f"{sig}/{len(ms)}" if ms else "—"],
+                    ["临床意义", "未评（无 MCID）" if cs and all(c == "not_assessable" for c in cs)
+                     else ("—" if not cs else "见报告")]]
+            self._json({"ok": True, "name": name, "kpis": kpis,
+                        "report_url": f"{rel}/{Path(files['html']).name}",
+                        "docx_url": f"{rel}/{Path(files['docx']).name}" if files.get("docx") else None,
+                        "xlsx_url": f"{rel}/{Path(files['excel']).name}" if files.get("excel") else None,
+                        "disclaimer": "确定性计算、无 AI 辨证；统计检验不等于临床有效，MCID 缺失一律 not_assessable。"})
+        except Exception as e:
+            self._json({"ok": False, "error": f"{type(e).__name__}: {e}"})
+
+    def _handle_ethnic(self, body: dict):
+        import base64 as _b64
+        from .ethnic_medicine.pipeline import run_ethnic
+        from .ethnic_medicine.report import save_all as ethnic_save_all
+        try:
+            b64 = body.get("file_base64")
+            fname = str(body.get("filename") or "民族医记录.xlsx")
+            if not b64:
+                self._json({"ok": False, "error": "请先选择民族医数据表（.xlsx / .csv / .json）"})
+                return
+            ext = Path(fname).suffix.lower() or ".xlsx"
+            if ext not in (".xlsx", ".xls", ".csv", ".json"):
+                self._json({"ok": False, "error": f"暂不支持的数据表类型：{ext}（支持 .xlsx / .xls / .csv / .json）"})
+                return
+            sysname = str(body.get("system") or "tibetan").lower()
+            if sysname not in ("tibetan", "mongolian", "uyghur", "dai", "other"):
+                self._json({"ok": False, "error": f"不支持的体系：{sysname}"})
+                return
+            stamp = time.strftime("%Y%m%d_%H%M%S")
+            name = f"ethnic_{stamp}"
+            out = OUT_ROOT / name
+            out.mkdir(parents=True, exist_ok=True)
+            sp = out / f"民族医数据{ext}"
+            sp.write_bytes(_b64.b64decode(str(b64).split(",")[-1]))
+            run = run_ethnic(sp, sysname, cross_system=bool(body.get("cross_system")),
+                             tcm_comparison=bool(body.get("tcm_comparison")))
+            files = ethnic_save_all(run, out)
+            rel = f"/files/{name}"
+            c, sg, cm = run["contract"], run["subgraph"], run["cross_mapping"]
+            kpis = [["记录数", str(c["n_records"])],
+                    ["门禁阻断", str(c["n_blocks"])],
+                    ["子图谱节点 / 边", f"{sg['n_nodes']} / {sg['n_edges']}"],
+                    ["可用于下游映射", f"{cm['n_usable_for_downstream']} / {cm['n_mappings']}"],
+                    ["未映射术语", str(len(cm["unmapped_terms"]))]]
+            n_blocked_fa = sum(1 for fa in run.get("formula_analyses", [])
+                               if fa.get("blocked") or (fa.get("tcm_comparison") or {}).get("blocked"))
+            kpis.append(["方剂分析", f"{len(run.get('formula_analyses', []))} 条（阻断 {n_blocked_fa}）"])
+            self._json({"ok": True, "name": name, "kpis": kpis,
+                        "report_url": f"{rel}/{Path(files['html']).name}",
+                        "docx_url": f"{rel}/{Path(files['docx']).name}" if files.get("docx") else None,
+                        "xlsx_url": f"{rel}/{Path(files['xlsx']).name}" if files.get("xlsx") else None,
+                        "disclaimer": "本模块为民族医药数据的事实登记、结构化与受控对比工具；映射不等于等价，所有输出需领域专家复核，不构成诊疗建议。"})
         except Exception as e:
             self._json({"ok": False, "error": f"{type(e).__name__}: {e}"})
 
