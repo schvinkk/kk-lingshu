@@ -1,4 +1,4 @@
-"""英文论文的确定性自洽规则（v0.38.0）。
+"""英文论文的确定性自洽规则（v0.38.0 起，v0.39.0 扩至 7 类）。
 
 只收录“英文表述明确、可用表内数字复算”的模式，宁缺毋滥；全部给出算式与原文证据。
 覆盖：PPI 平均度自洽、阈值前后矛盾、增长率复算、关联规则支持度对称、表格 Total 行合计。
@@ -202,3 +202,62 @@ def check_en_table_totals(doc: PaperDoc) -> List[dict]:
                              f"col {ci + 1}: sum={s:g} vs total={tv:g}", f"Table {t.index} total row",
                              "Recompute the Total row, or check whether rows were omitted/duplicated."))
     return out
+
+
+# ------------------------------------------------------------------ E6 样本量口径
+_EN_TOTAL = re.compile(
+    r"(?:a\s+total\s+of|total\s+of|in\s+total[,\s]+)\s*(\d+)\s+(patients|participants|subjects|volunteers|samples|mice|rats|plants)\b", re.I)
+_EN_ENROLLED = re.compile(
+    r"(\d+)\s+(patients|participants|subjects|volunteers|samples|mice|rats|plants)\s+(?:were\s+|was\s+)?"
+    r"(?:enrolled|recruited|included|randomi[sz]ed|selected|collected)\b", re.I)
+_EN_SKIP_CTX = re.compile(r"\b(each|per|respectively|subgroup|sub-group|arms?|groups?)\b", re.I)
+
+
+def check_en_sample_size(doc: PaperDoc) -> List[dict]:
+    """英文样本量口径：只收 “a total of N patients / N patients were enrolled” 这类总数表述。"""
+    hits: Dict[str, List[Tuple[int, str]]] = {}
+    for sent in _en_sentences(doc.text):
+        if _EN_SKIP_CTX.search(sent):
+            continue
+        for pat in (_EN_TOTAL, _EN_ENROLLED):
+            for m in pat.finditer(sent):
+                n, unit = int(m.group(1)), m.group(2).lower()
+                hits.setdefault(unit, []).append((n, sent[:160]))
+    out: List[dict] = []
+    for unit, vals in hits.items():
+        nums = sorted({n for n, _ in vals})
+        if len(nums) < 2:
+            continue
+        # 仅当处于同一数量级（比值 ≤ 1.5）才判为口径矛盾，避免“亚组 vs 总数”误伤
+        for i in range(len(nums) - 1):
+            a, b = nums[i], nums[i + 1]
+            if a > 0 and b / a <= 1.5 and b - a >= 3:
+                ev = "; ".join(f"{n} {unit} (...{s}...)" for n, s in vals[:4])
+                out.append(F("样本量口径矛盾", "高", f"Sample size for '{unit}' is reported inconsistently",
+                             f"The text reports {a} vs {b} {unit} in the same order of magnitude; the total sample size must be one number.",
+                             ev[:400], "Methods/Results", "Use one consistent total N (and label subgroups explicitly)."))
+                break
+    return out
+
+
+# ------------------------------------------------------------------ E7 方差分析缺 F 值
+_EN_ANOVA = re.compile(r"\b(?:one[-\s]way|two[-\s]way|repeated[-\s]measures)?\s*ANOVA\b", re.I)
+_EN_PVAL = re.compile(r"\b[Pp]\s*(?:<|≤|<=|=)\s*0?\.\d+")
+_EN_FSTAT = re.compile(r"\bF\s*(?:=|\(|value|statistic|ratio|‐|-|\s*:|：)", re.I)
+
+
+def check_en_anova_no_f(doc: PaperDoc) -> List[dict]:
+    text = doc.text or ""
+    if not _EN_ANOVA.search(text):
+        return []
+    if _EN_FSTAT.search(text) or re.search(r"\bdf\s*=", text, re.I):
+        return []
+    m = _EN_PVAL.search(text)
+    if not m:
+        return []
+    a, b = max(0, m.start() - 80), min(len(text), m.end() + 80)
+    ctx = re.sub(r"\s+", " ", text[a:b])
+    return [F("统计量完整性", "中", "ANOVA is reported with a P value but no F statistic / df",
+              "The text mentions ANOVA and a P value, but never reports the F statistic or degrees of freedom; reviewers usually request F(df1, df2).",
+              ctx[:220], "Statistical analysis / Results",
+              "Report F(df1, df2) = ..., P = ... for every ANOVA result, or state which post-hoc test produced the P value.")]

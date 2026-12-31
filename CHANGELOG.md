@@ -2,6 +2,16 @@
 
 本文件记录灵素每个公开版本的变化。版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## v0.39.0
+
+### 新增
+- `papercheck` 英文规则扩至 7 类：新增 E6 英文样本量口径矛盾（区分亚组语境，避免误报）与 E7 ANOVA 报 P 值但缺 F 值/自由度。`run_checks` 自动并入。
+- `heritage` 报告新增 English Summary：MD 第六节 + HTML 卡片，与中文结论同源（等级/计数/条目、三项覆盖率、濒危与保护措施、Top gaps、边界声明）。
+
+### 同步
+- 网页 UI 论文反向核查面板提示更新为「14 类中文 + 7 类英文论文专项规则」并列出英文规则名。
+- README、使用说明、docs/论文反向核查.md、docs/文化资源保护与传承.md、CLI help、报告对比表文案同步；新增 `tests/test_v39_en_rules2_heritage_en.py`（5 项）。
+
 ## v0.38.0（2026-12-31）
 
 **papercheck 英文论文专项规则（走向国际/SCI 稿件）**

@@ -728,7 +728,8 @@ def run_checks(doc: PaperDoc) -> List[dict]:
         from . import checks_en
         for fn in (checks_en.check_en_network_topology, checks_en.check_en_threshold_conflict,
                    checks_en.check_en_growth_rate, checks_en.check_en_assoc_rules,
-                   checks_en.check_en_table_totals):
+                   checks_en.check_en_table_totals, checks_en.check_en_sample_size,
+                   checks_en.check_en_anova_no_f):
             findings.extend(fn(doc))
     except Exception as exc:  # noqa: BLE001
         findings.append(F("引擎提示", "低", "英文规则执行异常", f"{type(exc).__name__}: {exc}", "", "", "请反馈该论文以便修复规则。"))

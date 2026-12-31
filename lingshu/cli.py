@@ -1381,7 +1381,7 @@ def build_parser() -> argparse.ArgumentParser:
     ck.set_defaults(func=cmd_checkup)
 
     # --- papercheck：论文反向核查（内部一致性审计） ---
-    pc = sub.add_parser("papercheck", help="论文反向核查：对 .docx/.pdf/.md/.txt 做样本量/统计/关联规则/拓扑/术语等 14 类中文 + 5 类英文确定性自洽审计")
+    pc = sub.add_parser("papercheck", help="论文反向核查：对 .docx/.pdf/.md/.txt 做样本量/统计/关联规则/拓扑/术语等 14 类中文 + 7 类英文确定性自洽审计")
     pc.add_argument("paper", help="待核查论文（.docx/.pdf/.md/.txt）")
     pc.add_argument("--out", default=None, help="输出目录（默认 论文同目录/反向核查_<文件名>）")
     pc.add_argument("--no-docx", action="store_true", help="不生成 Word 版报告")

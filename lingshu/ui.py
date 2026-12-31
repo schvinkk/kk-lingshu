@@ -437,7 +437,7 @@ F01,白术"></textarea>
   <div>
     <label>待核查论文（.docx / .pdf / .md / .txt）</label>
     <input type="file" id="pcFile" accept=".docx,.pdf,.md,.txt" onchange="readPcFile(this)">
-    <div class="hint">14 类确定性规则：拓扑平均度、阈值矛盾、度值等差、样本量口径、增长率/改善率、配对 t、关联规则、表格合计、频数×百分比、高频药累计下限、方差分析 F 值、时间线、中药名错别字、成分数口径。表格级规则请给 .docx；全文不上传云端，只在本机处理。</div>
+    <div class="hint">14 类中文规则（拓扑平均度、阈值矛盾、度值等差、样本量口径、增长率/改善率、配对 t、关联规则、表格合计、频数×百分比、高频药累计下限、方差分析 F 值、时间线、中药名错别字、成分数口径）+ 7 类英文论文专项规则（average degree、threshold、growth rate、support symmetry、Total row、sample size、ANOVA F）。表格级规则请给 .docx；全文不上传云端，只在本机处理。</div>
   </div>
   <div style="margin-top:14px">
     <button id="btnPapercheck" onclick="runPapercheck()">运行反向核查</button>
