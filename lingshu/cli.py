@@ -799,6 +799,16 @@ def cmd_doctor(args) -> int:
             rows.append({"组件": name, "状态": "OK", "详情": str(fn())})
         except Exception as exc:
             rows.append({"组件": name, "状态": "FAIL", "详情": str(exc)[:80]})
+    # 可选依赖（不影响主流程；缺失时给安装提示）
+    for mod, label, hint in [
+        ("docx", "python-docx（Word 报告/读取 .docx）", "pip install python-docx"),
+        ("pdfplumber", "pdfplumber（PDF 反向核查）", "pip install 'lingshu[pdf]' 或 pip install pdfplumber"),
+    ]:
+        try:
+            __import__(mod)
+            rows.append({"组件": label, "状态": "OK", "详情": "已安装"})
+        except Exception:
+            rows.append({"组件": label, "状态": "WARN", "详情": f"未安装（可选）：{hint}"})
     cache_note = ""
     try:
         cdir = cache_dir()
@@ -822,13 +832,13 @@ def cmd_doctor(args) -> int:
     print(f"当前目录：{Path.cwd()}")
     _print_df(df, 12)
     print(f"\n缓存目录：{cache_note}")
-    return 0 if (df["状态"] == "OK").all() else 2
+    return 0 if df["状态"].isin(["OK", "WARN"]).all() else 2
 
 
 def build_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(
         prog="lingshu",
-        description=f"{APP_NAME}（{APP_CN}）— 开源中药科研引擎：网络药理学 · 处方分析 · 药用植物 · 原创性自检 · 中医诊疗逻辑 · 民族医药 · 参考文献核验 · 投稿前总检",
+        description=f"{APP_NAME}（{APP_CN}）— 开源中药科研引擎：网络药理学 · 处方分析 · 药用植物 · 原创性自检 · 中医诊疗逻辑 · 民族医药 · 参考文献核验 · 投稿前总检 · 论文反向核查 · 开放获取",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="""常用示例：
   lingshu np demo --disease "diabetic nephropathy" --out ./out
