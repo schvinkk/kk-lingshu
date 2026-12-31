@@ -1375,6 +1375,7 @@ def build_parser() -> argparse.ArgumentParser:
     ck.add_argument("--np", default=None, help="网络药理学结果目录（提供则对 --paper 做数字/基因/通路/成分逐条溯源）")
     ck.add_argument("--paper", default=None, help="待投稿草稿文件（.docx/.md/.txt），配合 --np 使用")
     ck.add_argument("--refs", dest="refs_dir", default=None, help="参考文献核验结果目录（默认取素材包内的 refs/）")
+    ck.add_argument("--papercheck", action="store_true", help="同时做论文反向核查（需配合 --paper）：把 14 类内部一致性规则纳入总检清单")
     ck.add_argument("--out", default=None, help="终检输出目录（默认 <素材包>/终检）")
     ck.add_argument("--json", action="store_true")
     ck.set_defaults(func=cmd_checkup)
@@ -1431,12 +1432,14 @@ def cmd_checkup(args) -> int:
     from .checkup import run_checkup
 
     res = run_checkup(args.manuscript, np_dir=getattr(args, "np", None), paper=getattr(args, "paper", None),
-                      out_dir=getattr(args, "out", None), refs_dir=getattr(args, "refs_dir", None))
+                      out_dir=getattr(args, "out", None), refs_dir=getattr(args, "refs_dir", None),
+                      papercheck=bool(getattr(args, "papercheck", False)))
     files = res.get("files") or {}
     if getattr(args, "json", False):
         print(json.dumps({"ok": res["ok"], "verdict": res["verdict"], "grade": res["grade"],
                           "counts": res["counts"], "files": {k: str(v) for k, v in files.items() if v},
-                          "numbers_audit": res.get("numbers_audit")}, ensure_ascii=False))
+                          "numbers_audit": res.get("numbers_audit"),
+                          "papercheck": res.get("papercheck")}, ensure_ascii=False))
         return 0 if res["ok"] else 2
     c = res["counts"]
     print(f"\n{APP_NAME} · 投稿前总检")

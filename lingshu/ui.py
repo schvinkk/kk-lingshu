@@ -267,6 +267,9 @@ F01,白术"></textarea>
     <label>待投稿草稿文件（可选，配合上面的 np 结果目录；.docx/.md/.txt 的本机路径）</label>
     <input id="ckPaper" type="text" placeholder="可选：例如 D:\\论文\\草稿.docx">
   </div>
+  <div style="margin-top:10px">
+    <label style="font-weight:400"><input type="checkbox" id="ckPapercheck" style="width:auto"> 同时做论文反向核查（需填上面的草稿文件；把 14 类内部一致性规则纳入总检）</label>
+  </div>
   <div style="margin-top:14px">
     <button id="btnCheckup" onclick="runCheckup()">运行投稿前总检</button>
     <span id="ckState" class="sub"></span>
@@ -790,7 +793,8 @@ async function runCheckup(){
     const res = await postJSON('/api/checkup', {
       manuscript: manu,
       np_dir: document.getElementById('ckNp').value.trim() || null,
-      paper: document.getElementById('ckPaper').value.trim() || null
+      paper: document.getElementById('ckPaper').value.trim() || null,
+      papercheck: document.getElementById('ckPapercheck').checked
     });
     if(!res.ok && !res.kpis){ document.getElementById('resultErr').textContent = res.error || '总检失败'; btn.disabled=false; st.textContent=''; return; }
     document.getElementById('resultTitle').textContent = '投稿前总检 · ' + (res.verdict || '');
@@ -1345,7 +1349,7 @@ class Handler(BaseHTTPRequestHandler):
                 return
             name = f"checkup_{time.strftime('%Y%m%d_%H%M%S')}"
             out = OUT_ROOT / name
-            res = run_checkup(ms, np_dir=np_dir, paper=paper, out_dir=out)
+            res = run_checkup(ms, np_dir=np_dir, paper=paper, out_dir=out, papercheck=bool(body.get("papercheck")))
             rel = f"/files/{name}"
             c = res["counts"]
             kpis = [["总检结论", res["verdict"]], ["等级", res["grade"]],
@@ -1353,6 +1357,9 @@ class Handler(BaseHTTPRequestHandler):
             na = res.get("numbers_audit")
             if na:
                 kpis.append(["数字溯源等级", f"{na['grade']}（可溯源率 {na['rate']:.1%}）"])
+            pc = res.get("papercheck")
+            if pc:
+                kpis.append(["反向核查", f"{pc['grade']}（{pc['score']} 分，高 {pc['counts']['高']}）"])
             files = res.get("files") or {}
             self._json({"ok": bool(res["ok"]), "name": name, "verdict": res["verdict"], "grade": res["grade"],
                         "kpis": kpis,
