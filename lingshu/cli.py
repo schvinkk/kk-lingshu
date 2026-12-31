@@ -1369,6 +1369,14 @@ def build_parser() -> argparse.ArgumentParser:
     ck.add_argument("--json", action="store_true")
     ck.set_defaults(func=cmd_checkup)
 
+    # --- papercheck：论文反向核查（内部一致性审计） ---
+    pc = sub.add_parser("papercheck", help="论文反向核查：对 .docx/.pdf/.md/.txt 做样本量/统计/关联规则/拓扑/术语等 14 类确定性自洽审计")
+    pc.add_argument("paper", help="待核查论文（.docx/.pdf/.md/.txt）")
+    pc.add_argument("--out", default=None, help="输出目录（默认 论文同目录/反向核查_<文件名>）")
+    pc.add_argument("--no-docx", action="store_true", help="不生成 Word 版报告")
+    pc.add_argument("--json", action="store_true")
+    pc.set_defaults(func=cmd_papercheck)
+
     sub.add_parser("doctor", help="检查网络与依赖").set_defaults(func=cmd_doctor)
     return ap
 
@@ -1420,6 +1428,27 @@ def cmd_checkup(args) -> int:
     print(f"报告: {files.get('html') or files.get('md')}")
     print(f"清单: {files.get('xlsx')}")
     return 0 if res["ok"] else 2
+
+
+def cmd_papercheck(args) -> int:
+    from .papercheck import run_papercheck
+
+    res = run_papercheck(args.paper, out_dir=getattr(args, "out", None), docx=not getattr(args, "no_docx", False))
+    if getattr(args, "json", False):
+        print(json.dumps({k: res[k] for k in ("score", "grade", "verdict", "counts", "files")}, ensure_ascii=False))
+        return 0
+    c = res["counts"]
+    print(f"\n{APP_NAME} · 论文反向核查（papercheck）")
+    print(f"论文: {res['paper_name']}（{res['chars']} 字 / {res['n_tables']} 张表）")
+    print(f"综合评分: {res['score']} / 100（等级 {res['grade']}）")
+    print(f"问题: 高 {c['高']} / 中 {c['中']} / 低 {c['低']}｜{res['verdict']}")
+    for i, f in enumerate(res["findings"][:12], 1):
+        print(f"  {i}. [{f['level']}] {f['rule']} · {f['title']}")
+    if len(res["findings"]) > 12:
+        print(f"  … 其余 {len(res['findings']) - 12} 条见报告")
+    print(f"报告: {res['files'].get('html')}")
+    print(f"明细: {res['files'].get('csv')}")
+    return 0
 
 
 def cmd_refs(args) -> int:
