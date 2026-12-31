@@ -2,6 +2,25 @@
 
 本文件记录灵素每个公开版本的变化。版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## v0.32.0 — 2026-12-31
+
+**主题：项目自检加固——把上两个新模块接进本地界面（⑩ 论文反向核查、⑪ 开放获取），补齐可选依赖声明与体检提示。**
+
+### 自检发现并已修复
+
+- **UI 缺入口**：`lingshu ui` 仍是 9 页签，`papercheck` / `oa` 只能敲命令 → 新增
+  - **⑩ 论文反向核查**（`tabPAPERCHECK` / `panelPAPERCHECK` / `runPapercheck()`）：选论文文件（.docx/.pdf/.md/.txt）→ `/api/papercheck`（`_handle_papercheck`）→ 内嵌 HTML 报告、评分/等级/高中低 KPI，可下载 Word 报告与明细 CSV；文件写 `<OUT_ROOT>/papercheck_<时间戳>/论文<ext>`
+  - **⑪ 开放获取**（`tabOA` / `panelOA` / `runOa()`）：参考文献文件或每行一个 DOI → `/api/oa`（`_handle_oa`）→ 内嵌 OA 报告，KPI 显示文献数/合法免费全文/未发现/未匹配与失败，可下载清单 CSV
+  - `showTab` 映射与高亮、顶部副标题、README「11 个页签」、使用说明同步
+- **依赖声明缺口**：`papercheck` 读 PDF 需要 `pdfplumber` 但 pyproject 未声明 → 新增可选依赖 `lingshu[pdf] = ["pdfplumber>=0.9"]`
+- **体检未提示可选依赖**：`lingshu doctor` 新增 `python-docx`、`pdfplumber` 两行（缺失记 WARN 并给安装命令；退出码仍只在网络/环境 FAIL 时为 2）
+- **文案同步**：`lingshu --help` 描述加入「论文反向核查 · 开放获取」；CITATION/CHANGELOG/版本号 0.32.0
+
+### 测试
+
+- `tests/test_v32_ui_selfcheck.py` 4 项（两页签源码断言、`_handle_papercheck` 正常/缺文件/坏扩展名、`_handle_oa` 正常/缺输入/坏扩展名、doctor 可选依赖）
+- 自检脚本：CLI 17 个子命令、README 提到的命令全部存在、文档内链 0 失效、真实姓名/单位隐私扫描 0 命中
+
 ## v0.31.0 — 2026-12-31
 
 **主题：新增 `lingshu oa` 开放获取（OA）全文定位——OpenAlex + Europe PMC 双公开源，直接告诉研究者哪篇文献有合法免费全文、在哪里。**

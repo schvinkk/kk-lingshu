@@ -83,7 +83,7 @@ _PAGE = r"""<!doctype html>
 </style></head>
 <body><div class="wrap">
 <h1>灵素 Lingshu</h1>
-<div class="sub">开源中药科研引擎 · 网络药理学 / 处方分析 / 药用植物 / 原创性自检 / 中医诊疗审计 / 民族医药 / 参考文献核验 / 投稿前总检 · 本地运行，数据不出本机</div>
+<div class="sub">开源中药科研引擎 · 网络药理学 / 处方分析 / 药用植物 / 原创性自检 / 中医诊疗审计 / 民族医药 / 参考文献核验 / 投稿前总检 / 论文反向核查 / 开放获取 · 本地运行，数据不出本机</div>
 
 <div class="tabs">
   <button class="tab on" id="tabNP" onclick="showTab('np')">① 网络药理学</button>
@@ -95,6 +95,8 @@ _PAGE = r"""<!doctype html>
   <button class="tab" id="tabETHNIC" onclick="showTab('ethnic')">⑦ 民族医药</button>
   <button class="tab" id="tabREFS" onclick="showTab('refs')">⑧ 参考文献核验</button>
   <button class="tab" id="tabCHECKUP" onclick="showTab('checkup')">⑨ 投稿前总检</button>
+  <button class="tab" id="tabPAPERCHECK" onclick="showTab('papercheck')">⑩ 论文反向核查</button>
+  <button class="tab" id="tabOA" onclick="showTab('oa')">⑪ 开放获取</button>
 </div>
 
 <!-- ============ 网络药理学 ============ -->
@@ -420,10 +422,46 @@ F01,白术"></textarea>
 </div>
 </div>
 
+<!-- ============ 论文反向核查 ============ -->
+<div id="panelPAPERCHECK" style="display:none">
+<div class="card">
+  <div>
+    <label>待核查论文（.docx / .pdf / .md / .txt）</label>
+    <input type="file" id="pcFile" accept=".docx,.pdf,.md,.txt" onchange="readPcFile(this)">
+    <div class="hint">14 类确定性规则：拓扑平均度、阈值矛盾、度值等差、样本量口径、增长率/改善率、配对 t、关联规则、表格合计、频数×百分比、高频药累计下限、方差分析 F 值、时间线、中药名错别字、成分数口径。表格级规则请给 .docx；全文不上传云端，只在本机处理。</div>
+  </div>
+  <div style="margin-top:14px">
+    <button id="btnPapercheck" onclick="runPapercheck()">运行反向核查</button>
+    <span id="pcState" class="sub"></span>
+  </div>
+</div>
+</div>
+
+<!-- ============ 开放获取（OA） ============ -->
+<div id="panelOA" style="display:none">
+<div class="card">
+  <div class="grid">
+    <div>
+      <label>参考文献文件（可选，.bib/.ris/.md/.txt/.csv）</label>
+      <input type="file" id="oaFile" accept=".bib,.ris,.md,.txt,.csv" onchange="readOaFile(this)">
+    </div>
+    <div>
+      <label>或直接输入 DOI（每行一个）</label>
+      <textarea id="oaDois" rows="3" placeholder="10.1038/nature12373&#10;10.1016/j.phymed.2017.08.012"></textarea>
+    </div>
+  </div>
+  <div style="margin-top:14px">
+    <button id="btnOa" onclick="runOa()">查询免费全文</button>
+    <span id="oaState" class="sub"></span>
+  </div>
+  <div class="hint" style="margin-top:10px">只查 OpenAlex + Europe PMC 公开接口返回的合法免费全文（金色/绿色/混合 OA），不绕过付费墙、不下载盗版；查不到写「未发现免费全文」。需要联网。</div>
+</div>
+</div>
+
 <script>
 let rxFileB64 = null, rxFileName = null;
 function showTab(which){
-  const map = {np: 'panelNP', rx: 'panelRX', dock: 'panelDOCK', flora: 'panelFLORA', orig: 'panelORIG', clinic: 'panelCLINIC', ethnic: 'panelETHNIC', refs: 'panelREFS', checkup: 'panelCHECKUP'};
+  const map = {np: 'panelNP', rx: 'panelRX', dock: 'panelDOCK', flora: 'panelFLORA', orig: 'panelORIG', clinic: 'panelCLINIC', ethnic: 'panelETHNIC', refs: 'panelREFS', checkup: 'panelCHECKUP', papercheck: 'panelPAPERCHECK', oa: 'panelOA'};
   for(const k in map){ document.getElementById(map[k]).style.display = (k === which) ? '' : 'none'; }
   document.getElementById('tabNP').classList.toggle('on', which === 'np');
   document.getElementById('tabRX').classList.toggle('on', which === 'rx');
@@ -434,6 +472,8 @@ function showTab(which){
   document.getElementById('tabETHNIC').classList.toggle('on', which === 'ethnic');
   document.getElementById('tabREFS').classList.toggle('on', which === 'refs');
   document.getElementById('tabCHECKUP').classList.toggle('on', which === 'checkup');
+  document.getElementById('tabPAPERCHECK').classList.toggle('on', which === 'papercheck');
+  document.getElementById('tabOA').classList.toggle('on', which === 'oa');
 }
 function esc(s){ return String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
 function kpi(el, items){
@@ -682,6 +722,63 @@ async function runRefsCheck(){
   }catch(e){ document.getElementById('resultErr').textContent = String(e); st.textContent=''; }
   btn.disabled = false;
 }
+const pcState = {file: null}, oaState = {file: null};
+function readPcFile(input){
+  const f = input.files && input.files[0]; if(!f){ pcState.file = null; return; }
+  const r = new FileReader(); r.onload = () => { pcState.file = {b64: String(r.result), name: f.name}; }; r.readAsDataURL(f);
+}
+function readOaFile(input){
+  const f = input.files && input.files[0]; if(!f){ oaState.file = null; return; }
+  const r = new FileReader(); r.onload = () => { oaState.file = {b64: String(r.result), name: f.name}; }; r.readAsDataURL(f);
+}
+async function runPapercheck(){
+  const btn = document.getElementById('btnPapercheck'), st = document.getElementById('pcState');
+  if(!pcState.file){ st.textContent = '请先选择论文文件（.docx/.pdf/.md/.txt）'; return; }
+  btn.disabled = true; st.innerHTML = '<span class="spin"></span>正在反向核查论文…';
+  document.getElementById('resultErr').textContent = '';
+  document.getElementById('resultCard').style.display = '';
+  try{
+    const res = await postJSON('/api/papercheck', {file_base64: pcState.file.b64, filename: pcState.file.name});
+    if(!res.ok){ document.getElementById('resultErr').textContent = res.error || '核查失败'; btn.disabled=false; st.textContent=''; return; }
+    document.getElementById('resultTitle').textContent = '论文反向核查 · 等级 ' + res.grade + '（' + res.score + ' 分）';
+    kpi(document.getElementById('kpis'), res.kpis || []);
+    document.getElementById('reportFrame').src = res.report_url;
+    document.getElementById('reportFrame').style.display = '';
+    let links = `<a href="${res.report_url}" target="_blank"><button class="ghost">新窗口打开报告</button></a>`;
+    if(res.docx_url) links += ` <a href="${res.docx_url}" target="_blank"><button class="ghost">下载 Word 报告</button></a>`;
+    if(res.csv_url) links += ` <a href="${res.csv_url}" target="_blank"><button class="ghost">下载明细 CSV</button></a>`;
+    links += `<div class="sub" style="margin-top:10px">${esc(res.disclaimer || '')}</div>`;
+    document.getElementById('resultLinks').innerHTML = links;
+    st.textContent = '完成 ✓';
+  }catch(e){ document.getElementById('resultErr').textContent = String(e); st.textContent=''; }
+  btn.disabled = false;
+}
+async function runOa(){
+  const btn = document.getElementById('btnOa'), st = document.getElementById('oaState');
+  const dois = document.getElementById('oaDois').value.split(/[\s,;，；]+/).map(x => x.trim()).filter(Boolean);
+  if(!oaState.file && !dois.length){ st.textContent = '请选择参考文献文件，或输入至少一个 DOI'; return; }
+  btn.disabled = true; st.innerHTML = '<span class="spin"></span>正在查询 OpenAlex / Europe PMC…';
+  document.getElementById('resultErr').textContent = '';
+  document.getElementById('resultCard').style.display = '';
+  try{
+    const res = await postJSON('/api/oa', {
+      file_base64: oaState.file ? oaState.file.b64 : null,
+      filename: oaState.file ? oaState.file.name : null,
+      dois: dois
+    });
+    if(!res.ok){ document.getElementById('resultErr').textContent = res.error || '查询失败'; btn.disabled=false; st.textContent=''; return; }
+    document.getElementById('resultTitle').textContent = '开放获取全文定位';
+    kpi(document.getElementById('kpis'), res.kpis || []);
+    document.getElementById('reportFrame').src = res.report_url;
+    document.getElementById('reportFrame').style.display = '';
+    let links = `<a href="${res.report_url}" target="_blank"><button class="ghost">新窗口打开报告</button></a>`;
+    if(res.csv_url) links += ` <a href="${res.csv_url}" target="_blank"><button class="ghost">下载清单 CSV</button></a>`;
+    links += `<div class="sub" style="margin-top:10px">${esc(res.disclaimer || '')}</div>`;
+    document.getElementById('resultLinks').innerHTML = links;
+    st.textContent = '完成 ✓';
+  }catch(e){ document.getElementById('resultErr').textContent = String(e); st.textContent=''; }
+  btn.disabled = false;
+}
 async function runCheckup(){
   const btn = document.getElementById('btnCheckup'), st = document.getElementById('ckState');
   const manu = document.getElementById('ckManu').value.trim();
@@ -889,6 +986,10 @@ class Handler(BaseHTTPRequestHandler):
             self._handle_refs(self._read_json())
         elif parsed.path == "/api/checkup":
             self._handle_checkup(self._read_json())
+        elif parsed.path == "/api/papercheck":
+            self._handle_papercheck(self._read_json())
+        elif parsed.path == "/api/oa":
+            self._handle_oa(self._read_json())
         elif parsed.path == "/api/dock-analyze":
             self._handle_dock_analyze(self._read_json())
         else:
@@ -1259,6 +1360,77 @@ class Handler(BaseHTTPRequestHandler):
                         "docx_url": f"{rel}/{Path(files['docx']).name}" if files.get("docx") else None,
                         "xlsx_url": f"{rel}/{Path(files['xlsx']).name}" if files.get("xlsx") else None,
                         "disclaimer": "总检只汇总已有核验结果，不修改素材包、不替代导师/审稿人；有阻断项（FAIL）必须处理后重新总检。"})
+        except Exception as e:
+            self._json({"ok": False, "error": f"{type(e).__name__}: {e}"})
+
+    def _handle_papercheck(self, body: dict):
+        import base64 as _b64
+        from .papercheck import run_papercheck
+        try:
+            b64 = body.get("file_base64")
+            fname = str(body.get("filename") or "论文.md")
+            if not b64:
+                self._json({"ok": False, "error": "请先选择论文文件（.docx/.pdf/.md/.txt）"})
+                return
+            ext = Path(fname).suffix.lower()
+            if ext not in (".docx", ".pdf", ".md", ".txt"):
+                self._json({"ok": False, "error": f"暂不支持的论文格式：{ext}（支持 .docx/.pdf/.md/.txt）"})
+                return
+            name = f"papercheck_{time.strftime('%Y%m%d_%H%M%S')}"
+            out = OUT_ROOT / name
+            out.mkdir(parents=True, exist_ok=True)
+            sp = out / f"论文{ext}"
+            sp.write_bytes(_b64.b64decode(str(b64).split(",")[-1]))
+            res = run_papercheck(sp, out_dir=out, docx=True)
+            rel = f"/files/{name}"
+            c = res["counts"]
+            files = res.get("files") or {}
+            kpis = [["综合评分", f"{res['score']} / 100"], ["等级", res["grade"]],
+                    ["高 / 中 / 低", f"{c['高']} / {c['中']} / {c['低']}"],
+                    ["字数 / 表格", f"{res['chars']} / {res['n_tables']}"]]
+            self._json({"ok": True, "name": name, "grade": res["grade"], "score": res["score"],
+                        "kpis": kpis,
+                        "report_url": f"{rel}/{Path(files['html']).name}",
+                        "docx_url": f"{rel}/{Path(files['docx']).name}" if files.get("docx") else None,
+                        "csv_url": f"{rel}/{Path(files['csv']).name}" if files.get("csv") else None,
+                        "disclaimer": "只做论文内部一致性复核，不接触原始数据、不直接定性造假；每条附算式与原文证据，最终以原始记录与导师/编辑部审核为准。PDF 仅文本级规则。"})
+        except Exception as e:
+            self._json({"ok": False, "error": f"{type(e).__name__}: {e}"})
+
+    def _handle_oa(self, body: dict):
+        import base64 as _b64
+        from .oa import run_oa
+        try:
+            b64 = body.get("file_base64")
+            fname = str(body.get("filename") or "")
+            dois = body.get("dois") or []
+            if isinstance(dois, str):
+                dois = [x.strip() for x in dois.replace("\n", " ").replace(",", " ").split() if x.strip()]
+            dois = [str(x).strip() for x in dois if str(x).strip()]
+            if not b64 and not dois:
+                self._json({"ok": False, "error": "请选择参考文献文件，或输入至少一个 DOI"})
+                return
+            name = f"oa_{time.strftime('%Y%m%d_%H%M%S')}"
+            out = OUT_ROOT / name
+            out.mkdir(parents=True, exist_ok=True)
+            rp = None
+            if b64:
+                ext = Path(fname).suffix.lower()
+                if ext not in (".bib", ".ris", ".md", ".txt", ".csv"):
+                    self._json({"ok": False, "error": f"暂不支持的参考文献文件类型：{ext}（支持 .bib/.ris/.md/.txt/.csv）"})
+                    return
+                rp = out / f"参考文献{ext}"
+                rp.write_bytes(_b64.b64decode(str(b64).split(",")[-1]))
+            res = run_oa(rp, dois=dois, out_dir=out)
+            rel = f"/files/{name}"
+            s = res["summary"]
+            files = res.get("files") or {}
+            kpis = [["文献数", str(s["n_refs"])], ["合法免费全文", str(s["n_oa"])],
+                    ["未发现免费全文", str(s["n_closed"])], ["未匹配 / 失败", f"{s['n_not_matched']} / {s['n_error']}"]]
+            self._json({"ok": True, "name": name, "kpis": kpis,
+                        "report_url": f"{rel}/{Path(files['html']).name}",
+                        "csv_url": f"{rel}/{Path(files['csv']).name}" if files.get("csv") else None,
+                        "disclaimer": "只输出 OpenAlex / Europe PMC 公开返回的合法免费全文链接；不绕过付费墙、不下载或托管论文；查不到写「未发现免费全文」并给正规获取建议。"})
         except Exception as e:
             self._json({"ok": False, "error": f"{type(e).__name__}: {e}"})
 
