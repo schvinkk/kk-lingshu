@@ -12,6 +12,7 @@
 4. 原创性自检（`lingshu orig`）：风格风险分（8 个可解释写作特征）+ 本地 n-gram 查重自查 + 改写建议 + 守恒校验过的修订稿；**不是官方检测器，不得把分数说成官方 AI 率/查重率**
 5. 中医诊疗逻辑分析（`lingshu clinic`）：证候判定依据审计 / 方证术语匹配 / 体质—证候统计关联 / 疗效统计审计——**确定性计算、无 AI 辨证**；AI 写的解读先过 `lingshu clinic guard`
 6. 民族医药（`lingshu ethnic`）：藏医/蒙医/维医/傣医数据契约门禁 → 体系内子图谱 → 三名锚定 → 跨体系映射（带依据与置信度）→ 体系内方剂分析；**映射不等于等价、低置信度/analogous 不入下游、不把民族医术语默认译为中医、不做中医式君臣佐使、不编造标准号与典籍页码**；AI 写的解读先过 `lingshu ethnic guard`
+7. 参考文献核验（`lingshu refs`）：BibTeX/RIS/编号文本/Word/表格参考文献 → Crossref/DOI 逐条核验 + 正文 `[n]` 引用核对；**只核验、不补写、不生成文献**；`not_found` 不等于不存在（中文文献提示去 CNKI/万方），`network_error`/`not_checked_offline` 不算通过
 
 代码规模小、无框架依赖，`pyproject.toml` 即可安装。**不要引入 Django/FastAPI 之类的服务框架**，这个工具是 CLI 优先。
 
@@ -77,6 +78,8 @@ lingshu clinic run --cases 病例.xlsx --out clinic_out --json   # 四条确定�
 lingshu ethnic init --project /tmp/ethnic && lingshu ethnic check --data 民族医记录.xlsx
 lingshu ethnic run --data 民族医记录.xlsx --system tibetan --tcm-comparison --out ethnic_out --json
 lingshu ethnic guard --text 解读.txt --log audit.jsonl
+lingshu refs check --refs 参考文献.bib --text 正文.docx --out refs_out   # Crossref 核验 + 引用编号核对
+lingshu refs check --refs 参考文献.md --offline                       # 离线：仅结构检查
 ```
 
 ## 环境坑（踩过的）

@@ -2,6 +2,32 @@
 
 本文件记录灵素每个公开版本的变化。版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## v0.25.0 — 2026-12-31
+
+**主题：新增 `refs` 参考文献核验模块——解析 BibTeX / RIS / 编号文本 / Word / 表格参考文献，逐条对 Crossref 与 DOI 核验并核对正文 `[n]` 引用编号。只核验、不补写、不生成文献。**
+
+回答的是："投稿前怎么确认参考文献真实存在、DOI 没写错、正文引用编号对得上，而不是让 AI 编？"
+答案：每条都对 Crossref 公开记录查一遍（有 DOI 先按 DOI 查，无 DOI 用 `query.bibliographic` 每次只取 5 条候选），把判定、相似度、命中记录写成可复核的表格。
+
+### 新增
+
+- **`lingshu refs` 模块**（`lingshu/refs/`：`parse.py` / `verify.py` / `pipeline.py` / `report.py` / `cli.py`）
+  - **解析**：`.bib` / `.ris` / `.md` / `.txt`（`[1]`、`1.`、`1、` 等编号行，GB/T 7714 风格拆出作者—标题—期刊—年）/ `.docx` / `.csv` / `.xlsx`；DOI 抽取允许括号（`10.1016/S1875-5364(13)60037-0`）并去掉尾部标点与不配对括号
+  - **核验判定**（`VERIFY_RULES`）：`verified`（标题相似度 ≥ 0.85 且年份一致）、`probable`（0.70–0.85 或年份差 > 1 年）、`mismatch`（DOI 指向的标题不符）、`doi_not_found`（DOI 404；标题命中时提示正确 DOI「疑似写错」）、`not_found`、`missing_title`、`network_error`、`not_checked_offline`；无 DOI 但命中时记录 Crossref 的 DOI 建议补上
+  - **结构检查**（不联网也做）：`MISSING_TITLE`、`MISSING_YEAR`、`MISSING_DOI`、`MISSING_FIELD`、`DUPLICATE_DOI`、`DUPLICATE_TITLE`、`CJK_REF`（中文文献提示去 CNKI/万方/维普核对）
+  - **文内引用核对**（`--text`）：抽取 `[n]`、`[n,m]`、`[n-m]`，输出 `cited_not_listed`（引了但表里没有）与 `listed_not_cited`
+  - **CLI**：`lingshu refs check --refs 文件 [--text 正文] [--offline] [--mailto 邮箱] [--rows 5] [--pause 0.4] [--limit N] [--out 目录] [--json]`；`lingshu refs export-bib --refs 文件 --out x.bib`（只转录已有字段）
+  - **产物**：`refs报告.html/.md/.docx`（7 节含圆桌评审）、`refs结果.xlsx`（总览/逐条核验/结构问题/文内引用核对/判定口径）、`refs_manifest.json`
+- **示例**：`examples/refs/示例_参考文献.bib`（4 条：2 条真实可核验、1 条 DOI 写错、1 条虚构）、`示例_参考文献_编号.md`（5 条编号式）、`示例_正文.md`（含 `[1-2]`、`[4]`、越界 `[9]`）
+- **文档**：`docs/参考文献核验.md`（格式、判定口径、命令、局限、实测、圆桌评审、AI 红线）
+- **测试**：`tests/test_refs.py` 26 项（解析各格式、DOI 括号、mock 联网判定全覆盖、离线零网络调用、结构检查、文内引用、报告文件与 5 个工作表、CLI）
+
+### 自测中发现并修复
+
+- 编号文本参考文献此前只存整行原文、未拆字段，导致全部判 `missing_title` → 新增 GB/T 7714 风格字段解析（作者—标题[J]—期刊—年份）
+- DOI 正则把 `10.1016/S1875-5364(13)60037-0` 在 `)` 处截断，合法 DOI 被判「查无此号」→ 允许括号并只去除不配对的尾部闭括号
+- 无逗号年份的条目把「2014. doi:…」误当期刊名 → 期刊字段以年份或 doi 开头时置空
+
 ## v0.24.1 — 2026-12-31
 
 **主题：清理残留的旧版单模块简介，统一为多模块表述。**

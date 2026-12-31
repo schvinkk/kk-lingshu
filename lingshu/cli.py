@@ -816,7 +816,7 @@ def cmd_doctor(args) -> int:
 def build_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(
         prog="lingshu",
-        description=f"{APP_NAME}（{APP_CN}）— 开源中药科研引擎：网络药理学 · 处方分析 · 药用植物 · 原创性自检 · 中医诊疗逻辑 · 民族医药",
+        description=f"{APP_NAME}（{APP_CN}）— 开源中药科研引擎：网络药理学 · 处方分析 · 药用植物 · 原创性自检 · 中医诊疗逻辑 · 民族医药 · 参考文献核验",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="""常用示例：
   lingshu np demo --disease "diabetic nephropathy" --out ./out
@@ -1320,6 +1320,27 @@ def build_parser() -> argparse.ArgumentParser:
     etc_lib.add_argument("--json", action="store_true")
     etc_lib.set_defaults(func=cmd_ethnic)
 
+    # --- refs：参考文献核验 ---
+    rf = sub.add_parser("refs", help="参考文献核验：解析 bib/ris/md/docx/csv/xlsx → Crossref 核验（DOI/标题/年份）→ 报告")
+    rf_sub = rf.add_subparsers(dest="refs_cmd", required=True)
+
+    rf_chk = rf_sub.add_parser("check", help="逐条核验参考文献并出报告（refs报告.html/.md/.docx + refs结果.xlsx）")
+    rf_chk.add_argument("--refs", required=True, help="参考文献文件（.bib/.ris/.md/.txt/.docx/.csv/.xlsx）")
+    rf_chk.add_argument("--text", default=None, help="正文文件（.md/.txt/.docx），核对 [n] 引用编号")
+    rf_chk.add_argument("--mailto", default="", help="联系邮箱（Crossref polite pool，可选）")
+    rf_chk.add_argument("--rows", type=int, default=5, help="每次检索返回候选数（默认 5）")
+    rf_chk.add_argument("--offline", action="store_true", help="离线：只做结构检查，不联网")
+    rf_chk.add_argument("--pause", type=float, default=0.4, help="请求间隔秒数（默认 0.4）")
+    rf_chk.add_argument("--limit", type=int, default=None, help="最多联网核验前 N 条")
+    rf_chk.add_argument("--out", default=None, help="输出目录（默认 refs_out/）")
+    rf_chk.add_argument("--json", action="store_true")
+    rf_chk.set_defaults(func=cmd_refs)
+
+    rf_bib = rf_sub.add_parser("export-bib", help="把解析到的参考文献导出为 BibTeX（只转录已有字段，不补全）")
+    rf_bib.add_argument("--refs", required=True)
+    rf_bib.add_argument("--out", default=None)
+    rf_bib.set_defaults(func=cmd_refs)
+
     sub.add_parser("doctor", help="检查网络与依赖").set_defaults(func=cmd_doctor)
     return ap
 
@@ -1348,6 +1369,13 @@ def cmd_ethnic(args) -> int:
     from .ethnic_medicine import cli as ec
     return {"init": ec.cmd_init, "check": ec.cmd_check, "run": ec.cmd_run,
             "guard": ec.cmd_guard, "lib": ec.cmd_lib}[args.ethnic_cmd](args)
+
+
+def cmd_refs(args) -> int:
+    from .refs import cli as rc
+    if args.refs_cmd == "export-bib":
+        return rc.cmd_export_bib(args)
+    return rc.cmd_check(args)
 
 
 def main(argv=None) -> int:
