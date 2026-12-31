@@ -2,6 +2,22 @@
 
 本文件记录灵素每个公开版本的变化。版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## v0.26.0 — 2026-12-31
+
+**主题：把 `refs` 参考文献核验接入 `manuscript` 论文素材包与 `study` 一键工作流，形成「数据 + 大纲/思路 + 参考文献 → 可复核产出」的完整链路。**
+
+### 新增
+
+- **`lingshu manuscript` 新增 `--refs` / `--refs-text` / `--refs-offline`**：在生成论文素材包的同时对作者提供的参考文献做 Crossref 核验与文内 `[n]` 引用编号核对；产物写到 `<素材包>/refs/`（`refs报告.html/.md/.docx`、`refs结果.xlsx`、`refs_manifest.json`）；素材包与写作工作包新增「8 参考文献核验（作者提供的参考文献）」章节：总条数、各判定计数、文内引用差集、需作者处理条目、局限提示；`文献核验清单.csv` 在内置方法学引用 R01… 之后追加用户文献行 U01…（状态列 `status_cn [status]`，备注列含结构问题与 Crossref 命中 DOI）；`manifest.json` 与 `--json` 输出新增 `refs_summary` / `refs_dir`
+- **`lingshu study` 新增 `--refs` / `--refs-text` / `--refs-offline`**（`run_study` 签名增加 `refs` / `refs_text` / `refs_offline` 并透传给 `build_manuscript`；`ms_info` 增加 `refs_summary` / `refs_dir`；结果 manifest 记录 `refs`）
+- **文档**：`docs/参考文献核验.md` 新增「接入论文素材包与一键工作流」；README、使用说明、AI 协作指南同步
+- **测试**：`tests/test_v26_manuscript_refs.py` 3 项（离线集成：第 8 章/产物齐全/U01…U04 追加/manifest 记录；未提供 refs 时不产生 refs 章节与目录；study 签名与 CLI 参数暴露）
+
+### 实测
+
+- 联网 `lingshu manuscript --rx rx_demo --refs examples/refs/示例_参考文献.bib --refs-text examples/refs/示例_正文.md --json`：`verified 2 / doi_not_found 1 / not_found 1`；素材包第 8 章列出「文内引用编号：正文引用 4 处；引用了但文献表里没有：[9]；表中有但正文未引：[3]」与「需作者处理：[3] DOI 查无此号（疑似写错）；[4] 未检索到」；docx/html/xlsx 报告齐全
+- 离线模式：4 条全部 `not_checked_offline`，素材包写「未核验 4」
+
 ## v0.25.0 — 2026-12-31
 
 **主题：新增 `refs` 参考文献核验模块——解析 BibTeX / RIS / 编号文本 / Word / 表格参考文献，逐条对 Crossref 与 DOI 核验并核对正文 `[n]` 引用编号。只核验、不补写、不生成文献。**

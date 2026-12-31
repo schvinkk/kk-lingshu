@@ -337,7 +337,7 @@ lingshu study --rx-input ./处方.xlsx --herbs-from-rx 1 --disease "insomnia" \
 
 ## 10. 参考文献核验（`refs`）的协作要点
 
-1. 用户给出参考文献（BibTeX / RIS / 编号列表 / Word / Excel）时，先 `lingshu refs check --refs <文件> --text <正文> --out refs_out --json`；
+1. 用户给出参考文献（BibTeX / RIS / 编号列表 / Word / Excel）时，先 `lingshu refs check --refs <文件> --text <正文> --out refs_out --json`；在跑论文素材包/一键工作时直接带 `--refs <文件> --refs-text <正文> --refs-offline`，核验结果会写进素材包第 8 章与 `文献核验清单.csv`（U01… 行）；
 2. 把 `mismatch`、`doi_not_found`、`not_found`、`missing_title`、`network_error`、`cited_not_listed` 原文反馈给作者，**不得自己补写作者/年份/期刊/DOI，也不得把 `not_found` 说成「不存在」**（中文文献请作者到 CNKI/万方/维普核对）；
 3. `suggested_doi` 只是 Crossref 命中记录的转录，必须让作者核对原文后再改；
 4. 离线环境用 `--offline` 只做结构检查，并在交付说明里写明「未联网核验」；

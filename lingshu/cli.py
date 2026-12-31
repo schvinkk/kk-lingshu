@@ -266,6 +266,9 @@ def cmd_manuscript(args) -> int:
             outline=getattr(args, "outline", None),
             examples=getattr(args, "examples", None),
             target_journal=getattr(args, "target_journal", None),
+            refs=getattr(args, "refs", None),
+            refs_text=getattr(args, "refs_text", None),
+            refs_offline=bool(getattr(args, "refs_offline", False)),
         )
     except (ValueError, FileNotFoundError) as exc:
         print(f"[错误] {exc}", file=sys.stderr)
@@ -286,6 +289,8 @@ def cmd_manuscript(args) -> int:
             "claim_map_template_csv": str(res["claim_map_template_csv"]),
             "n_facts": res["n_facts"],
             "n_materials": res["n_materials"],
+            "refs_summary": res.get("refs_summary"),
+            "refs_dir": str(res["refs_dir"]) if res.get("refs_dir") else None,
         }
         print(json.dumps(payload, ensure_ascii=False))
         return 0
@@ -301,6 +306,10 @@ def cmd_manuscript(args) -> int:
     print(f"材料登记 : {res['materials_csv']}（{res['n_materials']} 份）")
     print(f"文献核验 : {res['references_check_csv']}")
     print(f"对照表模板: {res['claim_map_template_csv']}")
+    if res.get("refs_summary"):
+        rs = res["refs_summary"]["counts"]
+        print(f"参考文献核验: {res['refs_dir']}（已核实 {rs['verified']} / 疑似吻合 {rs['probable']} / DOI 不符 {rs['mismatch']} / "
+              f"DOI 查无此号 {rs['doi_not_found']} / 未检索到 {rs['not_found']} / 未核验 {rs['not_checked_offline'] + rs['network_error']}）")
     print(f"说明     : 方法/结果数字均取自运行 manifest 与 tables；写作时每个数字须引用事实台账 fact_id，不得编造文献。")
     return 0
 
@@ -337,6 +346,9 @@ def cmd_study(args) -> int:
             outline=args.outline,
             examples=args.examples,
             target_journal=args.target_journal,
+            refs=getattr(args, "refs", None),
+            refs_text=getattr(args, "refs_text", None),
+            refs_offline=bool(getattr(args, "refs_offline", False)),
             normalize_processing=args.normalize_processing,
             normalize_terms=args.normalize_terms,
             liang_grams=args.liang_grams,
@@ -839,6 +851,9 @@ def build_parser() -> argparse.ArgumentParser:
     ms.add_argument("--outline", default=None, help="作者论文大纲/思路文件（md/txt/docx/pdf）")
     ms.add_argument("--examples", nargs="+", default=None, help="参考例文（可多个；md/txt/docx/pdf；只抽取结构，不复制原文）")
     ms.add_argument("--target-journal", default=None, help="目标期刊/写作要求（可选）")
+    ms.add_argument("--refs", default=None, help="作者提供的参考文献（.bib/.ris/.md/.txt/.docx/.csv/.xlsx），随素材包做 Crossref 核验")
+    ms.add_argument("--refs-text", default=None, help="正文/初稿文件（.md/.txt/.docx），核对 [n] 引用编号")
+    ms.add_argument("--refs-offline", action="store_true", help="参考文献核验只做结构检查，不联网")
     ms.add_argument("--json", action="store_true")
     ms.set_defaults(func=cmd_manuscript)
 
@@ -1068,6 +1083,9 @@ def build_parser() -> argparse.ArgumentParser:
     st.add_argument("--outline", default=None, help="作者论文大纲/思路文件（传入论文素材包与写作工作包）")
     st.add_argument("--examples", nargs="+", default=None, help="参考例文（可多个；只抽取结构，不复制原文）")
     st.add_argument("--target-journal", default=None, help="目标期刊/写作要求（可选）")
+    st.add_argument("--refs", default=None, help="作者提供的参考文献（随论文素材包做 Crossref 核验）")
+    st.add_argument("--refs-text", default=None, help="正文/初稿文件，核对 [n] 引用编号")
+    st.add_argument("--refs-offline", action="store_true", help="参考文献核验只做结构检查，不联网")
     st.add_argument("--normalize-processing", action="store_true", help="处方分析时归一炮制名（炙甘草→甘草 等）")
     st.add_argument("--normalize-terms", action="store_true",
                     help="处方分析前做术语规范化+剂量换算+禁忌拦截（阻断方剂自动排除）")

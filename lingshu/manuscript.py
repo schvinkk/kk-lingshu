@@ -538,6 +538,9 @@ def build_manuscript(
     author: Optional[str] = None,
     outline: Optional[str | Path] = None,
     examples: Optional[Sequence[str | Path]] = None,
+    refs: Optional[str | Path] = None,
+    refs_text: Optional[str | Path] = None,
+    refs_offline: bool = False,
     target_journal: Optional[str] = None,
 ) -> Dict:
     np_dir = Path(np_dir) if np_dir else None
@@ -622,6 +625,28 @@ def build_manuscript(
     for i, k in enumerate(dict.fromkeys(used_keys), start=1):
         d.p(f"[{i}] {ref_by_key[k]['gb']}")
 
+    # -------- 参考文献核验（作者提供的参考文献；可选） --------
+    refs_run = None
+    refs_files: Dict[str, str] = {}
+    if refs:
+        from .refs.pipeline import run_refs
+        from .refs.report import save_all as refs_save_all
+        refs_run = run_refs(refs, text_path=refs_text, offline=refs_offline)
+        refs_files = refs_save_all(refs_run, Path(out_dir) / "refs")
+        s = refs_run["summary"]
+        d.h("8 参考文献核验（作者提供的参考文献）", 2)
+        d.p(f"共 {s['n_refs']} 条；已核实 {s['counts']['verified']}，疑似吻合（需人工复核）{s['counts']['probable']}，"
+            f"DOI 与标题不符 {s['counts']['mismatch']}，DOI 查无此号 {s['counts']['doi_not_found']}，"
+            f"未检索到 {s['counts']['not_found']}，缺标题 {s['counts']['missing_title']}，"
+            f"网络失败 {s['counts']['network_error']}，未核验 {s['counts']['not_checked_offline']}。")
+        if refs_run.get("citation_check"):
+            c = refs_run["citation_check"]
+            d.p(f"文内引用编号：正文引用 {c['n_citation_marks']} 处；引用了但文献表里没有：{c['cited_not_listed'] or '无'}；表中有但正文未引：{c['listed_not_cited'] or '无'}。")
+        bad = [r for r in refs_run["results"] if r["status"] in ("mismatch", "doi_not_found", "not_found", "missing_title", "network_error")]
+        if bad:
+            d.p("需作者处理：" + "；".join(f"[{r['index']}] {r['status_cn']}" for r in bad[:20]))
+        d.p("逐条判定见 refs/refs报告.docx 与 refs/refs结果.xlsx；本工具只核验、不补写、不生成文献；未检索到不等于不存在（中文文献请到 CNKI/万方/维普核对）；网络失败/离线标为未核验。")
+
     # -------- 写文件 --------
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
@@ -655,6 +680,24 @@ def build_manuscript(
         internal_refs=[{"key": k, "citation": ref_by_key[k]["gb"]} for k in dict.fromkeys(used_keys)],
     )
 
+    # 把用户参考文献核验结果并入《文献核验清单.csv》（内置方法学引用 R01… 之后追加 U01…）
+    if refs_run is not None:
+        try:
+            rcp = Path(writing_info["references_check_csv"])
+            base = pd.read_csv(rcp, dtype=str).fillna("")
+            add_rows = []
+            for j, r in enumerate(refs_run["results"], start=1):
+                bm = r.get("best_match") or {}
+                notes = "；".join(x for x in [r.get("note", ""), "；".join(r.get("issues") or []),
+                                               (f"Crossref 命中 DOI：{bm.get('doi')}" if bm.get("doi") else "")] if x)
+                add_rows.append({"ref_id": f"U{j:02d}", "citation_key": r.get("doi") or bm.get("doi") or f"seq{r['index']}",
+                                 "citation": r.get("raw", ""), "source": f"用户参考文献（{Path(refs).name}）",
+                                 "verification_status": f"{r['status_cn']} [{r['status']}]", "notes": notes})
+            pd.concat([base, pd.DataFrame(add_rows, columns=list(base.columns))], ignore_index=True).to_csv(
+                rcp, index=False, encoding="utf-8-sig")
+        except Exception:
+            pass
+
     # 复制图（png+pdf）与表
     for i, (f, m) in enumerate(zip([x for x in collected["figures"] if x["ext"] == ".png"], fig_manifest), start=1):
         dst = out / f"figures/图{i}_{f['caption']}.png".replace("/", "／") if False else out / "figures" / f"图{i}_{f['caption']}.png"
@@ -681,6 +724,9 @@ def build_manuscript(
             "outline": str(outline_path) if outline_path else None,
             "examples": [str(x) for x in example_paths],
             "target_journal": target_journal,
+            "refs": str(refs) if refs else None,
+            "refs_text": str(refs_text) if refs_text else None,
+            "refs_offline": bool(refs_offline),
         },
         "outputs": {
             "markdown": str(md_path),
@@ -694,11 +740,19 @@ def build_manuscript(
             "materials_csv": str(writing_info["materials_csv"]),
             "references_check_csv": str(writing_info["references_check_csv"]),
             "claim_map_template_csv": str(writing_info["claim_map_template_csv"]),
+            "refs_dir": str(Path(out_dir) / "refs") if refs_run is not None else None,
+            "refs_report_html": refs_files.get("html") if refs_run is not None else None,
+            "refs_report_docx": refs_files.get("docx") if refs_run is not None else None,
+            "refs_excel": refs_files.get("xlsx") if refs_run is not None else None,
         },
+        "refs_summary": (refs_run.get("summary") if refs_run is not None else None),
         "n_figures": len(fig_manifest),
         "n_tables": len(tbl_manifest),
         "n_facts": writing_info.get("n_facts", 0),
         "n_materials": writing_info.get("n_materials", 0),
+        "refs_dir": str(Path(out_dir) / "refs") if refs_run is not None else None,
+        "refs_summary": refs_run.get("summary") if refs_run is not None else None,
+        "refs_files": refs_files or None,
     }
     (out / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2), "utf-8")
     return {
@@ -717,4 +771,7 @@ def build_manuscript(
         "claim_map_template_csv": writing_info["claim_map_template_csv"],
         "n_facts": writing_info.get("n_facts", 0),
         "n_materials": writing_info.get("n_materials", 0),
+        "refs_dir": str(Path(out_dir) / "refs") if refs_run is not None else None,
+        "refs_summary": refs_run.get("summary") if refs_run is not None else None,
+        "refs_files": refs_files or None,
     }
