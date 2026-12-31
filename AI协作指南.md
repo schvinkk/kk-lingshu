@@ -334,3 +334,11 @@ lingshu study --rx-input ./处方.xlsx --herbs-from-rx 1 --disease "insomnia" \
 4. 交付 `ethnic_medicine报告.docx/html`、`ethnic_medicine结果.xlsx`、`ethnic_medicine_manifest.json`；
 5. **红线（`lingshu ethnic guard` 会拦）**：① 不得由 AI 推断民族医术语含义（`AI_TERM_INFERENCE_FORBIDDEN`）；② 不得无依据把民族医术语译为/等同于中医（`AI_UNSUPPORTED_EQUIVALENCE_FORBIDDEN`）；③ 不得凭经验做映射（`AI_MAPPING_WITHOUT_BASIS_FORBIDDEN`）；④ 不得套用另一体系辨证逻辑/方剂配伍角色（`AI_CROSS_SYSTEM_LOGIC_FORBIDDEN`）；⑤ 不得把低置信度/analogous 映射用于下游计算（`AI_LOW_CONFIDENCE_MAPPING_FORBIDDEN`）；
 6. 你写的任何解读性文字，先跑 `lingshu ethnic guard --text <文件>`，有命中就重写；映射一律写「映射不等于等价」，`unmapped_terms` 只单列不合并，所有标准号/典籍页码/术语规模未核实前标【待核实】。
+
+## 10. 参考文献核验（`refs`）的协作要点
+
+1. 用户给出参考文献（BibTeX / RIS / 编号列表 / Word / Excel）时，先 `lingshu refs check --refs <文件> --text <正文> --out refs_out --json`；
+2. 把 `mismatch`、`doi_not_found`、`not_found`、`missing_title`、`network_error`、`cited_not_listed` 原文反馈给作者，**不得自己补写作者/年份/期刊/DOI，也不得把 `not_found` 说成「不存在」**（中文文献请作者到 CNKI/万方/维普核对）；
+3. `suggested_doi` 只是 Crossref 命中记录的转录，必须让作者核对原文后再改；
+4. 离线环境用 `--offline` 只做结构检查，并在交付说明里写明「未联网核验」；
+5. 交付 `refs报告.html/.md/.docx`、`refs结果.xlsx`、`refs_manifest.json`，引用文献一律以 `refs结果.xlsx` 的 `status` 为准。
