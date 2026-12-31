@@ -114,7 +114,7 @@ def _item(rule: str, level: str, title: str, detail: str, location: str = "", su
 
 
 def _known_system_tokens() -> List[str]:
-    """内置 9 个民族医药体系 + 中医/汉族的可识别名称（用于体系名称标准化提示）。"""
+    """内置 13 个民族医药体系 + 中医/汉族的可识别名称（用于体系名称标准化提示）。"""
     from ..ethnic_medicine.vocab import SYSTEMS
     toks: List[str] = ["中医", "汉族", "中医药", "汉"]
     for k, v in SYSTEMS.items():
@@ -124,6 +124,11 @@ def _known_system_tokens() -> List[str]:
             if sep in cn:
                 toks.append(cn.split(sep)[0].strip())
     return sorted({t for t in toks if t}, key=len, reverse=True)
+
+
+def _builtin_system_cns() -> List[str]:
+    from ..ethnic_medicine.vocab import SYSTEMS
+    return [str(v.get("cn")) for k, v in SYSTEMS.items() if k != "other" and v.get("cn")]
 
 
 def _system_recognized(value: str) -> bool:
@@ -172,8 +177,8 @@ def audit(records: List[Dict[str, str]]) -> List[Dict[str, str]]:
                              "补填保护措施（建档、口述史、影像记录、传习所、进校园/社区、专项经费等）。"))
         sysv = r.get("system", "")
         if sysv and "示例" not in sysv and not _system_recognized(sysv):
-            out.append(_item("体系名称标准化", "提示", f"所属体系或民族“{sysv}”不在内置 9 个民族医药体系名称中",
-                             "体系名称写法不统一会妨碍归类统计与对外展示（内置：藏医、蒙医、维医、傣医、苗医、壮医、瑶医、朝医、哈萨克医）。", loc,
+            out.append(_item("体系名称标准化", "提示", f"所属体系或民族“{sysv}”不在内置 13 个民族医药体系名称中",
+                             f"体系名称写法不统一会妨碍归类统计与对外展示（内置：{'、'.join(_builtin_system_cns())}）。", loc,
                              "核对并改用标准名称（如“藏医”“苗医”“壮医”），确属其他体系请在备注写明依据来源。"))
         if r.get("name"):
             seen.setdefault(r["name"], []).append(i)

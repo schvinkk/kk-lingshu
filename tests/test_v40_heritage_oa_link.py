@@ -28,7 +28,7 @@ def test_heritage_system_normalization_hint():
     def rec(i, sysv):
         return {"id": str(i), "name": f"资源{i}", "category": "传统知识", "system": sysv, "source": "某公告",
                 "authorization": "公开", "level": "省级", "inheritance": "活跃"}
-    hits = [f for f in audit([rec(1, "古彝医")]) if f["rule"] == "体系名称标准化"]
+    hits = [f for f in audit([rec(1, "哈尼医")]) if f["rule"] == "体系名称标准化"]
     assert hits and hits[0]["level"] == "提示"
     for ok in ("藏医", "苗医", "壮医", "瑶医", "朝医", "哈萨克医", "中医", "中医药"):
         assert not [f for f in audit([rec(1, ok)]) if f["rule"] == "体系名称标准化"], ok

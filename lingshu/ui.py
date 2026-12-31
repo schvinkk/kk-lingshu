@@ -414,6 +414,10 @@ F01,白术"></textarea>
         <option value="yao">瑶医 yao</option>
         <option value="korean">朝医 korean</option>
         <option value="kazakh">哈萨克医 kazakh</option>
+        <option value="yi">彝医 yi</option>
+        <option value="tujia">土家医 tujia</option>
+        <option value="dong">侗医 dong</option>
+        <option value="she">畲医 she</option>
         <option value="other">其他 other</option>
       </select>
       <div class="hint">默认只返回该体系的子图谱</div>

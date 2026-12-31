@@ -20,7 +20,7 @@
 | 药用植物研究 | `lingshu flora` | 12 个研究类型：栽培、品质、生态适生、遗传、微生物组、民族植物学… |
 | 中医诊疗逻辑 | `lingshu clinic` | 证候判定依据审计、方证术语匹配、体质—证候关联、疗效统计审计（无 AI 辨证） |
 | 原创性自检 | `lingshu orig` | AI 风格风险分（可解释）、本地查重自查、守恒校验的句法改写 |
-| 民族医药 | `lingshu ethnic` | 藏/蒙/维/傣/苗/壮/瑶/朝/哈萨克医（含英文名）数据契约门禁、体系内子图谱、三名锚定、带依据与置信度的跨体系映射、体系内方剂分析（不做默认跨体系翻译） |
+| 民族医药 | `lingshu ethnic` | 藏/蒙/维/傣/苗/壮/瑶/朝/哈萨克/彝/土家/侗/畲医（含英文名）数据契约门禁、体系内子图谱、三名锚定、带依据与置信度的跨体系映射、体系内方剂分析（不做默认跨体系翻译） |
 | 参考文献核验 | `lingshu refs` | 逐条对 Crossref/DOI 核验参考文献（已核实/疑似吻合/DOI 写错/未检索到…），核对正文 `[n]` 引用编号；只核验不编造 |
 | 投稿前总检 | `lingshu checkup` | 汇总素材包完整性 + 参考文献核验 + 可选数字溯源为一张终检清单（A 通过 / B 有条件通过 / C 不通过），给出必改项与圆桌角色自审 |
 | 论文反向核查 | `lingshu papercheck` | 对任意论文（.docx/.pdf/.md/.txt）做 14 类中文 + 7 类英文（average degree/threshold/growth rate/support symmetry/Total row/sample size/ANOVA F）内部一致性审计：样本量、增长率、t 值、关联规则、拓扑、总计、时间线、术语，逐条给算式与证据（A/B/C/D 等级） |
@@ -40,7 +40,7 @@
 >
 > **投稿前想知道参考文献是不是真的、DOI 有没有写错、正文引用编号对不对得上？** `lingshu refs check --refs 参考文献.bib --text 正文.docx --out refs_out`：逐条对 Crossref 公开记录核验（有 DOI 先按 DOI 查，无 DOI 按标题+作者+年份检索、每次只取 5 条候选），给出 `verified` / `probable` / `mismatch` / `doi_not_found` / `not_found` / `network_error` 判定与标题相似度、年份差、期刊相似度；无 DOI 但命中会提示 Crossref 记录的 DOI，DOI 查无此号但标题命中会提示「疑似 DOI 写错」；同时核对正文 `[n]` 引用编号与文献表的差集。**只核验、不补写、不生成文献**；中文文献未命中会提示去 CNKI/万方核对而不是说「不存在」；`--offline` 只做结构检查。见 [《参考文献核验》](docs/参考文献核验.md)。
 >
-> **有藏医 / 蒙医 / 维医 / 傣医 / 苗医 / 壮医 / 瑶医 / 朝医 / 哈萨克医的民族医药数据（病名、证候、三因/三根/密杂吉-合力特/风火水土、方剂、药味）？** `lingshu ethnic init` 建模板 → `ethnic check` 门禁（缺体系 / 用中医寒热虚实填民族医框架 / 术语无出处 / 映射无依据统统拦截）→ `ethnic run --system tibetan` 出 `ethnic_medicine报告.docx/html` + `ethnic_medicine结果.xlsx` + manifest：体系内子图谱（默认只含本体系，跨体系须显式 `--cross-system`）、三名锚定（民族药名—中医名—植物学名，植物学名复用 flora 归一）、跨体系映射（equivalent 必须有依据，analogous/低置信度 `usable_for_downstream=否`，unmapped 单列不合并）、体系内方剂分析（**不做中医式君臣佐使**，仅显式 `--tcm-comparison` 才对比并标注「跨体系对比，非体系内分析」）。**映射不等于等价**；词表全部标【待核实】。见 [《民族医药模块》](docs/民族医药模块.md)。
+> **有藏医 / 蒙医 / 维医 / 傣医 / 苗医 / 壮医 / 瑶医 / 朝医 / 哈萨克医 / 彝医 / 土家医 / 侗医 / 畲医的民族医药数据（病名、证候、三因/三根/密杂吉-合力特/风火水土、方剂、药味）？** `lingshu ethnic init` 建模板 → `ethnic check` 门禁（缺体系 / 用中医寒热虚实填民族医框架 / 术语无出处 / 映射无依据统统拦截）→ `ethnic run --system tibetan` 出 `ethnic_medicine报告.docx/html` + `ethnic_medicine结果.xlsx` + manifest：体系内子图谱（默认只含本体系，跨体系须显式 `--cross-system`）、三名锚定（民族药名—中医名—植物学名，植物学名复用 flora 归一）、跨体系映射（equivalent 必须有依据，analogous/低置信度 `usable_for_downstream=否`，unmapped 单列不合并）、体系内方剂分析（**不做中医式君臣佐使**，仅显式 `--tcm-comparison` 才对比并标注「跨体系对比，非体系内分析」）。**映射不等于等价**；词表全部标【待核实】。见 [《民族医药模块》](docs/民族医药模块.md)。
 >
 > **投稿前自查：论文像不像大模型写的、和往届论文有没有撞车？** `lingshu orig check --text 初稿.docx --corpus 往届论文/` 给出一份**可解释、可复现、纯本地**的《原创性自查报告》：8 个写作特征的风格风险分（0–100，附每个特征的当前值/权重/参考端点，并定位到高风险段落）、按连续 N 字口径的本地查重自查（给出重合片段、长度与来源）、文内重复句清单与逐条修改建议；加 `--rewrite` 还能生成**数字/英文/引文守恒校验**过的修订稿（Word + Markdown），也可以在 `lingshu ui` 的「⑤ 原创性自查」页签里上传即用。**它不是知网 AIGC/维普/Turnitin 之类官方检测器，分数不能对外声称为官方 AI 率或查重率**——原因与方法写在 [《原创性自检》](docs/原创性自检.md)。
 >
