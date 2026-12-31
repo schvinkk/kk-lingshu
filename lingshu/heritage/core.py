@@ -51,6 +51,12 @@ TEMPLATE_ROWS = [
 
 STATUS_ORDER = ("阻断", "警告", "提示")
 
+# 建议取值词表（仅用于提示，不阻断；自定义取值允许但会被标出）
+LEVELS = ("世界级", "国家级", "省级", "市级", "县级", "未列入")
+AUTH_STATES = ("公开", "授权使用", "未授权", "待确认")
+INHERIT_STATES = ("活跃", "一般", "濒危", "失传", "待核实")
+LISTED_LEVELS = ("世界级", "国家级", "省级", "市级", "县级")
+
 
 def _s(v: Any) -> str:
     if v is None:
@@ -180,6 +186,24 @@ def audit(records: List[Dict[str, str]]) -> List[Dict[str, str]]:
             out.append(_item("体系名称标准化", "提示", f"所属体系或民族“{sysv}”不在内置 13 个民族医药体系名称中",
                              f"体系名称写法不统一会妨碍归类统计与对外展示（内置：{'、'.join(_builtin_system_cns())}）。", loc,
                              "核对并改用标准名称（如“藏医”“苗医”“壮医”），确属其他体系请在备注写明依据来源。"))
+        lvl = r.get("level", "")
+        if lvl and lvl not in LEVELS:
+            out.append(_item("取值规范", "提示", f"保护级别“{lvl}”不在建议词表内",
+                             f"建议取值为：{' / '.join(LEVELS)}；自定义写法会妨碍分层统计。", loc, "核对后改用建议词表写法。"))
+        if auth and auth not in AUTH_STATES:
+            out.append(_item("取值规范", "提示", f"授权状态“{auth}”不在建议词表内",
+                             f"建议取值为：{' / '.join(AUTH_STATES)}。", loc, "核对后改用建议词表写法。"))
+        if inh and inh not in INHERIT_STATES:
+            out.append(_item("取值规范", "提示", f"传承状态“{inh}”不在建议词表内",
+                             f"建议取值为：{' / '.join(INHERIT_STATES)}。", loc, "核对后改用建议词表写法。"))
+        rno = r.get("registry_no", "")
+        if lvl in LISTED_LEVELS and not rno:
+            out.append(_item("名录编号", "提示", "已填保护级别但未填名录批次或编号",
+                             "已列入名录的资源应有批次/编号才能回查官方名录。", loc,
+                             "补填名录批次或编号（如“第五批国家级非遗代表性项目名录 Ⅸ-XX”），并与官方公布信息核对。"))
+        elif lvl == "未列入" and rno:
+            out.append(_item("名录编号", "提示", "保护级别为“未列入”却填写了名录批次或编号",
+                             "级别与名录编号互相矛盾，请核对后二选一。", loc, "核对级别是否应改为对应级别，或清空编号。"))
         if r.get("name"):
             seen.setdefault(r["name"], []).append(i)
     for name, idxs in seen.items():
