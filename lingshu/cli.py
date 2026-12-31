@@ -816,7 +816,7 @@ def cmd_doctor(args) -> int:
 def build_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(
         prog="lingshu",
-        description=f"{APP_NAME}（{APP_CN}）— 开源中药网络药理学与处方分析引擎",
+        description=f"{APP_NAME}（{APP_CN}）— 开源中药科研引擎：网络药理学 · 处方分析 · 药用植物 · 原创性自检 · 中医诊疗逻辑 · 民族医药",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="""常用示例：
   lingshu np demo --disease "diabetic nephropathy" --out ./out
