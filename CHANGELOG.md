@@ -2,6 +2,24 @@
 
 本文件记录灵素每个公开版本的变化。版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## v0.29.0 — 2026-12-31
+
+**主题：本地界面 `lingshu ui` 新增「⑨ 投稿前总检」页签（`/api/checkup`），填素材包目录即可出 A/B/C 终检报告。**
+
+### 新增
+
+- **UI 页签 ⑨ 投稿前总检**（`tabCHECKUP` / `panelCHECKUP` / `runCheckup()`）：
+  - 填本机「论文素材包目录」，可选填「网络药理学结果目录」与「待投稿草稿文件」路径
+  - KPI：总检结论 / 等级 / 通过·警告·不通过计数（有数字溯源时显示溯源等级与可溯源率）；HTML 报告内嵌预览，Word 报告与终检清单 Excel 可下载；结果写到 `<输出根>/checkup_<时间戳>/`
+  - 目录或文件不存在时直接报错，不产生半成品
+- **后端 `/api/checkup`**（`_handle_checkup`）：复用 `lingshu.checkup.run_checkup`，输出到 `OUT_ROOT` 下供 `/files/` 访问
+- **测试**：`tests/test_v29_checkup_ui.py` 3 项（页签/路由源码断言、A 级正常路径出 HTML/Word/Excel、目录与 np 路径不存在报错）
+- **文档**：README 界面描述改为 9 个页签；使用说明、`docs/投稿前总检.md` 新增「本地界面页签」；CHANGELOG
+
+### 实测
+
+- 真实启动 `lingshu ui --port 8767 --no-browser`，POST `/api/checkup`（素材包 `/tmp/ck28/out`）：`不通过（存在硬性阻断项） C`，通过/警告/不通过 6/3/1；报告页面 HTTP 200；Excel 与 Word 链接齐全；不存在目录 → `论文素材包目录不存在：/tmp/不存在目录`
+
 ## v0.28.0 — 2026-12-31
 
 **主题：新增 `lingshu checkup` 投稿前总检——把论文素材包完整性、参考文献核验、可选数字溯源汇成一张 A/B/C 终检清单。**
