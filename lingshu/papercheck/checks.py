@@ -698,6 +698,57 @@ def check_ingredient_count(doc: PaperDoc) -> List[dict]:
 
 
 # ------------------------------------------------------------------ 汇总
+# ------------------------------------------------------------------ 15 P 值方向说反
+_NEG_SIG_TXT = r"(?:差异)?(?:无|不具有)(?:统计学|显著)(?:意义|差异)"
+_POS_SIG_TXT = r"(?:差异)?(?:有|具有)(?:统计学|显著)(?:意义|差异)"
+_PLT_BAD = re.compile(_NEG_SIG_TXT + r"\s*[（(]?\s*[Pp]\s*[<＜]\s*0?\.0?5\b|"
+                      r"[Pp]\s*[<＜]\s*0?\.0?5\s*[)）]?\s*[，,]?\s*" + _NEG_SIG_TXT)
+_PGT_BAD = re.compile(_POS_SIG_TXT + r"\s*[（(]?\s*[Pp]\s*[>＞]\s*0?\.0?5\b|"
+                      r"[Pp]\s*[>＞]\s*0?\.0?5\s*[)）]?\s*[，,]?\s*" + _POS_SIG_TXT)
+
+
+def check_p_value_direction(doc: PaperDoc) -> List[dict]:
+    """P<0.05 被说成“无统计学意义”，或 P>0.05 被说成“有统计学意义”（统计解释说反）。"""
+    out: List[dict] = []
+    for sent in _sentences(doc.text):
+        if not ("P" in sent or "p" in sent):
+            continue
+        if _PLT_BAD.search(sent):
+            out.append(F("P 值方向说反", "高", "P < 0.05 却解释为“无统计学意义/无显著差异”",
+                         "P < 0.05 表示差异有统计学意义；此处结论方向写反了。", sent[:180], "结果/讨论",
+                         "改为“差异有统计学意义（P < 0.05）”，或核对是否把 P 值与显著性水平写反。"))
+        if _PGT_BAD.search(sent):
+            out.append(F("P 值方向说反", "高", "P > 0.05 却解释为“有统计学意义/显著差异”",
+                         "P > 0.05 表示差异无统计学意义；此处结论方向写反了。", sent[:180], "结果/讨论",
+                         "改为“差异无统计学意义（P > 0.05）”，或核对是否把 P 值与显著性水平写反。"))
+    return out
+
+
+# ------------------------------------------------------------------ 16 性别例数合计数
+_SEX_MF = re.compile(r"(\d+)\s*例[^。；\n]{0,40}?男(?:性)?\s*(\d+)\s*例[^。；\n]{0,25}?女(?:性)?\s*(\d+)\s*例")
+_SEX_FM = re.compile(r"(\d+)\s*例[^。；\n]{0,40}?女(?:性)?\s*(\d+)\s*例[^。；\n]{0,25}?男(?:性)?\s*(\d+)\s*例")
+
+
+def check_sex_count_sum(doc: PaperDoc) -> List[dict]:
+    """同一句里写“N 例，男 x 例，女 y 例”，x+y 必须等于 N。"""
+    out: List[dict] = []
+    seen = set()
+    for sent in _sentences(doc.text):
+        if "男" not in sent or "女" not in sent:
+            continue
+        for pat, m_f, f_f in ((_SEX_MF, 2, 3), (_SEX_FM, 3, 2)):
+            for m in pat.finditer(sent):
+                n = int(m.group(1))
+                male, female = int(m.group(m_f)), int(m.group(f_f))
+                if male + female != n and (n, male, female) not in seen:
+                    seen.add((n, male, female))
+                    out.append(F("性别例数合计", "高", "总例数与男、女例数之和不等",
+                                 f"总数 {n} 例，但男 {male} 例 + 女 {female} 例 = {male + female} 例，相差 {abs(male + female - n)} 例。",
+                                 sent[:180], "结果",
+                                 "核对男/女例数或总例数，补齐缺失性别信息（如“性别不详”）后使两者一致。"))
+    return out
+
+
 CHECKS = [
     ("network_topology", "网络拓扑自洽", check_network_topology),
     ("threshold_conflict", "阈值前后矛盾", check_threshold_conflict),
@@ -713,6 +764,8 @@ CHECKS = [
     ("timeline", "研究时间线", check_timeline),
     ("typos", "术语规范", check_typos),
     ("ingredient_count", "成分数口径", check_ingredient_count),
+    ("p_value_direction", "P 值方向说反", check_p_value_direction),
+    ("sex_count_sum", "性别例数合计", check_sex_count_sum),
 ]
 
 

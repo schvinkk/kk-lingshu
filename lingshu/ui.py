@@ -269,7 +269,7 @@ F01,白术"></textarea>
     <input id="ckPaper" type="text" placeholder="可选：例如 D:\\论文\\草稿.docx">
   </div>
   <div style="margin-top:10px">
-    <label style="font-weight:400"><input type="checkbox" id="ckPapercheck" style="width:auto"> 同时做论文反向核查（需填上面的草稿文件；把 14 类中文 + 9 类英文内部一致性规则纳入总检；已填草稿时默认自动开启，取消勾选可关闭）</label>
+    <label style="font-weight:400"><input type="checkbox" id="ckPapercheck" style="width:auto"> 同时做论文反向核查（需填上面的草稿文件；把 16 类中文 + 9 类英文内部一致性规则纳入总检；已填草稿时默认自动开启，取消勾选可关闭）</label>
   </div>
   <div style="margin-top:14px">
     <button id="btnCheckup" onclick="runCheckup()">运行投稿前总检</button>
@@ -443,7 +443,7 @@ F01,白术"></textarea>
   <div>
     <label>待核查论文（.docx / .pdf / .md / .txt）</label>
     <input type="file" id="pcFile" accept=".docx,.pdf,.md,.txt" onchange="readPcFile(this)">
-    <div class="hint">14 类中文规则（拓扑平均度、阈值矛盾、度值等差、样本量口径、增长率/改善率、配对 t、关联规则、表格合计、频数×百分比、高频药累计下限、方差分析 F 值、时间线、中药名错别字、成分数口径）+ 9 类英文论文专项规则（average degree、threshold、growth rate、support symmetry、Total row、sample size、ANOVA F、P = 0.000、95% CI order）。表格级规则请给 .docx；全文不上传云端，只在本机处理。</div>
+    <div class="hint">16 类中文规则（拓扑平均度、阈值矛盾、度值等差、样本量口径、增长率/改善率、配对 t、关联规则、表格合计、频数×百分比、高频药累计下限、方差分析 F 值、时间线、中药名错别字、成分数口径、P 值方向说反、性别例数合计）+ 9 类英文论文专项规则（average degree、threshold、growth rate、support symmetry、Total row、sample size、ANOVA F、P = 0.000、95% CI order）。表格级规则请给 .docx；全文不上传云端，只在本机处理。</div>
   </div>
   <div style="margin-top:14px">
     <button id="btnPapercheck" onclick="runPapercheck()">运行反向核查</button>
