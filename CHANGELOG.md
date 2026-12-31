@@ -2,6 +2,14 @@
 
 本文件记录灵素每个公开版本的变化。版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## v0.38.0（2026-12-31）
+
+**papercheck 英文论文专项规则（走向国际/SCI 稿件）**
+- 新增 `lingshu/papercheck/checks_en.py`，5 类英文确定性规则：PPI 平均度=2E/V、阈值前后矛盾（probability/confidence/matching score/degree）、
+  增长率复算（increased/decreased from X to Y by Z%）、关联规则支持度对称相等、表格 Total 行合计。
+- `run_checks` 自动附加英文规则；中文 14 类规则与 A/B/C/D 评分口径不变；报告/README/使用说明同步“14 类中文 + 5 类英文”。
+- 回归测试 `tests/test_v38_papercheck_en.py` 6 项（含真实 md 文件端到端与零误报用例）。
+
 ## v0.37.0（2026-12-31）
 
 **民族医药英文名 + heritage/ethnic 联动 + OA 正规获取途径**

@@ -1375,13 +1375,13 @@ def build_parser() -> argparse.ArgumentParser:
     ck.add_argument("--np", default=None, help="网络药理学结果目录（提供则对 --paper 做数字/基因/通路/成分逐条溯源）")
     ck.add_argument("--paper", default=None, help="待投稿草稿文件（.docx/.md/.txt），配合 --np 使用")
     ck.add_argument("--refs", dest="refs_dir", default=None, help="参考文献核验结果目录（默认取素材包内的 refs/）")
-    ck.add_argument("--papercheck", action="store_true", help="同时做论文反向核查（需配合 --paper）：把 14 类内部一致性规则纳入总检清单")
+    ck.add_argument("--papercheck", action="store_true", help="同时做论文反向核查（需配合 --paper）：把中文 14 类 + 英文 5 类内部一致性规则纳入总检清单")
     ck.add_argument("--out", default=None, help="终检输出目录（默认 <素材包>/终检）")
     ck.add_argument("--json", action="store_true")
     ck.set_defaults(func=cmd_checkup)
 
     # --- papercheck：论文反向核查（内部一致性审计） ---
-    pc = sub.add_parser("papercheck", help="论文反向核查：对 .docx/.pdf/.md/.txt 做样本量/统计/关联规则/拓扑/术语等 14 类确定性自洽审计")
+    pc = sub.add_parser("papercheck", help="论文反向核查：对 .docx/.pdf/.md/.txt 做样本量/统计/关联规则/拓扑/术语等 14 类中文 + 5 类英文确定性自洽审计")
     pc.add_argument("paper", help="待核查论文（.docx/.pdf/.md/.txt）")
     pc.add_argument("--out", default=None, help="输出目录（默认 论文同目录/反向核查_<文件名>）")
     pc.add_argument("--no-docx", action="store_true", help="不生成 Word 版报告")
