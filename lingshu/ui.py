@@ -418,6 +418,8 @@ F01,白术"></textarea>
         <option value="tujia">土家医 tujia</option>
         <option value="dong">侗医 dong</option>
         <option value="she">畲医 she</option>
+        <option value="hui">回医 hui</option>
+        <option value="li">黎医 li</option>
         <option value="other">其他 other</option>
       </select>
       <div class="hint">默认只返回该体系的子图谱</div>

@@ -11,6 +11,9 @@ v0.36.0 新增体系（依据公开教学/政府/标准资料整理，来源见 
 v0.41.0 新增体系（均有公开标准/专著/政府或行业资料出处，仍标【待核实】）：
   yi（彝医·一元/二气/五行/六路/毒邪，T/CMAM Y3—2021）、tujia（土家医·三元学说/气血精/毒气，T/CMAM T19-2018）、
   dong（侗医·五位一体/六性六味）、she（畲医·六神/疳积/痧症，《中国畲族医药学》）。
+
+v0.43.0 新增体系：
+  hui（回医·真一/元气/七行四元三子/四性四液）、li（黎医·风毒火淤沙、麦滋囵、骨伤疗法）。
 """
 
 from __future__ import annotations
@@ -61,6 +64,16 @@ SYSTEMS: Dict[str, Dict[str, object]] = {
             "aliases": {"六神": "six_shen", "心神": "six_shen", "肝神": "six_shen", "肺神": "six_shen", "脾神": "six_shen",
                         "肾神": "six_shen", "胆神": "six_shen", "疳积": "ganji", "痧症": "sha", "痧": "sha"},
             "source": "畲医三大理论：六神学说、疳积理论、痧症理论；《中国畲族医药学》（雷后兴、李水福，中国中医药出版社 2007）【待核实】"},
+    "hui": {"cn": "回医", "en": "Hui medicine (Chinese Muslim medicine)",
+            "frameworks": ["zhen_yi", "yuan_qi", "seven_elements", "four_humors"],
+            "aliases": {"真一": "zhen_yi", "元气": "yuan_qi", "七行": "seven_elements", "四元": "seven_elements",
+                        "三子": "seven_elements", "四液": "four_humors", "四性": "four_humors"},
+            "source": "回医“真一七行论”：真一—元气—阴阳—四元（气火水土）三子（金木活）—四性四液；中国民族文化资源网《回医:真一七行论》、《上海中医药杂志》七行学说对比论文【待核实】"},
+    "li": {"cn": "黎医", "en": "Li medicine",
+           "frameworks": ["wind", "toxin", "fire", "stasis", "sha", "maizilun", "bone_setting"],
+           "aliases": {"风": "wind", "毒": "toxin", "火": "fire", "淤": "stasis", "瘀": "stasis", "沙": "sha", "痧": "sha",
+                       "麦滋囵": "maizilun", "骨伤": "bone_setting"},
+           "source": "黎医骨伤科“风、毒、火、淤、沙”与“麦滋囵”理论（《基于数据挖掘浅析海南黎族骨伤科用药特点》，维普）；海南省旅文厅“黎族医药（骨伤疗法）”省级非遗条目【待核实】"},
     "other": {"cn": "其他（预留）", "en": "Other (reserved)", "frameworks": [], "aliases": {}},
 }
 
