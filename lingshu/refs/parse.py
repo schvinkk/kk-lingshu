@@ -194,6 +194,24 @@ def _parse_text_entry(raw: str) -> Dict[str, str]:
     return f
 
 
+_DOI_LINE = re.compile(r"^\s*(?:https?://(?:dx\.)?doi\.org/|doi\s*[:：]\s*)?(10\.\d{4,9}/\S+)\s*$", re.I)
+
+
+def is_doi_line(line: str) -> bool:
+    """判断一行是否只是“裸 DOI”（支持 doi: 前缀与 doi.org 链接）。"""
+    return bool(_DOI_LINE.match((line or "").strip()))
+
+
+def _doi_line_value(line: str) -> str:
+    m = _DOI_LINE.match((line or "").strip())
+    if not m:
+        return ""
+    d = m.group(1).strip()
+    while d and d[-1] in ".,;:，。；：）)":
+        d = d[:-1]
+    return d.lower()
+
+
 def _parse_bibtex_or_lines(text: str) -> List[Dict[str, Any]]:
     if re.search(r"@\w+\s*\{", text):
         return _parse_bibtex(text)
@@ -215,6 +233,12 @@ def _parse_bibtex_or_lines(text: str) -> List[Dict[str, Any]]:
         if not line.strip():
             continue
         if re.match(r"^\s*#+\s*参考", line) or re.match(r"^\s*参考文献[:：]?\s*$", line.strip()):
+            continue
+        if is_doi_line(line):
+            # 纯 DOI 清单（每行一个 DOI）：不能走“编号行”逻辑，否则 "10.1038/..." 会被当成第 10 条
+            flush()
+            out.append(_ref(len(out) + 1, _doi_line_value(line), {"doi": _doi_line_value(line)}))
+            started = False
             continue
         m = _NUM_LINE.match(line)
         if m and (not started or True):
