@@ -551,6 +551,38 @@ def cmd_np_dock_analyze(args) -> int:
     return 0
 
 
+def cmd_np_fingerprint(args) -> int:
+    from .np.fingerprint import build_fingerprint
+
+    res = build_fingerprint(args.results, args.out)
+    if args.json:
+        print(json.dumps(res, ensure_ascii=False))
+        return 0
+    print(f"\n{APP_NAME} · 结果指纹")
+    print("-" * 52)
+    print(f"{res['n_counts']} 个关键数字、{res['n_sources']} 条数据源、{res['n_files']} 个文件哈希")
+    print(f"输出：{res['out']}")
+    return 0
+
+
+def cmd_np_audit(args) -> int:
+    from .np.audit import run_audit
+
+    res = run_audit(args.results, args.paper, args.out, args.extra or ())
+    if args.json:
+        print(json.dumps(res, ensure_ascii=False, default=str))
+        return 0 if res["ok"] else 1
+    print(f"\n{APP_NAME} · 论文核验")
+    print("-" * 52)
+    print(f"论文：{res['paper']}")
+    print(f"台账：{res['ledger']['tables']} 张表 / {res['ledger']['genes']} 个基因 / "
+          f"{res['ledger']['pathways']} 条通路 / {res['ledger']['compounds']} 个成分")
+    print(f"结论：{res['grade']} 级   可溯源 {res['n_green']}、待核 {res['n_yellow']}、"
+          f"红线 {res['n_red']}、豁免 {res['n_exempt']}（可溯源率 {res['rate']:.1%}）")
+    print(f"\n报告：{res['report']}\n明细：{res['detail']}")
+    return 0 if res["ok"] else 1
+
+
 def cmd_np_proximity(args) -> int:
     from .np.proximity import run_proximity
 
@@ -931,6 +963,21 @@ def build_parser() -> argparse.ArgumentParser:
     px.add_argument("--out", default="./lingshu_proximity", help="输出目录")
     px.add_argument("--json", action="store_true")
     px.set_defaults(func=cmd_np_proximity)
+
+    au = np_sub.add_parser("audit", help="论文核验：论文里的数字/基因/通路逐条对回结果台账，找出无来源内容")
+    au.add_argument("--results", required=True, help="网络药理学结果目录（含 run_manifest.json 与 tables/）")
+    au.add_argument("--paper", required=True, help="论文文件（docx/md/txt），也可传目录（自动找 论文.docx）")
+    au.add_argument("--out", default=None, help="核验报告输出目录（默认 结果目录/论文核验）")
+    au.add_argument("--extra", nargs="+", default=None,
+                    help="额外台账目录（如敏感性分析输出），其中的表也参与核验")
+    au.add_argument("--json", action="store_true")
+    au.set_defaults(func=cmd_np_audit)
+
+    fp = np_sub.add_parser("fingerprint", help="结果指纹：把一次运行压成一页纸（关键数字/参数/数据源/文件哈希/复现命令）")
+    fp.add_argument("--results", required=True, help="网络药理学结果目录（含 run_manifest.json）")
+    fp.add_argument("--out", default=None, help="输出文件（默认 结果目录/结果指纹.md）")
+    fp.add_argument("--json", action="store_true")
+    fp.set_defaults(func=cmd_np_fingerprint)
 
     # --- 处方分析 ---
     rx = sub.add_parser("rx", help="中药处方分析（频次/关联规则/聚类/共现网络）")

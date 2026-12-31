@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "lingshu"
-version = "0.19.8"
+version = "0.19.9"
 description = "灵素 Lingshu — 开源的中药网络药理学与处方分析引擎（可复现 / 可审计 / 出版级绘图）"
 readme = "README.md"
 requires-python = ">=3.9"
