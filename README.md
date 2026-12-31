@@ -191,7 +191,7 @@ lingshu np run --pack ./my_pack --herbs 黄芪、丹参 \
 # 3) 批量跑多组（一份 CSV：name, herbs, disease），自动出对比矩阵
 lingshu np batch --spec jobs.csv --out ./batch_out --hub-method consensus
 
-# 4) 网页界面（网络药理学 + 处方分析两个页签）
+# 4) 网页界面（11 个页签：网络药理学、处方分析、药材鉴定、……、论文反向核查、开放获取等）
 lingshu ui --port 8765
 
 # 5) 参数敏感性分析（对应 SCM 0061—2021 B3.4.2）

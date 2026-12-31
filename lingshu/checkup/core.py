@@ -18,6 +18,7 @@ GROUPS = {
     "pack": "论文素材包完整性",
     "refs": "参考文献核验",
     "numbers": "数字与表述溯源（np audit）",
+    "papercheck": "论文内部一致性（papercheck）",
 }
 STATUS_CN = {"PASS": "通过", "WARN": "警告", "FAIL": "不通过", "INFO": "提示", "SKIP": "未做"}
 STATUS_ORDER = ("FAIL", "WARN", "PASS", "INFO", "SKIP")
@@ -207,8 +208,59 @@ def _check_numbers(np_dir: Optional[str], paper: Optional[str], out: Path,
     return res
 
 
+def _check_papercheck(paper: Optional[str | Path], out: Path, items: List[Dict[str, Any]],
+                      enabled: bool) -> Optional[Dict[str, Any]]:
+    """把 lingshu papercheck（论文内部一致性）纳入总检清单。"""
+    if not enabled:
+        items.append(_item("papercheck", "论文反向核查（papercheck）", "SKIP",
+                           "未要求：加 --papercheck（配合 --paper 草稿）可把 14 类内部一致性规则纳入总检", ""))
+        return None
+    if not paper:
+        items.append(_item("papercheck", "论文反向核查（papercheck）", "FAIL",
+                           "--papercheck 需要同时提供 --paper（待投稿草稿 .docx/.md/.txt/.pdf）", ""))
+        return None
+    p = Path(paper)
+    if not p.exists():
+        items.append(_item("papercheck", "论文反向核查（papercheck）", "FAIL", f"草稿文件不存在：{p}", p))
+        return None
+    try:
+        from ..papercheck import run_papercheck
+        res = run_papercheck(p, out_dir=out / "反向核查", docx=False)
+    except Exception as exc:  # noqa: BLE001
+        items.append(_item("papercheck", "论文反向核查（papercheck）", "FAIL",
+                           f"核查失败：{type(exc).__name__}: {exc}", p))
+        return None
+    c = res["counts"]
+    detail = (f"{res['score']} 分 / 等级 {res['grade']}｜高 {c['高']} · 中 {c['中']} · 低 {c['低']}｜"
+              f"字数 {res['chars']}、表格 {res['n_tables']}")
+    status = "FAIL" if c["高"] else ("WARN" if c["中"] else "PASS")
+    items.append(_item("papercheck", "论文内部一致性总评", status, detail,
+                       res["files"].get("html") or res["files"].get("md") or ""))
+    # 每条“高”级矛盾单列出来，便于按项修改（最多 10 条，其余在报告里）
+    highs = [f for f in res["findings"] if f["level"] == "高"]
+    for f in highs[:10]:
+        items.append(_item("papercheck", f"{f['rule']}：{f['title']}", "FAIL",
+                           f["detail"] + (f"（{f['location']}）" if f.get("location") else ""),
+                           f.get("evidence", "")))
+    if len(highs) > 10:
+        items.append(_item("papercheck", "其余高级问题", "WARN",
+                           f"另有 {len(highs) - 10} 条“高”级问题，见反向核查报告", res["files"].get("html") or ""))
+    mids = [f for f in res["findings"] if f["level"] == "中"]
+    for f in mids[:5]:
+        items.append(_item("papercheck", f"{f['rule']}：{f['title']}", "WARN", f["detail"], f.get("evidence", "")))
+    if len(mids) > 5:
+        items.append(_item("papercheck", "其余中级问题", "INFO",
+                           f"另有 {len(mids) - 5} 条“中”级问题，见反向核查报告", res["files"].get("html") or ""))
+    lows = [f for f in res["findings"] if f["level"] == "低"]
+    if lows:
+        items.append(_item("papercheck", "表述/规范问题", "INFO",
+                           f"{len(lows)} 条（错别字、术语不统一等），见反向核查报告", ""))
+    return res
+
+
 def run_checkup(manuscript: str | Path, np_dir: Optional[str | Path] = None, paper: Optional[str | Path] = None,
-                out_dir: Optional[str | Path] = None, refs_dir: Optional[str | Path] = None) -> Dict[str, Any]:
+                out_dir: Optional[str | Path] = None, refs_dir: Optional[str | Path] = None,
+                papercheck: bool = False) -> Dict[str, Any]:
     ms = Path(manuscript)
     if not ms.exists():
         raise FileNotFoundError(f"素材包目录不存在：{ms}")
@@ -225,6 +277,7 @@ def run_checkup(manuscript: str | Path, np_dir: Optional[str | Path] = None, pap
     _check_pack(ms, manifest, items)
     _check_refs(ms, Path(refs_dir) if refs_dir else None, items)
     numbers_res = _check_numbers(str(np_dir) if np_dir else None, str(paper) if paper else None, out, items)
+    pc_res = _check_papercheck(str(paper) if paper else None, out, items, bool(papercheck))
 
     counts = {k: sum(1 for it in items if it["status"] == k) for k in ("PASS", "WARN", "FAIL", "INFO", "SKIP")}
     if counts["FAIL"]:
@@ -243,9 +296,12 @@ def run_checkup(manuscript: str | Path, np_dir: Optional[str | Path] = None, pap
         "n_warning": counts["WARN"],
         "meta": {"version": VERSION, "generated_at": datetime.now().isoformat(timespec="seconds"),
                  "manuscript": str(ms), "np": str(np_dir) if np_dir else None,
-                 "paper": str(paper) if paper else None, "refs_dir": str(refs_dir) if refs_dir else str(ms / "refs")},
+                 "paper": str(paper) if paper else None, "refs_dir": str(refs_dir) if refs_dir else str(ms / "refs"),
+                 "papercheck": bool(papercheck)},
         "numbers_audit": ({k: numbers_res.get(k) for k in ("grade", "rate", "n_green", "n_yellow", "n_red", "n_exempt", "report", "detail")}
                           if numbers_res else None),
+        "papercheck": ({k: pc_res.get(k) for k in ("score", "grade", "counts", "verdict", "files")}
+                       if pc_res else None),
     }
     from .report import save_all
     files = save_all(run, out)

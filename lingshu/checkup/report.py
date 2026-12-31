@@ -81,6 +81,12 @@ def render_md(run: Dict[str, Any]) -> str:
         L.append(f"- 等级 {na['grade']}，可溯源率 {na['rate']:.1%}：可溯源 {na['n_green']}／待核 {na['n_yellow']}／红线 {na['n_red']}／豁免 {na['n_exempt']}")
         L.append(f"- 报告：`{na['report']}`；明细：`{na['detail']}`\n")
 
+    if run.get("papercheck"):
+        pc = run["papercheck"]
+        L.append("## 三·二、论文内部一致性（papercheck）\n")
+        L.append(f"- 评分 {pc['score']} / 100，等级 **{pc['grade']}**：高 {pc['counts']['高']} · 中 {pc['counts']['中']} · 低 {pc['counts']['低']}")
+        L.append(f"- 报告：`{pc['files'].get('html') or pc['files'].get('md')}`；明细：`{pc['files'].get('csv')}`\n")
+
     L.append("## 四、圆桌评审（分角色自审：本总检替你看什么）\n")
     L.append("| 角色 | 关注点 | 仍需人工判断的部分 |")
     L.append("| --- | --- | --- |")
@@ -88,7 +94,8 @@ def render_md(run: Dict[str, Any]) -> str:
         L.append(f"| {role} | {focus} | 学术价值、创新性、临床意义、目标期刊匹配度 |")
     L.append("")
     L.append("## 五、边界声明\n")
-    L.append("- 总检只汇总「素材包清单 + 参考文献核验结果 + 可选数字溯源」的已有结论，不重新计算、不修改文件、不替代导师或审稿人。")
+    L.append("- 总检只汇总「素材包清单 + 参考文献核验结果 + 可选数字溯源 + 可选论文反向核查」的已有结论，不重新计算、不修改文件、不替代导师或审稿人。")
+    L.append("- 论文反向核查（--papercheck）只做论文内部一致性复核，不接触原始数据、不直接定性造假；每条附算式与原文证据，最终以原始记录与导师/编辑部审核为准。")
     L.append("- 总检通过不代表论文一定被接收；不通过项必须逐条处理后重新运行 `lingshu checkup`。")
     L.append("- 未检索到的文献不等于不存在（中文文献请到 CNKI / 万方 / 维普核对）；查重率/AI 率请用学校或期刊指定平台结果为准。")
     L.append("")

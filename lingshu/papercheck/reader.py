@@ -140,6 +140,45 @@ def _read_text(path: Path, source: str) -> PaperDoc:
 
 
 # ------------------------------------------------------------------ pdf
+PDF_TABLE_HINTS = (
+    "支持度", "置信度", "提升度", "频次", "频率", "例数", "显效", "有效", "无效", "总有效率",
+    "密度", "增长率", "增长幅度", "改善值", "降低值", "治疗前", "治疗后", "株重", "出苗率",
+    "中药名称", "药材", "处方群", "组别", "处理", "均值", "标准差", "P值", "t值",
+)
+
+
+def _strict_pdf_table(rows: List[List[str]]) -> bool:
+    """PDF 表格准入：必须像“真表格”，否则宁可丢弃。
+
+    条件：≥3 行；表头命中 ≥2 个统计关键词；数据行非空单元格数众数 ≥2 且占比 ≥0.7；
+    至少 2 列在 ≥60% 数据行中是纯数字。
+    """
+    if len(rows) < 3:
+        return False
+    header = rows[0]
+    hits = sum(1 for c in header if any(h in c for h in PDF_TABLE_HINTS))
+    if hits < 2:
+        return False
+    data = [r for r in rows[1:] if any(c for c in r)]
+    if len(data) < 2:
+        return False
+    from collections import Counter
+    counts = Counter(len([c for c in r if c]) for r in data)
+    mode, n_mode = counts.most_common(1)[0]
+    if mode < 2 or n_mode / len(data) < 0.7:
+        return False
+    numeric_cols = 0
+    width = max(len(r) for r in rows)
+    for ci in range(width):
+        vals = [r[ci] for r in data if ci < len(r) and r[ci]]
+        if not vals:
+            continue
+        num = sum(1 for v in vals if re.fullmatch(r"-?\d+(?:\.\d+)?\s*%?", v.replace(",", "")))
+        if num / len(vals) >= 0.6:
+            numeric_cols += 1
+    return numeric_cols >= 2
+
+
 def _read_pdf(path: Path) -> PaperDoc:
     try:
         import pdfplumber  # type: ignore
@@ -154,10 +193,17 @@ def _read_pdf(path: Path) -> PaperDoc:
                 s = ln.strip()
                 if s:
                     paras.append(s)
-            # PDF 的表格抽取在不同排版下极不稳定（列错位、公式碎片会被误认为合计行），
-            # 为保证“零误报”，PDF 只做文本级规则（拓扑/阈值/数列/样本量/时间线/成分数），
-            # 表格级规则请提供 .docx 原件。
-    return PaperDoc(path=str(path), text="\n".join(paras), paragraphs=paras, tables=[], source="pdf")
+            # PDF 的表格抽取在不同排版下极不稳定（列错位、公式碎片会被误认为合计行）。
+            # 为保证“零误报”，只有通过严格校验（表头含统计关键词 + 列数一致 + 数值列占比高）
+            # 的表才参与表级规则；其余一律丢弃，宁可漏检也不误伤。
+            try:
+                for tbl in page.extract_tables() or []:
+                    rows = [[_clean(c or "") for c in row] for row in tbl if row and any(c for c in row)]
+                    if _strict_pdf_table(rows):
+                        tables.append(Table(index=len(tables) + 1, caption="", rows=rows))
+            except Exception:
+                continue
+    return PaperDoc(path=str(path), text="\n".join(paras), paragraphs=paras, tables=tables, source="pdf")
 
 
 def load_paper(path) -> PaperDoc:
