@@ -11,7 +11,7 @@
 
 # 灵素 Lingshu
 
-**开源的中药科研引擎（网络药理学 · 处方分析 · 药用植物 · 中医诊疗逻辑 · 原创性自检 · 民族医药 · 参考文献核验 · 投稿前总检 · 论文反向核查）：可复现、可审计、可发表，用于严谨的中医药科研。**
+**开源的中药科研引擎（网络药理学 · 处方分析 · 药用植物 · 中医诊疗逻辑 · 原创性自检 · 民族医药 · 参考文献核验 · 投稿前总检 · 论文反向核查 · 开放获取全文定位）：可复现、可审计、可发表，用于严谨的中医药科研。**
 
 | 板块 | 命令 | 一句话 |
 | --- | --- | --- |
@@ -24,6 +24,7 @@
 | 参考文献核验 | `lingshu refs` | 逐条对 Crossref/DOI 核验参考文献（已核实/疑似吻合/DOI 写错/未检索到…），核对正文 `[n]` 引用编号；只核验不编造 |
 | 投稿前总检 | `lingshu checkup` | 汇总素材包完整性 + 参考文献核验 + 可选数字溯源为一张终检清单（A 通过 / B 有条件通过 / C 不通过），给出必改项与圆桌角色自审 |
 | 论文反向核查 | `lingshu papercheck` | 对任意论文（.docx/.pdf/.md/.txt）做 14 类内部一致性审计：样本量、增长率、t 值、关联规则、拓扑、总计、时间线、术语，逐条给算式与证据（A/B/C/D 等级） |
+| 开放获取全文定位 | `lingshu oa` | 对参考文献/DOI 查询 OpenAlex 与 Europe PMC，找出合法的免费全文（金色/绿色/混合 OA），第一屏给直达链接；不绕过付费墙、不编造链接 |
 | 湿实验 / 规范 / 写作 | `lingshu wet` / `checklist` / `manuscript` / `study` | 原始数据留痕、自查清单、事实台账、一键全流程 |
 
 > **第一次使用？先读 [《使用说明》](使用说明.md)**：安装（发行包 / 源码 / 一键脚本）→ 5 分钟上手 → 自己的处方与药味怎么准备 → 输出怎么读 → 把项目交给 AI 的指令模板 → FAQ。
@@ -58,6 +59,7 @@
 - **投稿前有人替你挑错**：`lingshu checklist` 按 SCM 0061—2021 与常见审稿要求逐项核对，区分「有证据 / 缺证据 / 需人工确认」。
 - **药用植物与资源研究同样一条命令**：`lingshu flora init` 建项目与四 sheet 模板（填表说明 / 样本表 / 字段清单 / 错误码）→ `flora check` 门禁自检（重复编号、物种不可归一、缺坐标、图层版本缺失、合成数据混入统统拦截）→ `flora run` 出 `flora报告.docx`（可改可批注）+ `flora报告.html` + `flora结果.xlsx` + `tables/*.csv` + `figures/`（300dpi PNG / 可编辑 PDF）+ `flora_manifest.json`。统计内核不依赖 sklearn/statsmodels：Welch t / Mann-Whitney / ANOVA / Kruskal-Wallis + Cohen's d（95%CI）/ η²，Spearman + Fisher z CI，卡方/Fisher + Cramér's V，α 多样性、Bray-Curtis + PCoA + PERMANOVA，Na/Ne/Ho/He/PIC，IRLS 逻辑回归 + AUC，k-mer 条形码比对，超几何富集，EOO/AOO 草案。见 [《flora 使用说明》](docs/flora使用说明.md)。
 - **中医病案研究不靠 AI 辨证**：`lingshu clinic run --cases 病例.xlsx` 给出证候审计、方证术语匹配、体质—证候统计关联与疗效统计审计；每条结论都标明 evidence_type 与 limitations，内置术语库标 `待核实` 并在报告顶部回显版本号。见 [《中医诊疗逻辑》](docs/中医诊疗逻辑.md) 与 [《中医术语标准登记》](docs/中医术语标准登记.md)。
+- **免费读论文不花冤枉钱**：`lingshu oa 参考文献.bib`（或 `lingshu oa --doi 10.xxxx/xxxx`）查 OpenAlex + Europe PMC 公开记录，列出每篇文献的合法开放获取（OA）状态、许可与免费全文/PDF 链接，纯本机运行、不绕过付费墙、查不到就写「未发现免费全文」；输出 `开放获取报告.html/.md` 与 `开放获取清单.csv`。见 [《开放获取全文定位》](docs/开放获取全文定位.md)。
 - **反向核查任意论文的自相矛盾**：`lingshu papercheck 论文.docx` 不依赖原始数据，对任意论文做 14 类内部一致性审计——平均度=2E/V、对称规则支持度相等、置信度=支持度/前项频率、增长率/改善率与配对 t 复算、表格合计、频数×百分比、高频药累计下限、方差分析是否有 F 值、试验时间线与封面起止日期、中药名错别字……每条给出算式、原文证据、位置与修改建议，输出 `反向核查报告.html/.md/.docx` 与 `反向核查明细.csv`，A/B/C/D 四级结论；真实样张校准与边界见 [《论文反向核查》](docs/论文反向核查.md)。
 - **投稿前一张终检清单**：`lingshu checkup --manuscript 素材包目录 [--np np结果目录 --paper 论文.docx]` 把「素材包完整性 / 事实台账 / 文献核验与文内引用 / 可选数字溯源」汇成一张 A/B/C 清单，不通过项与警告项直接列出、附 `终检报告.html/.docx` 与 `终检清单.xlsx`；发现红线退出码为 2（可接 CI / 脚本门禁）。见 [《投稿前总检》](docs/投稿前总检.md)。
 - **参考文献先核验再投稿**：`lingshu refs check --refs 参考文献.md --offline` 不联网也能查出缺标题/缺 DOI/缺年份/重复条目；联网后每条都有 Crossref 命中记录与相似度，正文 `[9]` 引了但表里没有的编号直接列出。还可随论文素材包一起跑：`lingshu manuscript --rx rxout --refs 参考文献.bib --refs-text 正文.docx`（`study` 同样支持 `--refs/--refs-text/--refs-offline`），素材包新增「参考文献核验」章节、`文献核验清单.csv` 追加 U01… 行。见 [《参考文献核验》](docs/参考文献核验.md)。
