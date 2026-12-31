@@ -269,7 +269,7 @@ F01,白术"></textarea>
     <input id="ckPaper" type="text" placeholder="可选：例如 D:\\论文\\草稿.docx">
   </div>
   <div style="margin-top:10px">
-    <label style="font-weight:400"><input type="checkbox" id="ckPapercheck" style="width:auto"> 同时做论文反向核查（需填上面的草稿文件；把 14 类内部一致性规则纳入总检）</label>
+    <label style="font-weight:400"><input type="checkbox" id="ckPapercheck" style="width:auto"> 同时做论文反向核查（需填上面的草稿文件；把 14 类中文 + 9 类英文内部一致性规则纳入总检；已填草稿时默认自动开启，取消勾选可关闭）</label>
   </div>
   <div style="margin-top:14px">
     <button id="btnCheckup" onclick="runCheckup()">运行投稿前总检</button>
@@ -824,7 +824,7 @@ async function runOa(){
       manuscript: manu,
       np_dir: document.getElementById('ckNp').value.trim() || null,
       paper: document.getElementById('ckPaper').value.trim() || null,
-      papercheck: document.getElementById('ckPapercheck').checked
+      papercheck: document.getElementById('ckPapercheck').checked ? true : null
     });
     if(!res.ok && !res.kpis){ document.getElementById('resultErr').textContent = res.error || '总检失败'; btn.disabled=false; st.textContent=''; return; }
     document.getElementById('resultTitle').textContent = '投稿前总检 · ' + (res.verdict || '');
@@ -1382,7 +1382,7 @@ class Handler(BaseHTTPRequestHandler):
                 return
             name = f"checkup_{time.strftime('%Y%m%d_%H%M%S')}"
             out = OUT_ROOT / name
-            res = run_checkup(ms, np_dir=np_dir, paper=paper, out_dir=out, papercheck=bool(body.get("papercheck")))
+            res = run_checkup(ms, np_dir=np_dir, paper=paper, out_dir=out, papercheck=body.get("papercheck"))
             rel = f"/files/{name}"
             c = res["counts"]
             kpis = [["总检结论", res["verdict"]], ["等级", res["grade"]],

@@ -1375,7 +1375,10 @@ def build_parser() -> argparse.ArgumentParser:
     ck.add_argument("--np", default=None, help="网络药理学结果目录（提供则对 --paper 做数字/基因/通路/成分逐条溯源）")
     ck.add_argument("--paper", default=None, help="待投稿草稿文件（.docx/.md/.txt），配合 --np 使用")
     ck.add_argument("--refs", dest="refs_dir", default=None, help="参考文献核验结果目录（默认取素材包内的 refs/）")
-    ck.add_argument("--papercheck", action="store_true", help="同时做论文反向核查（需配合 --paper）：把中文 14 类 + 英文 5 类内部一致性规则纳入总检清单")
+    ck.add_argument("--papercheck", dest="papercheck", action="store_true", default=None,
+                    help="做论文反向核查：把中文 14 类 + 英文 9 类内部一致性规则纳入总检清单（提供 --paper 时默认自动开启）")
+    ck.add_argument("--no-papercheck", dest="papercheck", action="store_false",
+                    help="即使提供了 --paper 草稿，也不做论文反向核查")
     ck.add_argument("--out", default=None, help="终检输出目录（默认 <素材包>/终检）")
     ck.add_argument("--json", action="store_true")
     ck.set_defaults(func=cmd_checkup)
@@ -1410,6 +1413,9 @@ def build_parser() -> argparse.ArgumentParser:
     h_run.add_argument("--out", default=None, help="输出目录（默认 登记表同目录/文化资源保护报告）")
     h_run.add_argument("--json", action="store_true")
     h_run.set_defaults(func=cmd_heritage)
+    h_lib = he_sub.add_parser("lib", help="查看文化资源登记参考词表：民族医药体系、保护级别、授权状态、传承状态、法规参考")
+    h_lib.add_argument("--json", action="store_true")
+    h_lib.set_defaults(func=cmd_heritage)
 
     sub.add_parser("doctor", help="检查网络与依赖").set_defaults(func=cmd_doctor)
     return ap
@@ -1443,6 +1449,31 @@ def cmd_heritage(args) -> int:
         print(f"\n{APP_NAME} · 文化资源登记模板")
         for k, v in files.items():
             print(f"  {k}: {v}")
+        return 0
+    if getattr(args, "heritage_cmd", "") == "lib":
+        from .heritage.core import LEVELS, AUTH_STATES, INHERIT_STATES, FIELDS
+        from .heritage.report import LEGAL_REFS
+        from .ethnic_medicine.vocab import SYSTEMS
+        systems = [{"system": k, "cn": v["cn"], "en": v.get("en", "")} for k, v in SYSTEMS.items() if k != "other"]
+        cat_hint = FIELDS["category"].get("hint", "")
+        payload = {"systems": systems, "levels": list(LEVELS), "authorization": list(AUTH_STATES),
+                   "inheritance": list(INHERIT_STATES), "category_hint": cat_hint,
+                   "legal_refs": [g["name"] for g in LEGAL_REFS]}
+        if getattr(args, "json", False):
+            print(json.dumps(payload, ensure_ascii=False, indent=2))
+            return 0
+        print(f"\n{APP_NAME} · 文化资源登记参考词表（heritage lib）")
+        print("民族医药体系（{} 个）：".format(len(systems)))
+        for x in systems:
+            print(f"  {x['system']:<10} {x['cn']:<6} {x['en']}")
+        print(f"类别建议：{cat_hint}")
+        print(f"保护级别：{' / '.join(LEVELS)}")
+        print(f"授权状态：{' / '.join(AUTH_STATES)}")
+        print(f"传承状态：{' / '.join(INHERIT_STATES)}")
+        print("法规与公约参考：")
+        for g in LEGAL_REFS:
+            print(f"  - {g['name']}")
+        print("（以上为公开资料整理的信息提示，不构成法律意见；以现行法律法规与官方文本为准）")
         return 0
     if getattr(args, "from_ethnic", None):
         from .heritage import from_ethnic as _from_ethnic
@@ -1485,7 +1516,7 @@ def cmd_checkup(args) -> int:
 
     res = run_checkup(args.manuscript, np_dir=getattr(args, "np", None), paper=getattr(args, "paper", None),
                       out_dir=getattr(args, "out", None), refs_dir=getattr(args, "refs_dir", None),
-                      papercheck=bool(getattr(args, "papercheck", False)))
+                      papercheck=getattr(args, "papercheck", None))
     files = res.get("files") or {}
     if getattr(args, "json", False):
         print(json.dumps({"ok": res["ok"], "verdict": res["verdict"], "grade": res["grade"],

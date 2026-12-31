@@ -63,7 +63,7 @@ def test_checkup_papercheck_requires_paper(tmp_path):
 
 def test_cli_and_ui_expose_papercheck_flag():
     cli = (ROOT / "lingshu" / "cli.py").read_text(encoding="utf-8")
-    assert '"--papercheck"' in cli and "papercheck=bool(getattr(args" in cli
+    assert '"--papercheck"' in cli and "papercheck=getattr(args" in cli and "--no-papercheck" in cli
     ui = (ROOT / "lingshu" / "ui.py").read_text(encoding="utf-8")
     assert "ckPapercheck" in ui and 'body.get("papercheck")' in ui
 
