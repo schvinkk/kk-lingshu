@@ -1358,7 +1358,7 @@ def build_parser() -> argparse.ArgumentParser:
     cli_lib.set_defaults(func=cmd_clinic)
 
     # --- ethnic：民族医药（藏医/蒙医/维医/傣医） ---
-    et = sub.add_parser("ethnic", help="民族医药：数据契约门禁 / 体系内子图谱 / 三名锚定 / 跨体系映射 / 体系内方剂分析")
+    et = sub.add_parser("ethnic", help="民族医药：数据契约门禁 / 体系内子图谱 / 三名锚定 / 跨体系映射 / 体系内方剂分析 / 投稿级方法学与伦理合规章节")
     et_sub = et.add_subparsers(dest="ethnic_cmd", required=True)
 
     etc_init = et_sub.add_parser("init", help="生成民族医记录模板（xlsx）与填写说明")
@@ -1386,6 +1386,30 @@ def build_parser() -> argparse.ArgumentParser:
     etc_g.add_argument("--log", default=None, help="审计日志（JSONL，追加写）")
     etc_g.add_argument("--json", action="store_true")
     etc_g.set_defaults(func=cmd_ethnic)
+
+    etc_m = et_sub.add_parser("methods", help="生成投稿级方法学 + 伦理 + 传统知识/惠益分享 + 数据可用性 + AI 使用声明五段式章节")
+    etc_m.add_argument("--system", required=True, help="体系：tibetan/mongolian/uyghur/dai/…")
+    etc_m.add_argument("--study-type", default="network", choices=["network", "clinical", "ethnobotany", "review", "mechanism"])
+    etc_m.add_argument("--study-type-cn", default=None)
+    etc_m.add_argument("--lang", default="both", choices=["zh", "en", "both"])
+    etc_m.add_argument("--title", default=None)
+    etc_m.add_argument("--data-sources", default=None)
+    etc_m.add_argument("--software", default=None)
+    etc_m.add_argument("--framework", default=None)
+    etc_m.add_argument("--translit", default=None)
+    etc_m.add_argument("--vocab-version", default=None)
+    etc_m.add_argument("--stats", default=None)
+    etc_m.add_argument("--ethics-no", default=None, help="伦理批件号（涉人研究必填，缺失即阻断）")
+    etc_m.add_argument("--consent", default=None)
+    etc_m.add_argument("--involves-human", action="store_true")
+    etc_m.add_argument("--tk-holders", default=None, help="传统知识持有人/提供者（必填）")
+    etc_m.add_argument("--tk-consent", default=None)
+    etc_m.add_argument("--benefit-sharing", default=None)
+    etc_m.add_argument("--data-availability", default=None)
+    etc_m.add_argument("--ai-tools", default=None)
+    etc_m.add_argument("--out", default=None, help="输出目录（默认 ethnic_out/）")
+    etc_m.add_argument("--json", action="store_true")
+    etc_m.set_defaults(func=cmd_ethnic)
 
     etc_lib = et_sub.add_parser("lib", help="查看支持的体系与受控框架字段")
     etc_lib.add_argument("--json", action="store_true")
@@ -1551,7 +1575,7 @@ def cmd_heritage(args) -> int:
 def cmd_ethnic(args) -> int:
     from .ethnic_medicine import cli as ec
     return {"init": ec.cmd_init, "check": ec.cmd_check, "run": ec.cmd_run,
-            "guard": ec.cmd_guard, "lib": ec.cmd_lib}[args.ethnic_cmd](args)
+            "guard": ec.cmd_guard, "lib": ec.cmd_lib, "methods": ec.cmd_methods}[args.ethnic_cmd](args)
 
 
 def cmd_checkup(args) -> int:

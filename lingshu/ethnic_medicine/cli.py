@@ -1,4 +1,4 @@
-"""CLI：lingshu ethnic init | check | run | guard。"""
+"""CLI：lingshu ethnic init | check | run | guard | lib | methods。"""
 
 from __future__ import annotations
 
@@ -116,6 +116,38 @@ def cmd_guard(args) -> int:
             for v in res["violations"]:
                 print(f"  {v['code']}  «{v['match']}»  {v['message']}")
     return 0 if res["ok"] else 1
+
+
+
+def cmd_methods(args) -> int:
+    from . import methods as M
+    req = M.MethodsRequest(
+        system=args.system, study_type=args.study_type, lang=args.lang,
+        study_title=args.title or "", data_sources=args.data_sources or "",
+        software=args.software or "", framework_note=args.framework or "",
+        translit_note=args.translit or "", vocab_version=args.vocab_version or "",
+        stats=args.stats or "", ethics_no=args.ethics_no or "",
+        consent_statement=args.consent or "", involves_human=bool(args.involves_human),
+        tk_holders=args.tk_holders or "", tk_consent=args.tk_consent or "",
+        benefit_sharing=args.benefit_sharing or "", data_availability=args.data_availability or "",
+        ai_tools=args.ai_tools or "",
+    )
+    req.study_type_cn = args.study_type_cn or req.study_type_cn
+    doc = M.build(req)
+    out = args.out or "ethnic_out"
+    paths = M.save(doc, out)
+    if args.json:
+        print(json.dumps({"ok": doc.ok, "gaps": doc.gaps, "blocks": doc.blocks, "files": paths,
+                          "system": args.system, "study_type": args.study_type}, ensure_ascii=False, indent=2))
+    else:
+        print(f"[ethnic methods] 体系 {args.system} ｜ 研究类型 {args.study_type} ｜ 语言 {args.lang}")
+        print(f"[ethnic methods] 必填未填 {len(doc.gaps)} 项，阻断 {len(doc.blocks)} 项")
+        for g in doc.gaps:
+            print(f"  [待填] {g}")
+        for b in doc.blocks:
+            print(f"  [阻断] {b}")
+        print(f"[ethnic methods] 输出：{paths['md']}")
+    return 0 if doc.ok else 2
 
 
 def cmd_lib(args) -> int:

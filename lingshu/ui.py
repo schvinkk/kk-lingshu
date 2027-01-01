@@ -98,6 +98,7 @@ _PAGE = r"""<!doctype html>
   <button class="tab" id="tabPAPERCHECK" onclick="showTab('papercheck')">⑩ 论文反向核查</button>
   <button class="tab" id="tabOA" onclick="showTab('oa')">⑪ 开放获取</button>
   <button class="tab" id="tabHERITAGE" onclick="showTab('heritage')">⑫ 文化资源保护</button>
+  <button class="tab" id="tabETHMETHOD" onclick="showTab('ethmethod')">⑬ 民族药方法学</button>
 </div>
 
 <!-- ============ 网络药理学 ============ -->
@@ -437,6 +438,75 @@ F01,白术"></textarea>
 </div>
 </div>
 
+<!-- ============ 民族药方法学与伦理 ============ -->
+<div id="panelETHMETHOD" style="display:none">
+<div class="card">
+  <div class="grid">
+    <div>
+      <label>体系</label>
+      <select id="emSystem">
+        <option value="tibetan">藏医 tibetan（四大民族药）</option>
+        <option value="mongolian">蒙医 mongolian（四大民族药）</option>
+        <option value="uyghur">维医 uyghur（四大民族药）</option>
+        <option value="dai">傣医 dai（四大民族药）</option>
+        <option value="miao">苗医 miao</option><option value="zhuang">壮医 zhuang</option>
+        <option value="yao">瑶医 yao</option><option value="korean">朝医 korean</option>
+        <option value="kazakh">哈萨克医 kazakh</option><option value="yi">彝医 yi</option>
+        <option value="tujia">土家医 tujia</option><option value="dong">侗医 dong</option>
+        <option value="she">畲医 she</option><option value="hui">回医 hui</option>
+        <option value="li">黎医 li</option><option value="other">其他 other</option>
+      </select>
+    </div>
+    <div>
+      <label>研究类型</label>
+      <select id="emStudyType">
+        <option value="network">网络药理学 network</option>
+        <option value="clinical">临床研究 clinical</option>
+        <option value="ethnobotany">民族植物学调查 ethnobotany</option>
+        <option value="review">综述/系统评价 review</option>
+        <option value="mechanism">机制实验 mechanism</option>
+      </select>
+    </div>
+    <div>
+      <label>输出语言</label>
+      <select id="emLang">
+        <option value="both">中英文双语（投稿用）</option>
+        <option value="zh">仅中文（学位论文）</option>
+        <option value="en">仅英文（SCI）</option>
+      </select>
+    </div>
+    <div>
+      <label>研究题目</label>
+      <input id="emTitle" placeholder="例：藏药 X 方治疗 Y 的网络药理学研究">
+    </div>
+  </div>
+  <div class="grid" style="margin-top:10px">
+    <div><label>数据来源（典籍/数据库/田野，注明版本）</label><input id="emSources" placeholder="《四部医典》藏文版（版本已核实）+ 藏药材标准"></div>
+    <div><label>软件与版本</label><input id="emSoftware" placeholder="TCMSP 2.3；Cytoscape 3.10.2"></div>
+    <div><label>理论框架 / 受控词依据</label><input id="emFramework" placeholder="rlung / mkhris_pa / bad_kan"></div>
+    <div><label>转写方案</label><input id="emTranslit" placeholder="THL 简化转写 / Wylie / 拉丁转写（注明方案）"></div>
+    <div><label>受控词表版本</label><input id="emVocab" placeholder="lingshu ethnic lib v0.58"></div>
+    <div><label>统计方法</label><input id="emStats" placeholder="Mann-Whitney U；BH-FDR；α=0.05"></div>
+  </div>
+  <div class="grid" style="margin-top:10px">
+    <div><label>传统知识持有人/提供者（必填，填不出即阻断）</label><input id="emTkHolders" placeholder="某藏医院藏医科知识持有人（含署名方式）"></div>
+    <div><label>知识获取授权（PIC / 访谈协议 / 机构证明）</label><input id="emTkConsent" placeholder="PIC 文件 2 份"></div>
+    <div><label>惠益分享安排（可选）</label><input id="emBenefit" placeholder="成果共享与联合署名"></div>
+    <div><label>数据与代码可用性</label><input id="emData" placeholder="GitHub 仓库 + 附录 S1"></div>
+    <div><label>伦理批件号（涉人研究必填）</label><input id="emEthics" placeholder="XZ-ETH-2027-001"></div>
+    <div><label>使用的 AI 工具（披露用）</label><input id="emAi" placeholder="灵素 Lingshu v0.58"></div>
+  </div>
+  <div style="margin-top:12px">
+    <label style="font-weight:400"><input type="checkbox" id="emHuman" style="width:auto"> 涉及人类受试者 / 人源样本（需伦理批号，缺失即阻断）</label>
+  </div>
+  <div style="margin-top:14px">
+    <button id="btnEthMethod" onclick="runEthMethod()">生成方法与伦理章节</button>
+    <span id="emState" class="sub"></span>
+  </div>
+  <div class="hint" style="margin-top:10px">不编造：未填项一律输出 <code>【待填：…】</code> 并在文末汇总待补清单；涉人无伦理批号、传统知识未署名 → 直接阻断（不得投稿）。</div>
+</div>
+</div>
+
 <!-- ============ 论文反向核查 ============ -->
 <div id="panelPAPERCHECK" style="display:none">
 <div class="card">
@@ -492,7 +562,7 @@ F01,白术"></textarea>
 <script>
 let rxFileB64 = null, rxFileName = null;
 function showTab(which){
-  const map = {np: 'panelNP', rx: 'panelRX', dock: 'panelDOCK', flora: 'panelFLORA', orig: 'panelORIG', clinic: 'panelCLINIC', ethnic: 'panelETHNIC', refs: 'panelREFS', checkup: 'panelCHECKUP', papercheck: 'panelPAPERCHECK', oa: 'panelOA', heritage: 'panelHERITAGE'};
+  const map = {np: 'panelNP', rx: 'panelRX', dock: 'panelDOCK', flora: 'panelFLORA', orig: 'panelORIG', clinic: 'panelCLINIC', ethnic: 'panelETHNIC', refs: 'panelREFS', checkup: 'panelCHECKUP', papercheck: 'panelPAPERCHECK', oa: 'panelOA', heritage: 'panelHERITAGE', ethmethod: 'panelETHMETHOD'};
   for(const k in map){ document.getElementById(map[k]).style.display = (k === which) ? '' : 'none'; }
   document.getElementById('tabNP').classList.toggle('on', which === 'np');
   document.getElementById('tabRX').classList.toggle('on', which === 'rx');
@@ -506,6 +576,7 @@ function showTab(which){
   document.getElementById('tabPAPERCHECK').classList.toggle('on', which === 'papercheck');
   document.getElementById('tabOA').classList.toggle('on', which === 'oa');
   document.getElementById('tabHERITAGE').classList.toggle('on', which === 'heritage');
+  document.getElementById('tabETHMETHOD').classList.toggle('on', which === 'ethmethod');
 }
 function esc(s){ return String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
 function kpi(el, items){
@@ -867,6 +938,46 @@ async function runEthnic(){
   }catch(e){ document.getElementById('resultErr').textContent = String(e); st.textContent=''; }
   btn.disabled = false;
 }
+async function runEthMethod(){
+  const btn = document.getElementById('btnEthMethod'), st = document.getElementById('emState');
+  btn.disabled = true; st.innerHTML = '<span class="spin"></span>正在生成方法与伦理章节…';
+  document.getElementById('resultErr').textContent = '';
+  document.getElementById('resultCard').style.display = '';
+  try{
+    const res = await postJSON('/api/ethnic-methods', {
+      system: document.getElementById('emSystem').value,
+      study_type: document.getElementById('emStudyType').value,
+      lang: document.getElementById('emLang').value,
+      title: document.getElementById('emTitle').value,
+      data_sources: document.getElementById('emSources').value,
+      software: document.getElementById('emSoftware').value,
+      framework: document.getElementById('emFramework').value,
+      translit: document.getElementById('emTranslit').value,
+      vocab_version: document.getElementById('emVocab').value,
+      stats: document.getElementById('emStats').value,
+      tk_holders: document.getElementById('emTkHolders').value,
+      tk_consent: document.getElementById('emTkConsent').value,
+      benefit_sharing: document.getElementById('emBenefit').value,
+      data_availability: document.getElementById('emData').value,
+      ethics_no: document.getElementById('emEthics').value,
+      ai_tools: document.getElementById('emAi').value,
+      involves_human: document.getElementById('emHuman').checked
+    });
+    if(!res.ok){ document.getElementById('resultErr').textContent = res.error || '生成失败'; btn.disabled=false; st.textContent=''; return; }
+    document.getElementById('resultTitle').textContent = '民族药方法学与伦理章节 · ' + res.name;
+    kpi(document.getElementById('kpis'), res.kpis);
+    document.getElementById('reportFrame').src = res.md_url;
+    document.getElementById('reportFrame').style.display = '';
+    let links = `<a href="${res.md_url}" target="_blank"><button class="ghost">新窗口打开 / 下载 Markdown</button></a>`;
+    if(res.gaps && res.gaps.length) links += `<div class="sub" style="margin-top:10px">待补 ${res.gaps.length} 项：${esc(res.gaps.join('；'))}</div>`;
+    if(res.blocks && res.blocks.length) links += `<div class="sub" style="color:#c0392b;margin-top:6px">阻断 ${res.blocks.length} 项：${esc(res.blocks.join('；'))}</div>`;
+    links += `<div class="sub" style="margin-top:10px">${esc(res.disclaimer || '')}</div>`;
+    document.getElementById('resultLinks').innerHTML = links;
+    st.textContent = res.blocks.length ? '已生成，但存在阻断项，暂不可投稿' : '完成 ✓';
+  }catch(e){ document.getElementById('resultErr').textContent = String(e); st.textContent=''; }
+  btn.disabled = false;
+}
+
 function loadDemoRx(){
   document.getElementById('rxText').value = `formula_id,formula_name,herb
 F01,四君子汤,人参
@@ -1024,6 +1135,8 @@ class Handler(BaseHTTPRequestHandler):
             self._handle_papercheck(self._read_json())
         elif parsed.path == "/api/oa":
             self._handle_oa(self._read_json())
+        elif parsed.path == "/api/ethnic-methods":
+            self._handle_ethnic_methods(self._read_json())
         elif parsed.path == "/api/heritage":
             self._handle_heritage(self._read_json())
         elif parsed.path == "/api/dock-analyze":
@@ -1473,6 +1586,45 @@ class Handler(BaseHTTPRequestHandler):
                         "disclaimer": "只输出 OpenAlex / Europe PMC 公开返回的合法免费全文链接；不绕过付费墙、不下载或托管论文；查不到写「未发现免费全文」并给正规获取建议。"})
         except Exception as e:
             self._json({"ok": False, "error": f"{type(e).__name__}: {e}"})
+
+    def _handle_ethnic_methods(self, body: dict):
+        from .ethnic_medicine import methods as EM
+        try:
+            req = EM.MethodsRequest(
+                system=str(body.get("system") or "tibetan"),
+                study_type=str(body.get("study_type") or "network"),
+                lang=str(body.get("lang") or "both"),
+                study_title=str(body.get("title") or ""),
+                data_sources=str(body.get("data_sources") or ""),
+                software=str(body.get("software") or ""),
+                framework_note=str(body.get("framework") or ""),
+                translit_note=str(body.get("translit") or ""),
+                vocab_version=str(body.get("vocab_version") or ""),
+                stats=str(body.get("stats") or ""),
+                ethics_no=str(body.get("ethics_no") or ""),
+                involves_human=bool(body.get("involves_human")),
+                tk_holders=str(body.get("tk_holders") or ""),
+                tk_consent=str(body.get("tk_consent") or ""),
+                benefit_sharing=str(body.get("benefit_sharing") or ""),
+                data_availability=str(body.get("data_availability") or ""),
+                ai_tools=str(body.get("ai_tools") or ""),
+            )
+            doc = EM.build(req)
+            stamp = time.strftime("%Y%m%d_%H%M%S")
+            name = f"ethnic_methods_{stamp}"
+            out = OUT_ROOT / name
+            out.mkdir(parents=True, exist_ok=True)
+            paths = EM.save(doc, str(out))
+            rel = f"/files/{name}"
+            kpis = [["体系", req.system], ["研究类型", req.study_type],
+                    ["待填项", str(len(doc.gaps))], ["阻断项", str(len(doc.blocks))],
+                    ["语言", req.lang]]
+            self._json({"ok": True, "name": name, "kpis": kpis, "gaps": doc.gaps, "blocks": doc.blocks,
+                        "md_url": f"{rel}/{Path(paths['md']).name}",
+                        "disclaimer": "本文件为结构性模板：所有标准号、批件号、典籍卷章页码须由作者核实填写；涉人研究必须有伦理批号，传统知识必须有署名。"})
+        except Exception as e:
+            self._json({"ok": False, "error": f"{type(e).__name__}: {e}"})
+
 
     def _handle_heritage(self, body: dict):
         import base64 as _b64
