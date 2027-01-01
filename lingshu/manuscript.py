@@ -29,6 +29,7 @@ from typing import Dict, List, Optional, Sequence
 import pandas as pd
 
 from .config import VERSION
+from .citestyles import styles_to_markdown
 
 # --------------------------------------------------------------------------- #
 # 方法学参考文献（BibTeX + GB/T 7714 展示格式）
@@ -916,7 +917,14 @@ def build_manuscript(
     docx_ok = d.to_docx(docx_path, main_title)
 
     # references.bib
-    (out / "references.bib").write_text("\n\n".join(ref_by_key[k]["bib"] for k in dict.fromkeys(used_keys)) + "\n", "utf-8")
+    _bib_text = "\n\n".join(ref_by_key[k]["bib"] for k in dict.fromkeys(used_keys)) + "\n"
+    (out / "references.bib").write_text(_bib_text, "utf-8")
+    # 参考文献多格式导出（GB/T 7714 / Vancouver / APA 7 / AMA 11）
+    styles_md_path = out / "参考文献_多格式.md"
+    try:
+        styles_md_path.write_text(styles_to_markdown(_bib_text), "utf-8")
+    except Exception:  # noqa: BLE001
+        pass
 
     # 论文写作工作包（事实台账 / 用户大纲 / 例文结构 / 文献核验清单 / 写作规则）
     from .writing import write_writing_pack
@@ -997,6 +1005,7 @@ def build_manuscript(
             "markdown": str(md_path),
             "docx": str(docx_path) if docx_ok else None,
             "bibtex": str(out / "references.bib"),
+            "refs_styles_md": str(styles_md_path) if styles_md_path.exists() else None,
             "figures": fig_manifest,
             "tables": tbl_manifest,
             "writing_pack_md": str(writing_info["writing_pack_md"]),
@@ -1029,6 +1038,7 @@ def build_manuscript(
         "markdown": md_path,
         "docx": docx_path if docx_ok else None,
         "bibtex": out / "references.bib",
+        "refs_styles_md": styles_md_path if styles_md_path.exists() else None,
         "manifest": out / "manifest.json",
         "n_figures": len(fig_manifest),
         "n_tables": len(tbl_manifest),

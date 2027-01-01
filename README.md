@@ -236,6 +236,9 @@ lingshu np proximity --run ./out --out ./proximity --permutations 1000
 
 **投稿稿骨架（v0.53.0）**：`lingshu manuscript` 额外生成 `投稿稿骨架.md/.docx` —— 题名页、Highlights、中英文结构式摘要、关键词建议、Declarations 模板（伦理/数据/代码/AI 使用声明）与 Cover letter 要点；所有数字取自真实运行结果，未知信息用【作者补全】占位，不编造。详见 [docs/投稿稿骨架.md](docs/投稿稿骨架.md)。
 
+**参考文献多格式导出（v0.54.0）**：`lingshu manuscript` 自动把方法学引用导出为 `参考文献_多格式.md`（GB/T 7714-2015 / Vancouver / APA 7 / AMA 11），只做字段重排、不补写缺失字段。
+
+
 
 详细用法、公式、实测数字与方法学限制见 [docs/一键工作流与网络邻近度.md](docs/一键工作流与网络邻近度.md)。
 

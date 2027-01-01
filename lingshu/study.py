@@ -561,6 +561,7 @@ def _write_summary(
             "- `manuscript/论文素材包.md`（及 `.docx`）、`references.bib`、`figures/`、`tables/`",
             "- `manuscript/写作工作包.md`（及 `.docx`）、`事实台账.csv`、`用户材料登记.csv`、`文献核验清单.csv` —— 论文写作时逐条核对数字与文献，不得编造",
             "- `manuscript/投稿稿骨架.md`（及 `.docx`）—— 题名页、Highlights、中英文结构式摘要、关键词、Declarations 模板（占位项需作者补全）",
+            "- `manuscript/参考文献_多格式.md` —— 方法学引用的 GB/T 7714 / Vancouver / APA 7 / AMA 11 四种格式导出",
         ]
     lines += [
         "",

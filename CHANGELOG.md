@@ -2,6 +2,14 @@
 
 本文件记录灵素每个公开版本的变化。版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## v0.54.0
+
+### 新增：参考文献多格式导出（GB/T 7714 / Vancouver / APA 7 / AMA 11）
+- 新增 `lingshu/citestyles.py`：`parse_bib(text)`（支持花括号嵌套/双引号/裸值的极简 BibTeX 解析）、`fmt_gbt` / `fmt_vancouver` / `fmt_apa` / `fmt_ama`、`styles_to_markdown(bib_text)`。
+- `lingshu manuscript` 在写 `references.bib` 后同步生成 `参考文献_多格式.md`（四条格式分节、顺序编号），并在 `manifest.json` 输出项与返回值记录 `refs_styles_md`；CLI 文本输出与 JSON 输出同步。
+- 规则：只做字段重排、不补写缺失字段；页码 `--`/`–` 统一为连字符；GB/T 与 Vancouver 超 3/6 位作者用 et al；APA 7 保留前 19 位 + et al.；会议文献按 `booktitle` 以 `In:` / APA 题名后直接页码处理，缺失期刊不出现 `None`。
+- `lingshu/study.py` 产物清单补充；`使用说明.md` 新增「参考文献多格式导出（v0.54.0）」；`tests/test_v08_features.py` 增补断言；新增 `tests/test_v54_citestyles.py`（4 项）。
+
 ## v0.53.0
 
 ### 新增：论文素材包「投稿稿骨架」（SCI / 中文核心投稿用）
