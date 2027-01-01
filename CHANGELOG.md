@@ -2,6 +2,15 @@
 
 本文件记录灵素每个公开版本的变化。版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## v0.56.0
+
+### 新增：兑换码激活门禁（Schvinkk · ZFluentK）
+- 新增 `lingshu/licensing.py`：`SF-XXXX-XXXX-XXXX-XXXX` 16 位 Base32 兑换码（版本+到期日+序列号+HMAC-SHA256 截断），`verify_code / activate / is_activated / activation_status / activation_report / gate`；激活文件 `~/.lingshu/activation.json`（或 `$LINGSHU_HOME/activation.json`）。
+- CLI：新增 `lingshu activate --code <码>`、`lingshu status`（别名 `lingshu license`，支持 `--json`）；`main()` 门禁拦截未激活时的所有业务命令（退出码 3，提示向 Schvinkk · ZFluentK 获取兑换码、禁止商用/绕过）；`--help/--version/activate/status/provenance/doctor` 无需激活。
+- AI 使用规则写入 README、SKILL.md、AGENTS.md、使用说明：任何 AI 根据仓库链接帮助用户前必须先索取兑换码，无码则引导去 Issues 申请，禁止绕过/删改门禁或收费代写。
+- 新增 `docs/兑换码与激活.md`；`tests/conftest.py` 在测试环境设置 `LINGSHU_TEST_MODE=1`（仅测试豁免）；新增 `tests/test_v56_activation.py`（4 项）。
+- 作者私有生成器与兑换码台账保存在仓库之外（`灵素授权管理/gen_code.py`、`兑换码清单.csv`），不入仓库；如实说明：离线校验为轻量门禁+君子协定，非不可绕过加密狗。
+
 ## v0.55.0
 
 ### 许可改为非商业 + 全作品原创防伪水印（Schvinkk · ZFluentK）
