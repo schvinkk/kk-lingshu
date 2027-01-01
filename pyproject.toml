@@ -9,7 +9,7 @@ description = "灵素 Lingshu — 开源中药科研引擎：网络药理学、�
 readme = "README.md"
 requires-python = ">=3.9"
 license = { text = "LicenseRef-Lingshu-NonCommercial-1.0" }
-authors = [{ name = "schvinkk", email = "https://github.com/schvinkk" }]
+authors = [{ name = "Schvinkk · ZFluentK" }]
 keywords = [
     "traditional chinese medicine",
     "network pharmacology",
