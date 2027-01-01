@@ -73,6 +73,14 @@
 - **产出先自查再做投稿前处理**：`lingshu orig rewrite --text 初稿.docx --corpus 往届论文/` 删模板词、删空泛修饰、拆长句，逐句校验数字/英文词/引文多重集不变（不通过就回滚并记录），输出《原创性自查报告》`原创性自查报告.html/.md/orig_report.json` 与 `修订稿.docx/.md`；`lingshu ui` 第 ⑤ 页签可上传即用。见 [《原创性自检》](docs/原创性自检.md)。
 - **写论文不靠编**：`lingshu manuscript --outline 大纲 --examples 例文 --target-journal 期刊` 把真实输出整理成 `事实台账.csv`（每个数字带 fact_id 与来源字段）和 `写作工作包`，按作者大纲组织、参考例文只抽结构不复制原文；内置 `文献核验清单.csv` 提醒核对原文，AI 只允许引用已核实文献。
 
+### 一图看懂灵素
+
+| 灵素全景 · 八大板块 | 只用大模型 vs 结合灵素 |
+| --- | --- |
+| ![灵素 Lingshu 全景海报：网络药理学、处方分析、药用植物、中医诊疗逻辑、原创性自检、民族医药、参考文献核验、投稿前总检](docs/assets/poster-overview.jpg) | ![只用大模型 vs 结合灵素：数字溯源、参考文献核验、投稿前终检](docs/assets/poster-vs-llm.jpg) |
+
+<sub>项目海报（Schvinkk · ZFluentK 原创）；板块与版本以本 README、下表与 `lingshu --help` 为准，许可与使用条款以 `LICENSE`（非商业使用许可 1.0）与兑换码门禁为准。</sub>
+
 <p align="center">
   <img src="docs/assets/workflow.svg" alt="灵素 Lingshu 工作流：处方规范化 → 处方分析 → 网络药理学 → 报告与溯源" width="100%">
 </p>
@@ -565,3 +573,11 @@ lingshu --json np demo --disease "diabetic nephropathy" --out ./out
 **本工具输出为计算预测结果，不构成临床用药建议，也不能替代实验验证。** 用于论文时请如实写明数据来源、版本与参数（`methods_zh.md` 已替你写好）。
 
 **本工具输出为计算预测结果，不构成临床用药建议，也不能替代实验验证。** 用于论文时请如实写明数据来源、版本与参数（`methods_zh.md` 已替你写好）。
+
+---
+
+## 许可与 GitHub 识别说明
+
+本项目按《灵素 Lingshu 非商业使用许可 1.0》发布（SPDX 自定义标识 `LicenseRef-Lingshu-NonCommercial-1.0`，正文见 [LICENSE](LICENSE)）：允许个人学习、教学、科研、公益与**免费**帮助他人；禁止出售、出租、收费、付费代写与任何商业使用；须保留作者署名 `Schvinkk · ZFluentK` 与防伪标识。
+
+> GitHub 的许可证识别只覆盖 OSI / Creative Commons 标准协议（均允许商用），自定义非商业许可会被归类为 **Other**；这是预期结果，并非缺少许可，一切以 `LICENSE` 正文为准。
