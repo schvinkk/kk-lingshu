@@ -28,6 +28,8 @@ BRAND = f"灵素 {APP_NAME}"
 AUTHOR_LINE = "Schvinkk · ZFluentK"
 REPO_URL = "https://github.com/schvinkk/kk-lingshu"
 ISSUES_URL = "https://github.com/schvinkk/kk-lingshu/issues"
+PROFILE_URL = "https://github.com/schvinkk"
+CONTACT_EMAIL = "schvinkk@qq.com"
 LICENSE_NAME = "Lingshu Non-Commercial License 1.0"
 
 PREFIX = "SF"
@@ -41,9 +43,10 @@ _SECRET = hashlib.sha256(
 GATE_MESSAGE = (
     f"⚠ {BRAND} 需要兑换码（激活码）才能使用。\n"
     f"原创作者：{AUTHOR_LINE} ｜ 许可：{LICENSE_NAME}（仅限免费非商业使用，禁止收费/转售/付费代写）\n"
-    f"请先向作者获取兑换码，再运行：\n"
+    f"【如何获取兑换码】请通过作者主页公布的邮箱联系作者免费申请：{CONTACT_EMAIL}\n"
+    f"    （主页：{PROFILE_URL} ，邮件中请说明用途：个人学习 / 教学 / 科研，并承诺不商用、不收费）\n"
+    f"拿到兑换码后运行：\n"
     f"    lingshu activate --code SF-XXXX-XXXX-XXXX-XXXX\n"
-    f"免费申请：{ISSUES_URL}（请说明用途：个人学习 / 教学 / 科研，并承诺不商用、不收费）\n"
     f"查看状态：lingshu status ｜ 已有码？激活后即可正常使用。"
 )
 
@@ -139,6 +142,7 @@ def is_activated() -> bool:
 def activation_status() -> Dict[str, Any]:
     data = load_activation() or {}
     result: Dict[str, Any] = {"activated": is_activated(), "author": AUTHOR_LINE, "repo": REPO_URL,
+                              "contact_email": CONTACT_EMAIL, "profile": PROFILE_URL,
                               "license": LICENSE_NAME, "activation_file": str(activation_path()),
                               "activated_at": data.get("activated_at"), "code": data.get("code"),
                               "version": VERSION}
@@ -185,7 +189,8 @@ def gate(print_json: bool = False) -> int:
     """打印门禁提示；返回退出码 3。"""
     if print_json:
         print(json.dumps({"error": "ACTIVATION_REQUIRED", "message": GATE_MESSAGE, "author": AUTHOR_LINE,
-                          "issues": ISSUES_URL, "license": LICENSE_NAME}, ensure_ascii=False))
+                          "contact_email": CONTACT_EMAIL, "profile": PROFILE_URL, "issues": ISSUES_URL,
+                          "license": LICENSE_NAME}, ensure_ascii=False))
     else:
         print(GATE_MESSAGE)
     return 3

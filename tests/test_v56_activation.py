@@ -78,6 +78,7 @@ def test_cli_gate_blocks_unactivated_and_allows_after_activate(tmp_path, monkeyp
     import json
     data = json.loads(capsys.readouterr().out)
     assert data["activated"] is True and data["author"] == "Schvinkk · ZFluentK"
+    assert data["contact_email"] == "schvinkk@qq.com"
     # 未激活时 JSON 输出
     monkeypatch.setenv("LINGSHU_HOME", str(tmp_path / "home2"))
     rc = cli_main(["data", "list", "--json"] if False else ["data", "list"])
@@ -88,4 +89,5 @@ def test_cli_gate_blocks_unactivated_and_allows_after_activate(tmp_path, monkeyp
 def test_gate_message_and_report_mention_author():
     msg = lic.GATE_MESSAGE
     assert "兑换码" in msg and "Schvinkk · ZFluentK" in msg and "非商业" in msg and "lingshu activate --code" in msg
+    assert "schvinkk@qq.com" in msg and "github.com/schvinkk" in msg and "【如何获取兑换码】" in msg
     assert "activate" in lic.ALLOWED_WITHOUT_CODE and "status" in lic.ALLOWED_WITHOUT_CODE
