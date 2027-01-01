@@ -324,11 +324,35 @@ def _np_section(d: _Doc, np_dir: Path, collected: Dict) -> Optional[dict]:
             seen_src.add(name)
             src_parts.append(f"{name}（检索日期 {str(s.get('retrieved_at', ''))[:10]}）")
     src_txt = "、".join(src_parts[:8]) if src_parts else "数据包内置数据"
-    d.p(
-        "活性成分与靶点数据来源于中药成分数据库整理的数据包；成分按口服生物利用度 "
-        f"OB ≥ {params.get('ob', 30)}%、类药性 DL ≥ {params.get('dl', 0.18)} 筛选。"
+    from .disease_names import full_display as _full_disp
+    _has_dl = bool(
+        comp is not None and "dl" in getattr(comp, "columns", []) and comp["dl"].notna().any()
+    )
+    if _has_dl:
+        _screen_txt = (f"成分按口服生物利用度 OB ≥ {params.get('ob', 30):g}%、"
+                       f"类药性 DL ≥ {params.get('dl', 0.18):g} 筛选。")
+    else:
+        _screen_txt = (f"成分按口服生物利用度 OB ≥ {params.get('ob', 30):g}% 筛选"
+                       f"（数据源未提供类药性 DL 字段，未施加 DL 筛选，结果解读须说明该局限）。")
+    _res = (man.get("disease_resolution") or {}) if isinstance(man, dict) else {}
+    _dis_name = _res.get("name_cn") or _res.get("query") or params.get("disease") or ""
+    _dis_disp = _full_disp(_dis_name) if _dis_name else ""
+    _dis_extra = ""
+    if _res.get("resolved_id"):
+        _dis_extra = f"（Open Targets 条目 {_res['resolved_id']}"
+        _rn = str(_res.get("resolved_name") or "").strip()
+        if _rn and _rn.lower() not in _dis_disp.lower():
+            _dis_extra += f"，{_rn}"
+        _dis_extra += "）"
+    _dis_sentence = (
+        f"疾病相关靶点以「{_dis_disp}」为检索词，检索自 {src_txt or 'Open Targets Platform'}{_dis_extra}，"
+        if _dis_disp else
         f"疾病相关靶点检索自 {src_txt or 'Open Targets Platform'}，"
-        f"按综合关联评分保留前 {params.get('disease_max_targets', 1200)} 个靶点。"
+    )
+    d.p(
+        "活性成分与靶点数据来源于中药成分数据库整理的数据包；" + _screen_txt
+        + _dis_sentence
+        + f"按综合关联评分保留前 {params.get('disease_max_targets', 1200)} 个靶点。"
         "所有基因名统一为 HGNC 官方符号。"
     )
     d.p(
@@ -348,7 +372,9 @@ def _np_section(d: _Doc, np_dir: Path, collected: Dict) -> Optional[dict]:
     d.h("2 结果", 2)
     n_comp = counts.get("n_compounds", 0 if comp is None else len(comp))
     d.p(
-        f"经 OB、DL 筛选共获得活性成分 {n_comp} 个，预测并规范化后得到成分靶点 "
+        (f"经 OB、DL 筛选共获得活性成分 {n_comp} 个，" if _has_dl else
+         f"经 OB 筛选（未施加 DL 筛选）共获得活性成分 {n_comp} 个，")
+        + f"预测并规范化后得到成分靶点 "
         f"{counts.get('n_target_genes', '—')} 个；与疾病靶点（{counts.get('n_disease_targets', '—')} 个）取交集，"
         f"得到共同靶点 {counts.get('n_shared', '—')} 个（图 1）。"
     )
@@ -499,11 +525,23 @@ def _dock_section(d: _Doc, dock_dir: Path, collected: Dict) -> Optional[pd.DataF
     collected["dock_best"] = ok
 
     d.h("4 分子对接验证", 2)
+    _box_txt = "对接盒子中心为原共晶配体坐标，尺寸 18×18×18 Å"
+    try:
+        _setup = _read_csv(dock_dir / "docking_setup.csv")
+        if _setup is not None and not _setup.empty and {"size_x", "size_y", "size_z"} <= set(_setup.columns):
+            _sizes = _setup[["size_x", "size_y", "size_z"]].astype(float)
+            _lo = "×".join(f"{int(round(v))}" for v in _sizes.min().tolist())
+            _hi = "×".join(f"{int(round(v))}" for v in _sizes.max().tolist())
+            _box_txt = (f"对接盒子以原共晶配体坐标为中心、按配体外扩自动确定（最小 18 Å），"
+                        f"实际尺寸范围 {_lo}–{_hi} Å（逐对参数见 docking_setup.csv）")
+    except Exception:  # noqa: BLE001
+        pass
     d.p(
         "采用 AutoDock Vina 进行分子对接以初步验证核心成分与核心靶点的结合能力。"
         "受体自 RCSB PDB 下载（优先高分辨率结构，去除水分子与共晶配体，保留标准氨基酸残基），"
-        "配体由 PubChem 获取 3D 构象并加氢；对接盒子中心为共晶配体坐标，尺寸 18×18×18 Å。"
-        "以最低结合能评价结合亲和力，结合能 ≤ −5.0 kcal/mol 视为具有较好结合能力。"
+        f"配体由 PubChem 获取 3D 构象并加氢；{_box_txt}。"
+        "以最低结合能评价结合亲和力：≤ −5.0 kcal/mol 提示有一定结合活性，≤ −7.0 kcal/mol 提示较强结合"
+        "（均为经验阈值，需体外实验验证，不能仅凭对接分值下结论）。"
     )
     if ok is not None and not ok.empty:
         ok = ok.head(15)

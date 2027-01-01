@@ -33,6 +33,6 @@ def test_sex_count_sum():
 
 def test_counts_and_docs_16():
     for f in ("lingshu/cli.py", "lingshu/ui.py", "lingshu/papercheck/report.py", "README.md", "docs/论文反向核查.md"):
-        assert "16 类" in (ROOT / f).read_text(encoding="utf-8"), f
+        assert "17 类" in (ROOT / f).read_text(encoding="utf-8"), f
     doc = (ROOT / "docs" / "论文反向核查.md").read_text(encoding="utf-8")
     assert "P 值方向说反" in doc and "性别例数合计" in doc

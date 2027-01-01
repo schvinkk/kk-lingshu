@@ -749,6 +749,20 @@ def check_sex_count_sum(doc: PaperDoc) -> List[dict]:
     return out
 
 
+# ------------------------------------------------------------------ 17 疾病缩写首现未定义
+def check_abbrev_first_use(doc: PaperDoc) -> List[dict]:
+    """已知疾病缩写（MAFLD/T2DM 等）首次出现必须先给“中文全称（English full name，缩写）”。"""
+    from ..disease_names import abbrev_issues
+    out: List[dict] = []
+    for it in abbrev_issues(doc.text or ""):
+        level = it["level"]
+        title = (f"疾病缩写 {it['abbr']} 首次出现未给全称" if it["kind"] == "bare"
+                 else f"疾病缩写 {it['abbr']} 仅给中文全称、缺英文全称")
+        out.append(F("缩写首现未定义", level, title, str(it["detail"]), str(it["snippet"]),
+                     "摘要/正文首次出现处", str(it["suggestion"])))
+    return out
+
+
 CHECKS = [
     ("network_topology", "网络拓扑自洽", check_network_topology),
     ("threshold_conflict", "阈值前后矛盾", check_threshold_conflict),
@@ -766,6 +780,7 @@ CHECKS = [
     ("ingredient_count", "成分数口径", check_ingredient_count),
     ("p_value_direction", "P 值方向说反", check_p_value_direction),
     ("sex_count_sum", "性别例数合计", check_sex_count_sum),
+    ("abbrev_first_use", "缩写首现未定义", check_abbrev_first_use),
 ]
 
 
