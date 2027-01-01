@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from ..provenance import stamp_file
+
 import html as _html
 import json
 from pathlib import Path
@@ -218,11 +220,11 @@ def save_all(run: Dict[str, Any], out_dir: str | Path) -> Dict[str, str]:
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
     files: Dict[str, str] = {}
-    p = out / "终检报告.md"; p.write_text(render_md(run), encoding="utf-8"); files["md"] = str(p)
-    p = out / "终检报告.html"; p.write_text(render_html(run), encoding="utf-8"); files["html"] = str(p)
+    p = out / "终检报告.md"; p.write_text(render_md(run), encoding="utf-8"); stamp_file(p); files["md"] = str(p)
+    p = out / "终检报告.html"; p.write_text(render_html(run), encoding="utf-8"); stamp_file(p); files["html"] = str(p)
     p = out / "终检报告.docx"
     try:
-        write_docx(run, p); files["docx"] = str(p)
+        write_docx(run, p); stamp_file(p); files["docx"] = str(p)
     except Exception:
         files["docx"] = ""
     p = out / "终检清单.xlsx"

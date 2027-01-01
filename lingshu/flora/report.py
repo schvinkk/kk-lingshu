@@ -5,6 +5,8 @@
 
 from __future__ import annotations
 
+from ..provenance import stamp_file
+
 import base64
 import datetime as _dt
 import json
@@ -436,6 +438,7 @@ def write_html(run: RunResult, df: pd.DataFrame, out: Path, *, title: str,
     h.append("</body></html>")
     p = out / "flora报告.html"
     p.write_text("\n".join(h), encoding="utf-8")
+    stamp_file(p)
     return p
 
 
@@ -528,6 +531,7 @@ def write_docx(run: RunResult, df: pd.DataFrame, out: Path, *, title: str,
     out.mkdir(parents=True, exist_ok=True)
     p = out / "flora报告.docx"
     doc.save(p)
+    stamp_file(p)
     return p
 
 

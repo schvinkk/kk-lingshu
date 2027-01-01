@@ -874,6 +874,11 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--json", action="store_true", help="输出 JSON 摘要（供 AI/脚本调用）")
     sub = ap.add_subparsers(dest="cmd", required=True)
 
+    pv = sub.add_parser("provenance", help="原创标识核验：检查报告/文档是否带灵素水印（Schvinkk · ZFluentK / kk-lingshu）")
+    pv.add_argument("--file", required=True, help="待校验文件（.md/.html/.docx/.txt 等）")
+    pv.add_argument("--json", action="store_true", help="输出 JSON")
+    pv.set_defaults(func=cmd_provenance)
+
     ms = sub.add_parser("manuscript", help="论文素材包：汇总 np/rx/dock 结果生成中文论文草稿(md/docx)、参考文献与图表副本")
     ms.add_argument("--np", help="网络药理学输出目录")
     ms.add_argument("--rx", help="处方分析输出目录")
@@ -1615,6 +1620,16 @@ def cmd_refs(args) -> int:
     if args.refs_cmd == "export-bib":
         return rc.cmd_export_bib(args)
     return rc.cmd_check(args)
+
+
+def cmd_provenance(args) -> int:
+    from .provenance import detect_provenance, provenance_report
+    p = Path(args.file)
+    if getattr(args, "json", False):
+        print(json.dumps(detect_provenance(p), ensure_ascii=False, indent=2))
+    else:
+        print(provenance_report(p))
+    return 0 if detect_provenance(p).get("found") else 2
 
 
 def main(argv=None) -> int:

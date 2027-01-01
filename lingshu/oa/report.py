@@ -1,6 +1,8 @@
 """开放获取报告输出：Markdown / HTML / CSV / manifest。"""
 from __future__ import annotations
 
+from ..provenance import stamp_file
+
 import csv
 import html
 import json
@@ -156,6 +158,7 @@ def save_all(res: Dict, out_dir: Path) -> Dict[str, str]:
     man = out_dir / "open_access_manifest.json"
     md.write_text(render_md(res), encoding="utf-8")
     htm.write_text(render_html(res), encoding="utf-8")
+    stamp_file(md); stamp_file(htm)
     write_csv(res, csvp)
     files = {"md": str(md), "html": str(htm), "csv": str(csvp), "json": str(man)}
     man.write_text(json.dumps(dict(res, files=files), ensure_ascii=False, indent=2), encoding="utf-8")

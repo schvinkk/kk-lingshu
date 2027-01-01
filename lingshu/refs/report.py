@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from ..provenance import stamp_file
+
 import datetime as _dt
 import json
 from pathlib import Path
@@ -202,9 +204,9 @@ def save_all(run: Dict[str, Any], out_dir: str | Path) -> Dict[str, str]:
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
     paths: Dict[str, str] = {}
-    p = out / "refs报告.md"; p.write_text(render_md(run), encoding="utf-8"); paths["md"] = str(p)
-    p = out / "refs报告.html"; p.write_text(render_html(run), encoding="utf-8"); paths["html"] = str(p)
-    p = out / "refs报告.docx"; write_docx(run, p); paths["docx"] = str(p)
+    p = out / "refs报告.md"; p.write_text(render_md(run), encoding="utf-8"); stamp_file(p); paths["md"] = str(p)
+    p = out / "refs报告.html"; p.write_text(render_html(run), encoding="utf-8"); stamp_file(p); paths["html"] = str(p)
+    p = out / "refs报告.docx"; write_docx(run, p); stamp_file(p); paths["docx"] = str(p)
     p = out / "refs结果.xlsx"
     with pd.ExcelWriter(p, engine="openpyxl") as xw:
         _summary_df(run).to_excel(xw, sheet_name="总览", index=False)

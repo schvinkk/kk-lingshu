@@ -1,6 +1,8 @@
 """heritage 报告：Markdown / HTML / DOCX / 清单 CSV / Excel / manifest。"""
 from __future__ import annotations
 
+from ..provenance import stamp_file
+
 import csv
 import html
 import json
@@ -277,9 +279,9 @@ def save_all(res: Dict[str, Any], out_dir: str | Path) -> Dict[str, str]:
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
     paths: Dict[str, str] = {}
-    p = out / "文化资源保护报告.md"; p.write_text(render_md(res), encoding="utf-8"); paths["md"] = str(p)
-    p = out / "文化资源保护报告.html"; p.write_text(render_html(res), encoding="utf-8"); paths["html"] = str(p)
-    p = out / "文化资源保护报告.docx"; write_docx(res, p); paths["docx"] = str(p)
+    p = out / "文化资源保护报告.md"; p.write_text(render_md(res), encoding="utf-8"); stamp_file(p); paths["md"] = str(p)
+    p = out / "文化资源保护报告.html"; p.write_text(render_html(res), encoding="utf-8"); stamp_file(p); paths["html"] = str(p)
+    p = out / "文化资源保护报告.docx"; write_docx(res, p); stamp_file(p); paths["docx"] = str(p)
     p = out / "文化资源清单.csv"
     with p.open("w", encoding="utf-8-sig", newline="") as fh:
         w = csv.writer(fh)

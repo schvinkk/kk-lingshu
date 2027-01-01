@@ -5,7 +5,8 @@
 <p align="center">
   <a href="https://github.com/schvinkk/kk-lingshu/actions/workflows/ci.yml"><img src="https://github.com/schvinkk/kk-lingshu/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <a href="https://github.com/schvinkk/kk-lingshu/releases"><img src="https://img.shields.io/github/v/release/schvinkk/kk-lingshu?color=0f766e" alt="release"></a>
-  <img src="https://img.shields.io/badge/license-MIT-0f766e.svg" alt="MIT License">
+  <img src="https://img.shields.io/badge/license-NonCommercial%201.0-b91c1c.svg" alt="Lingshu Non-Commercial License 1.0">
+  <img src="https://img.shields.io/badge/original-schvinkk%2Fkk--lingshu-0f766e.svg" alt="Original author schvinkk">
   <img src="https://img.shields.io/badge/python-3.9%2B-3776ab.svg" alt="Python 3.9+">
 </p>
 
@@ -541,6 +542,23 @@ lingshu --json np demo --disease "diabetic nephropathy" --out ./out
 
 ## 许可证与免责
 
-代码 MIT。数据版权归原数据库所有，本项目仅提供访问与分析能力，不重新分发数据库内容，商业使用前请自行确认各数据库条款。
+**许可见 [LICENSE](LICENSE)：灵素 Lingshu 非商业使用许可 1.0（Lingshu Non-Commercial License 1.0）。**
+
+- ✅ **免费允许**：个人学习、教学、科研、公益与非营利使用；修改与二次开发（须保留许可、署名与标识）；**免费**帮助他人分析、审核、修改论文，不收任何费用。
+- ❌ **禁止**：出售、出租、收费许可、订阅费/会员费；以灵素或其生成物为载体收取“代写费/代做费/分析费/指导费”；打包进付费课程、付费社群或商业服务；删除或伪造作者署名、仓库链接、页脚声明、不可见水印与文件元数据后分发。
+- 商业使用必须事先取得 **Schvinkk · ZFluentK** 的书面授权（通过 GitHub Issues 联系）。
+- 第三方数据库与依赖仍归各自所有者（见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)）；本项目仅提供公开接口访问与分析能力，不重新分发数据库内容。
+
+### 原创标识与防伪水印（Schvinkk · ZFluentK）
+
+每一份由灵素生成的 Markdown / HTML / DOCX 报告末尾都会自动加上三层原创标识：
+
+1. **可见页脚**：「灵素 Lingshu（schvinkk/kk-lingshu）vX · 原创作者 Schvinkk · ZFluentK · 原创标识 LS-SCHVINKK · 非商业使用许可：禁止收费/转售/付费代写」；
+2. **不可见零宽水印**：在文本末尾编码 `LINGSHU|Schvinkk+ZFluentK|schvinkk/kk-lingshu|vX|NONCOMMERCIAL`（肉眼不可见，不影响复制与阅读）；
+3. **文件元数据**：HTML `<meta name="generator/copyright">` 与注释；DOCX 核心属性 author=`Schvinkk / ZFluentK`、keywords/comments 含 `LS-SCHVINKK`。
+
+`lingshu provenance --file 报告.md`（或 `.html` / `.docx`）校验一份文件是否由正版灵素生成、是否被清除水印。详见 [docs/非商业许可与防伪标识.md](docs/非商业许可与防伪标识.md)。
+
+**本工具输出为计算预测结果，不构成临床用药建议，也不能替代实验验证。** 用于论文时请如实写明数据来源、版本与参数（`methods_zh.md` 已替你写好）。
 
 **本工具输出为计算预测结果，不构成临床用药建议，也不能替代实验验证。** 用于论文时请如实写明数据来源、版本与参数（`methods_zh.md` 已替你写好）。
