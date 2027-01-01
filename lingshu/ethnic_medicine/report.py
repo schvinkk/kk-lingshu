@@ -126,6 +126,34 @@ def _formula_text(run: Dict[str, Any]) -> List[str]:
     return out
 
 
+def _english_summary(run: Dict[str, Any]) -> str:
+    """由实际运行结果拼出的英文摘要（只陈述结构与审计事实，不做疗效或诊断判断）。"""
+    m = run["meta"]
+    sg = run["subgraph"]
+    ct = run["contract"]
+    try:
+        n_anchor = int(len(_anchor_df(run)))
+    except Exception:  # noqa: BLE001
+        n_anchor = 0
+    try:
+        n_map = int(len(_mapping_df(run)))
+    except Exception:  # noqa: BLE001
+        n_map = 0
+    n_unmapped = len(run.get("cross_mapping", {}).get("unmapped_terms", []))
+    return (
+        f"This report documents a within-system analysis of the {m.get('system_cn', m.get('system', ''))} "
+        f"({m.get('system', '')}) medical system using Lingshu v{m.get('version', '')}. "
+        f"The system subgraph (version {sg.get('subgraph_version', '')}) contains {sg.get('n_nodes', 0)} nodes and "
+        f"{sg.get('n_edges', 0)} edges; contract checks reported {ct.get('n_blocks', 0)} blocks and "
+        f"{ct.get('n_warnings', 0)} warnings. Three-name anchoring (ethnic name - TCM name - botanical name) covers "
+        f"{n_anchor} records; {n_map} cross-system mappings are listed and {n_unmapped} unmapped terms are kept separate "
+        "and never merged. Terms are preserved in their original scripts and only mappings with explicit, citable "
+        "evidence are usable downstream; unverified sources are flagged and excluded from downstream mapping. "
+        "Cross-system comparisons are presented only on explicit request and are labelled as non-within-system analyses; "
+        "no diagnosis, efficacy claim or automatic scoring is produced."
+    )
+
+
 def render_md(run: Dict[str, Any]) -> str:
     m = run["meta"]
     lines = [f"# {TITLE}", "",
@@ -178,7 +206,8 @@ def render_md(run: Dict[str, Any]) -> str:
               "- **中医术语专家**：不给默认映射，equivalent 必须有依据；跨体系对比只在显式请求时出现并标注「非体系内分析」。",
               "- **统计/方法学审稿人**：不做无数据支撑的自动打分；本模块只做结构、映射与一致性审计。",
               "- **数据合规审稿人**：不推断、不补全术语含义；guard 5 条硬边界扫描 AI 输出。",
-              "- **与裸 AI 的差异**：裸 AI 容易把「隆证」直接说成「中医肝风/气滞」或编造典籍页码；本模块把每条映射的依据、置信度、能否用于下游写成可校验字段，缺依据就阻断。", ""]
+              "- **与裸 AI 的差异**：裸 AI 容易把「隆证」直接说成「中医肝风/气滞」或编造典籍页码；本模块把每条映射的依据、置信度、能否用于下游写成可校验字段，缺依据就阻断。", "",
+              "## 9. English Summary", "", _english_summary(run), ""]
     return "\n".join(lines)
 
 
@@ -288,6 +317,8 @@ def write_docx(run: Dict[str, Any], path: Path) -> None:
               "方法学审稿人：不做无数据支撑的自动打分。",
               "合规审稿人：AI 边界 5 条硬规则扫描。"]:
         doc.add_paragraph(x, style="List Bullet")
+    doc.add_heading("9. English Summary", level=1)
+    doc.add_paragraph(_english_summary(run))
     doc.save(str(path))
 
 

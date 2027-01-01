@@ -25,6 +25,19 @@ def write_csv(res: Dict, path: Path) -> None:
                         r["paper_url"], r["pdf_url"], r["landing_url"], r["license"], r["oa_source"], r["note"]])
 
 
+def english_summary(res: Dict) -> str:
+    s = res["summary"]
+    return (
+        f"This report locates legal open-access full texts for {s['n_refs']} references: "
+        f"{s['n_oa']} open access, {s['n_closed']} closed, {s['n_not_matched']} not matched and "
+        f"{s['n_error']} query errors. Links are taken only from public OpenAlex / Europe PMC / Semantic Scholar "
+        "records; the workflow does not bypass paywalls, and closed items are accompanied by legitimate access "
+        "routes (institutional subscription, interlibrary loan, or contacting the corresponding author). "
+        "Network failures are reported as errors rather than as closed access; the manifest records OA status, "
+        "source and license for every item."
+    )
+
+
 def render_md(res: Dict) -> str:
     s = res["summary"]
     lines = [f"# 开放获取（OA）全文定位报告", "",
@@ -70,7 +83,8 @@ def render_md(res: Dict) -> str:
               "| 链接真实性 | 可能编出不存在的 PDF 链接 | 只用 OpenAlex / Europe PMC / Semantic Scholar 返回的链接 |",
               "| 覆盖面 | 靠记忆，新文献/中文文献易漏 | 三源实时查询；闭源条目给正规获取途径表 |",
               "| 隐私与合规 | 需上传文献清单 | 纯本机运行，只发 DOI/标题到公开 API |",
-              "| 可核查 | 无记录 | manifest 保存每条的 OA 状态、来源与许可 |", ""]
+              "| 可核查 | 无记录 | manifest 保存每条的 OA 状态、来源与许可 |", "",
+              "## 六、English Summary", "", english_summary(res), ""]
     return "\n".join(lines)
 
 
@@ -130,6 +144,7 @@ def render_html(res: Dict) -> str:
 <tr><td>隐私与合规</td><td>需上传文献清单</td><td>纯本机运行，只发 DOI/标题到公开 API</td></tr>
 <tr><td>可核查</td><td>无记录</td><td>manifest 保存每条的 OA 状态、来源与许可</td></tr>
 </table>
+<h2>English Summary</h2><p>{html.escape(english_summary(res))}</p>
 <h2>说明与边界</h2><ul>{lims}</ul></body></html>"""
 
 

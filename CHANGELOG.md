@@ -2,6 +2,17 @@
 
 本文件记录灵素每个公开版本的变化。版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## v0.52.0
+
+### 补齐剩余模块报告的规范三件套
+- **总检 `checkup`**：MD/HTML/DOCX 新增 English Summary（结论/等级/五类计数/数字溯源/反向核查摘要）与「与裸 AI 的对比」表（`report_standards` 新增 checkup 域）；圆桌评审/边界声明顺延编号。
+- **民族医药 `ethnic_medicine`**：MD/DOCX 新增第 9 节 English Summary（体系、子图谱节点/边、门禁阻断与警告、三名锚定条数、跨体系映射与未映射项；明确不做诊断/疗效判断、跨体系对比仅显式请求并标注非体系内分析）。
+- **开放获取 `oa`**：MD/HTML 新增第六节 English Summary（OA/闭源/未匹配/失败计数；只走合法 OA、不绕过付费墙）。
+- **文献核验 `refs`**：MD/HTML/DOCX 新增第 8 节 English Summary（verified/probable/mismatch/not_found/network_error 计数与文内引用核对；不补写不编造、未检索到≠不存在）。
+- **论文反向核查 `papercheck`**：MD/HTML/DOCX 新增 English Summary；修正残留文案「14 条确定性规则」→「17 类中文 + 9 类英文确定性规则」。
+- **原创性 `orig`**：MD/HTML 新增第九/十/十一节：English Summary（风格风险分/查重自查/文内重复/改写守恒，明确不是官方 AIGC 检测率）、圆桌评审、与裸 AI 的对比（`report_standards` 新增 orig 域）。
+- 新增 `tests/test_v52_all_reports_english.py`（4 项）。
+
 ## v0.51.0
 
 ### 新增：全模块报告规范三件套（English Summary / 圆桌评审 / 与裸 AI 的对比）
