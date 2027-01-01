@@ -555,6 +555,72 @@ def analyze_docking(
         lines.append(f"\n## 四、相互作用示意图\n\n共 {n_inter_figs // 3} 张（每张含 png/pdf/svg），位于 `{fig_dir.name}/`。\n")
         if len(figures) > n_inter_figs:
             lines.append(f"另附组合亲和力热图 `affinity_heatmap.png`（行=基因，列=成分，数值=最优结合能 kcal/mol，越负越强）。\n")
+    # ---- 论文用方法学与结果段落（中 / 英文草稿，数值全部来自本次实际结果） ----
+    try:
+        lines.append("\n## 五、论文用方法学与结果段落（自动汇总，可直接改写；数值来自本次实际输出）\n\n")
+        pdb_ids = sorted({str(x).strip() for x in setup.get("pdb_id", pd.Series(dtype=str)).tolist() if str(x).strip()})
+        exhaust = "8"
+        try:
+            for cfg in sorted((docking / "configs").glob("*.txt")):
+                m = re.search(r"exhaustiveness\s*=\s*(\d+)", cfg.read_text("utf-8", errors="ignore"))
+                if m:
+                    exhaust = m.group(1)
+                    break
+        except Exception:  # noqa: BLE001
+            pass
+        box_txt = ""
+        if {"size_x", "size_y", "size_z"} <= set(setup.columns) and not setup.empty:
+            sz = setup[["size_x", "size_y", "size_z"]].astype(float)
+            lo = "×".join(str(int(round(v))) for v in sz.min().tolist())
+            hi = "×".join(str(int(round(v))) for v in sz.max().tolist())
+            box_txt = f"（最小 18 Å，实际 {lo}–{hi} Å）"
+        n_better5 = int((results["best_affinity_kcal_mol"].astype(float) <= -5.0).sum()) if n_ok else 0
+        n_better7 = int((results["best_affinity_kcal_mol"].astype(float) <= -7.0).sum()) if n_ok else 0
+        best_row = None
+        if n_ok:
+            best_row = results[results["status"] == "ok"].sort_values("best_affinity_kcal_mol").iloc[0]
+        zh_method = (
+            "**方法（中文稿）**：采用 AutoDock Vina 进行分子对接。受体结构取自 RCSB PDB"
+            + (f"（PDB ID：{'、'.join(pdb_ids)}）" if pdb_ids else "")
+            + "，去除水分子与共晶配体并保留标准氨基酸残基；配体三维构象取自 PubChem，经加氢处理后保存为 PDBQT。"
+            f"对接盒子以原共晶配体坐标为中心自动确定{box_txt}，exhaustiveness = {exhaust}；"
+            "每个配体保留至多 9 个构象，取结合能最低的构象进行相互作用分析（氢键/离子作用/卤键/疏水/范德华接触按几何距离阈值判定），"
+            "结合能 ≤ −5.0 kcal/mol 视为具有一定结合活性，≤ −7.0 kcal/mol 视为较强结合。\n"
+        )
+        zh_result = (
+            "**结果（中文稿）**：共完成 "
+            f"{len(results)} 组「核心靶点–活性成分」对接，成功获得构象 {n_ok} 组；"
+            f"结合能 ≤ −5.0 kcal/mol 的有 {n_better5} 组，≤ −7.0 kcal/mol 的有 {n_better7} 组。"
+            + (f"结合能最低的一组为 {best_row['gene']}–{best_row['compound']}"
+               f"（{float(best_row['best_affinity_kcal_mol']):.2f} kcal/mol，PDB ID {best_row.get('pdb_id','—')}），"
+               f"主要接触残基包括 {best_row.get('contact_residues','—')}。"
+               if best_row is not None else "本次未得到可用亲和力数值（请检查 Vina 是否实际运行，不能以未运行的结果下结论）。")
+            + "\n"
+        )
+        en_method = (
+            "**Methods (English draft)**: Molecular docking was performed with AutoDock Vina. "
+            "Receptor structures were retrieved from the RCSB PDB"
+            + (f" (PDB IDs: {', '.join(pdb_ids)})" if pdb_ids else "")
+            + " and prepared by removing water molecules and co-crystallized ligands. "
+            "Ligand 3D conformers were obtained from PubChem and converted to PDBQT after hydrogen addition. "
+            f"The docking grid box was centered on the original co-crystal ligand{(' (minimum 18 A; actual range ' + box_txt.split('实际 ')[-1].rstrip('）')) if box_txt else ''} "
+            f"with exhaustiveness = {exhaust}. Up to 9 poses per ligand were retained, and the lowest-energy pose was used for interaction analysis. "
+            "Binding energies <= -5.0 kcal/mol were considered indicative of binding potential and <= -7.0 kcal/mol of stronger binding.\n"
+        )
+        en_result = (
+            "**Results (English draft)**: "
+            f"A total of {len(results)} receptor-ligand pairs were docked, of which {n_ok} yielded valid poses; "
+            f"{n_better5} pairs showed binding energy <= -5.0 kcal/mol and {n_better7} pairs <= -7.0 kcal/mol. "
+            + (f"The lowest binding energy was observed for {best_row['gene']}-{best_row['compound']} "
+               f"({float(best_row['best_affinity_kcal_mol']):.2f} kcal/mol, PDB ID {best_row.get('pdb_id','—')}), "
+               f"involving contact residues {best_row.get('contact_residues','—')}.\n"
+               if best_row is not None else "No valid affinity was obtained; docking must actually be run before reporting results.\n")
+        )
+        lines.extend([zh_method, zh_result, en_method, en_result])
+        lines.append("\n> 说明：以上段落由脚本按本次真实输出自动拼接；若未实际运行 Vina（仅生成输入），"
+                     "报告中不会出现结合能数值，论文中不得声称已完成对接。投稿前建议补充共晶配体再对接（re-docking RMSD）或阳性对照药物作为验证。\n")
+    except Exception as exc:  # noqa: BLE001
+        lines.append(f"\n（论文用段落自动汇总失败：{exc}）\n")
     report_path = out / "docking_report.md"
     report_path.write_text("".join(lines), "utf-8")
 

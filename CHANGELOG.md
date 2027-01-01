@@ -2,6 +2,23 @@
 
 本文件记录灵素每个公开版本的变化。版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## v0.49.0
+
+### 新增
+- **疾病名规范层** `lingshu/disease_names.py` + `lingshu/data/disease_abbr.csv`（31 条疾病缩写：MAFLD、NAFLD、MASH、NASH、T2DM、T1DM、DPN、DKD、DN、RA、OA、COPD、CHD、CAD、CHB、HCC、UC、CD、IBD、IBS、FD、CAG、PCOS、HUA、SLE、CKD、AKI、ARDS、CRC、NSCLC、COVID-19）：`full_display()` 统一输出「中文全称（English full name，ABBR）」，`abbrev_issues()` 检查缩写首现是否给出全称。
+- **论文反向核查新增第 17 类中文规则「缩写首现未定义」**：裸缩写首现或定义晚于首次使用 → 中；只给「中文名（MAFLD）」缺英文全称 → 低（写作建议）；标准写法或英文 `disease (ABBR)` 不报。中文规则 17 类 + 英文 9 类。
+- **`lingshu study --level bachelor|master|phd` 学位层次档位**：本科=仅主流程；硕士=+敏感性+网络邻近度+分子对接并尝试实际运行 Vina；博士=同硕士且核心基因/成分默认 8、置换 2000。未显式传入的步骤开关按档位补齐；汇总报告新增「学位层次覆盖」表与达标结论（对接未实际运行会明确标为未满足，不允许声称有结合能）。
+
+### 修复 / 改进
+- `report.py::methods_zh` 与 `manuscript.py::_np_section` 的方法学/结果首次出现疾病名改为规范全称（如「代谢相关脂肪性肝病（metabolic dysfunction-associated fatty liver disease，MAFLD）」），不再写数据库英文条目名或孤立缩写；别名映射句改为「匹配到别名「…」，对应 Open Targets 条目 EFO_xxx（保留数据库英文条目名）」。
+- 论文素材包方法学不再硬编码「OB ≥ x%、DL ≥ y%」：数据源无 DL 字段时写「按 OB 筛选（数据源未提供 DL 字段，未施加 DL 筛选，结果解读须说明该局限）」，与 pipeline 报告口径一致。
+- 分子对接方法学不再写死盒子尺寸 18×18×18 Å：按 `docking_setup.csv` 实际 `size_x/y/z` 写出范围；结合能阈值表述补上 ≤ −7.0 kcal/mol 较强结合与“需实验验证”。
+- 分子对接报告新增「论文用方法学与结果段落（中/英文草稿）」：PDB ID、实际盒子范围、exhaustiveness、对数/成功数/≤−5、≤−7 计数、最优组合与接触残基全部取自本次真实输出；未实际运行时明确不出现结合能。
+- CLI/UI/README/报告文案同步为「17 类中文 + 9 类英文」。
+
+### 测试
+- 新增 `tests/test_v49_disease_levels.py`；`tests/test_v47_papercheck_cn2.py` 断言改为 17 类；全量 pytest 通过。
+
 ## v0.48.0
 
 ### 修复 / 对齐

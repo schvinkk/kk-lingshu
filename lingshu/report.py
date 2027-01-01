@@ -123,12 +123,14 @@ def methods_zh(ctx: dict) -> str:
     herbs = "、".join(ctx.get("herbs", []))
     disease = ctx.get("disease", "")
     _res = ctx.get("disease_resolution") or {}
+    from .disease_names import full_display as _full_disp
+    _disease_disp = _full_disp(_res.get("name_cn") or _res.get("query") or disease) or disease
     _res_line = ""
     if _res.get("resolved_id"):
         if _res.get("method") == "灵素疾病别名表":
             _res_line = (
-                f"原始输入「{_res.get('query', '')}」经疾病别名表映射为「{_res.get('matched_alias', '')}」，"
-                f"对应条目 {_res['resolved_id']}（{_res.get('resolved_name', '')}）"
+                f"原始输入「{_res.get('query', '')}」经灵素疾病别名表匹配到别名「{_res.get('matched_alias', '')}」，"
+                f"对应 Open Targets 条目 {_res['resolved_id']}（{_res.get('resolved_name', '')}）"
                 + (f"；映射口径：{str(_res.get('note', '')).rstrip('。')}。" if _res.get("note") else "。")
             )
         elif _res.get("method") == "Open Targets 全文检索":
@@ -140,11 +142,14 @@ def methods_zh(ctx: dict) -> str:
         f"（数据包：{ctx.get('pack_name', '-')}；检索/构建时间 {ctx.get('pack_retrieved_at') or ctx.get('retrieved_date', '-')}）。"
         + (f"数据来源文献：{str(ctx.get('pack_citation')).rstrip('.')}。" if ctx.get("pack_citation") else "")
         + (ctx.get("screen_text_zh") or
-           f"按口服生物利用度 OB ≥ {p.get('ob', 30):g}%、类药性 DL ≥ {p.get('dl', 0.18):g} 为阈值筛选活性成分，"
-           f"共获得活性成分 {c.get('n_compounds', 0)} 个。"),
+           (f"按口服生物利用度 OB ≥ {p.get('ob', 30):g}% 筛选活性成分（该数据源未提供类药性 DL 字段，未施加 DL 筛选），"
+            f"共获得活性成分 {c.get('n_compounds', 0)} 个。"
+            if ctx.get("dl_available") is False else
+            f"按口服生物利用度 OB ≥ {p.get('ob', 30):g}%、类药性 DL ≥ {p.get('dl', 0.18):g} 为阈值筛选活性成分，"
+            f"共获得活性成分 {c.get('n_compounds', 0)} 个。")),
         f"\n### 2. 成分靶点与疾病靶点",
         f"成分靶点经统一基因名（HGNC symbol）规范化后共 {c.get('n_compound_targets', 0)} 个，去重后 {c.get('n_target_genes', 0)} 个。"
-        f"疾病「{disease}」相关靶点检索自 {ctx.get('disease_source', 'Open Targets Platform')}"
+        f"疾病「{_disease_disp}」相关靶点检索自 {ctx.get('disease_source', 'Open Targets Platform')}"
         f"（检索日期 {ctx.get('retrieved_date', '-')}），保留综合关联评分最高的 {c.get('n_disease_targets', 0)} 个靶点。"
         + (_res_line + " " if _res_line else "")
         + f"两者取交集，得到共同靶点 {c.get('n_shared', 0)} 个（韦恩图见图 1）。"

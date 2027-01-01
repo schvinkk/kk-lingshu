@@ -24,6 +24,32 @@ def _log(msg: str) -> None:
     print(f"[灵素] {msg}", file=sys.stderr, flush=True)
 
 
+# 学位层次档位（v0.49.0）：本科 / 硕士 / 博士对应不同的默认步骤组合
+LEVEL_ALIASES = {
+    "bachelor": "bachelor", "本科": "bachelor", "学士": "bachelor",
+    "master": "master", "硕士": "master", "研究生": "master",
+    "phd": "phd", "博士": "phd", "doctoral": "phd", "doctor": "phd",
+}
+LEVEL_CN = {"bachelor": "本科", "master": "硕士", "phd": "博士"}
+LEVEL_PRESETS = {
+    "bachelor": {"sensitivity": False, "proximity": False, "dock": False, "run_vina": False,
+                 "top_genes": 5, "top_compounds": 5, "proximity_permutations": 1000},
+    "master": {"sensitivity": True, "proximity": True, "dock": True, "run_vina": True,
+               "top_genes": 5, "top_compounds": 5, "proximity_permutations": 1000},
+    "phd": {"sensitivity": True, "proximity": True, "dock": True, "run_vina": True,
+            "top_genes": 8, "top_compounds": 8, "proximity_permutations": 2000},
+}
+
+
+def normalize_level(level: Optional[str]) -> Optional[str]:
+    if not level:
+        return None
+    key = LEVEL_ALIASES.get(str(level).strip().lower())
+    if not key:
+        raise ValueError(f"未知学位层次：{level}（可选 bachelor/master/phd 或 本科/硕士/博士）")
+    return key
+
+
 def run_study(
     pack: str,
     herbs: Sequence[str],
@@ -39,13 +65,13 @@ def run_study(
     fdr: float = DEFAULTS.fdr_alpha,
     hub_method: str = "mcc",
     hub_n: int = DEFAULTS.hub_top_n,
-    sensitivity: bool = True,
-    proximity: bool = False,
-    proximity_permutations: int = 1000,
-    dock: bool = False,
-    run_vina: bool = False,
-    top_genes: int = 5,
-    top_compounds: int = 5,
+    sensitivity: Optional[bool] = None,
+    proximity: Optional[bool] = None,
+    proximity_permutations: Optional[int] = None,
+    dock: Optional[bool] = None,
+    run_vina: Optional[bool] = None,
+    top_genes: Optional[int] = None,
+    top_compounds: Optional[int] = None,
     manuscript: bool = True,
     title: Optional[str] = None,
     outline: Optional[str] = None,
@@ -62,9 +88,34 @@ def run_study(
     term_overrides: Optional[str] = None,
     auto_pack: bool = True,
     herbs_from_rx: Optional[str] = None,
+    level: Optional[str] = None,
 ) -> Dict:
-    """运行完整研究工作流。返回步骤状态、各输出路径与关键数字。"""
+    """运行完整研究工作流。返回步骤状态、各输出路径与关键数字。
+
+    level：学位层次档位（bachelor/master/phd 或 本科/硕士/博士）。
+      未显式传入的步骤开关按档位默认值补齐：
+        本科：仅主流程（不做敏感性/邻近度/对接）
+        硕士：+参数敏感性 +网络邻近度 +分子对接（尝试实际运行 Vina）
+        博士：同硕士，核心基因/成分默认取 8、置换次数 2000
+      注意：Vina 未安装时对接只能生成输入与脚本，汇总中会标为“未实际执行”，不得声称有结合能。
+    """
     out = Path(out)
+    _level = normalize_level(level)
+    _preset = LEVEL_PRESETS.get(_level, {}) if _level else {}
+    if sensitivity is None:
+        sensitivity = bool(_preset.get("sensitivity", True))
+    if proximity is None:
+        proximity = bool(_preset.get("proximity", False))
+    if dock is None:
+        dock = bool(_preset.get("dock", False))
+    if run_vina is None:
+        run_vina = bool(_preset.get("run_vina", False))
+    if top_genes is None:
+        top_genes = int(_preset.get("top_genes", 5))
+    if top_compounds is None:
+        top_compounds = int(_preset.get("top_compounds", 5))
+    if proximity_permutations is None:
+        proximity_permutations = int(_preset.get("proximity_permutations", 1000))
     out.mkdir(parents=True, exist_ok=True)
     steps: List[Dict] = []
     outputs: Dict[str, str] = {}
@@ -324,7 +375,8 @@ def run_study(
         _record("科研流程自检", "失败", str(exc)[:160])
 
     summary_path = _write_summary(out, steps, outputs, rx_counts, np_counts, dock_info, ms_info,
-                                  prox_info, {"sensitivity": sensitivity}, title)
+                                  prox_info, {"sensitivity": sensitivity, "proximity": proximity,
+                                              "dock": dock, "manuscript": manuscript, "level": _level}, title)
     manifest = {
         "tool": f"{APP_NAME} v{VERSION}",
         "created_at": datetime.now().astimezone().isoformat(timespec="seconds"),
@@ -345,6 +397,7 @@ def run_study(
             "examples": [str(x) for x in (examples or [])],
             "refs": str(refs) if refs else None,
             "target_journal": target_journal,
+            "level": _level,
         },
         "steps": steps,
         "outputs": outputs,
@@ -365,6 +418,59 @@ def run_study(
         "manuscript": ms_info,
         "proximity": prox_info,
     }
+
+
+_LEVEL_REQUIREMENTS = {
+    "bachelor": ["np", "manuscript"],
+    "master": ["np", "sensitivity", "proximity", "dock_run", "manuscript"],
+    "phd": ["np", "sensitivity", "proximity", "dock_run", "manuscript"],
+}
+
+
+def _level_coverage_md(level: str, steps: List[Dict], dock_info: Dict, ms_info: Dict) -> List[str]:
+    """学位层次步骤覆盖表 + 达标结论（缺项必须写明，不允许口头声称完成）。"""
+    st = {str(s.get("step", "")): s for s in steps}
+
+    def _done(key: str) -> str:
+        for name, s in st.items():
+            if key in name:
+                return str(s.get("status", ""))
+        return "未运行"
+
+    rows = [
+        ("网络药理学主流程", "完成" if _done("网络药理学") == "完成" else _done("网络药理学"), "成分/靶点/PPI/富集/网络"),
+        ("参数敏感性分析", _done("敏感性") if _done("敏感性") != "未运行" else "未运行", "阈值扰动下结论是否稳定"),
+        ("网络邻近度分析", _done("邻近度") if _done("邻近度") != "未运行" else "未运行", "Guney 2016 置换检验"),
+        ("分子对接（实际运行 Vina）",
+         ("已实际运行并解析" if dock_info.get("executed") else ("仅生成输入（未执行 Vina）" if dock_info else ("未准备" if _done("对接") == "未运行" else _done("对接")))),
+         "未实际运行时不得写结合能数值"),
+        ("论文素材包（图/表/草稿）", "完成" if ms_info else "未生成", "图（PNG/PDF/SVG）+ 表 + 方法/结果草稿"),
+    ]
+    lines = ["", f"## 学位层次覆盖：{LEVEL_CN.get(level, level)}（--level {level}）", "",
+             "| 要求项 | 状态 | 说明 |", "| --- | --- | --- |"]
+    for name, status, note in rows:
+        mark = "✓" if status in ("完成", "已实际运行并解析") else ("—" if status in ("未运行", "未生成", "未准备") else "✗")
+        lines.append(f"| {name} | {mark} {status} | {note} |")
+    reqs = _LEVEL_REQUIREMENTS.get(level, [])
+    missing = []
+    if "np" in reqs and _done("网络药理学") != "完成":
+        missing.append("网络药理学主流程未完成")
+    if "sensitivity" in reqs and _done("敏感性") != "完成":
+        missing.append("参数敏感性分析未完成")
+    if "proximity" in reqs and _done("邻近度") != "完成":
+        missing.append("网络邻近度分析未完成")
+    if "dock_run" in reqs and not (dock_info and dock_info.get("executed")):
+        missing.append("分子对接未实际运行（仅准备输入不算完成；需本机安装 AutoDock Vina + Open Babel，详见 README/使用说明）")
+    if "manuscript" in reqs and not ms_info:
+        missing.append("论文素材包未生成")
+    lv_cn = LEVEL_CN.get(level, level)
+    if missing:
+        lines.append("")
+        lines.append(f"**结论：当前产出未达到{lv_cn}层次的全部要求**，未满足项：" + "；".join(missing) + "。未实际运行的步骤不得在论文中声称已完成。")
+    else:
+        lines.append("")
+        lines.append(f"**结论：当前产出已达到{lv_cn}层次流程要求**（步骤齐全；统计口径与结论仍需按目标期刊要求人工复核）。")
+    return lines
 
 
 def _write_summary(
@@ -391,6 +497,8 @@ def _write_summary(
     ]
     for s in steps:
         lines.append(f"| {s['step']} | {s['status']} | {s['detail']} | {s.get('output', '—')} |")
+    if (flags or {}).get("level"):
+        lines += _level_coverage_md(flags["level"], steps, dock_info, ms_info)
     lines += ["", "## 二、核心结果", ""]
     if rx_counts:
         lines += [

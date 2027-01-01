@@ -334,7 +334,7 @@ def cmd_study(args) -> int:
             fdr=args.fdr,
             hub_method=args.hub_method,
             hub_n=args.hub_n,
-            sensitivity=not args.skip_sensitivity,
+            sensitivity=None if args.skip_sensitivity is None else (not args.skip_sensitivity),
             proximity=args.proximity,
             proximity_permutations=args.proximity_permutations,
             dock=args.dock,
@@ -356,6 +356,7 @@ def cmd_study(args) -> int:
             term_overrides=args.overrides,
             auto_pack=not getattr(args, "no_auto_pack", False),
             herbs_from_rx=getattr(args, "herbs_from_rx", None),
+            level=getattr(args, "level", None),
         )
     except (RuntimeError, SystemExit, ValueError, FileNotFoundError) as exc:
         print(f"[错误] {exc}", file=sys.stderr)
@@ -1082,13 +1083,15 @@ def build_parser() -> argparse.ArgumentParser:
         "mcc", "mnc", "dmnc", "epc", "degree", "betweenness", "bottleneck",
         "closeness", "eccentricity", "radiality", "stress", "clustering", "consensus"])
     st.add_argument("--hub-n", type=int, default=DEFAULTS.hub_top_n)
-    st.add_argument("--skip-sensitivity", action="store_true", help="跳过参数敏感性分析（更快）")
-    st.add_argument("--proximity", action="store_true", help="加做网络邻近度分析（Guney 2016，置换检验）")
-    st.add_argument("--proximity-permutations", type=int, default=1000, help="网络邻近度置换次数（默认 1000）")
-    st.add_argument("--dock", action="store_true", help="同时准备分子对接输入（配合 --run-vina 可实际执行）")
-    st.add_argument("--run-vina", action="store_true", help="--dock 时若本机有 vina/obabel 则实际执行对接")
-    st.add_argument("--top-genes", type=int, default=5)
-    st.add_argument("--top-compounds", type=int, default=5)
+    st.add_argument("--level", default=None, choices=["bachelor", "master", "phd"],
+                    help="学位层次档位：bachelor(本科=仅主流程) / master(硕士=+敏感性+邻近度+分子对接并尝试运行 Vina) / phd(博士=同硕士，核心基因/成分默认 8、置换 2000)。未显式指定的步骤开关按档位补齐")
+    st.add_argument("--skip-sensitivity", action="store_true", default=None, help="跳过参数敏感性分析（更快）")
+    st.add_argument("--proximity", action="store_true", default=None, help="加做网络邻近度分析（Guney 2016，置换检验；硕士/博士档默认开启）")
+    st.add_argument("--proximity-permutations", type=int, default=None, help="网络邻近度置换次数（默认 1000；博士档 2000）")
+    st.add_argument("--dock", action="store_true", default=None, help="同时准备分子对接输入（配合 --run-vina 可实际执行；硕士/博士档默认开启）")
+    st.add_argument("--run-vina", action="store_true", default=None, help="--dock 时若本机有 vina/obabel 则实际执行对接")
+    st.add_argument("--top-genes", type=int, default=None, help="对接取前 N 个核心基因（默认 5；博士档 8）")
+    st.add_argument("--top-compounds", type=int, default=None, help="对接取前 N 个核心成分（默认 5；博士档 8）")
     st.add_argument("--no-manuscript", action="store_true", help="不生成论文素材包")
     st.add_argument("--outline", default=None, help="作者论文大纲/思路文件（传入论文素材包与写作工作包）")
     st.add_argument("--examples", nargs="+", default=None, help="参考例文（可多个；只抽取结构，不复制原文）")
@@ -1384,7 +1387,7 @@ def build_parser() -> argparse.ArgumentParser:
     ck.set_defaults(func=cmd_checkup)
 
     # --- papercheck：论文反向核查（内部一致性审计） ---
-    pc = sub.add_parser("papercheck", help="论文反向核查：对 .docx/.pdf/.md/.txt 做样本量/统计/关联规则/拓扑/术语等 16 类中文 + 9 类英文确定性自洽审计")
+    pc = sub.add_parser("papercheck", help="论文反向核查：对 .docx/.pdf/.md/.txt 做样本量/统计/关联规则/拓扑/术语等 17 类中文 + 9 类英文确定性自洽审计")
     pc.add_argument("paper", help="待核查论文（.docx/.pdf/.md/.txt）")
     pc.add_argument("--out", default=None, help="输出目录（默认 论文同目录/反向核查_<文件名>）")
     pc.add_argument("--no-docx", action="store_true", help="不生成 Word 版报告")
