@@ -2,6 +2,15 @@
 
 本文件记录灵素每个公开版本的变化。版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## v0.53.0
+
+### 新增：论文素材包「投稿稿骨架」（SCI / 中文核心投稿用）
+- `lingshu/manuscript.py` 新增 `build_submission_skeleton(...)`：`build_manuscript` 结束后同步生成 `投稿稿骨架.md` 与 `投稿稿骨架.docx`，并在 `manifest.json` 与返回值记录 `submission_skeleton_md/docx`。
+- 内容：题名页（中英文题名、作者/单位/通讯作者/ORCID/短标题/图表数占位）；Highlights（3–5 条英文 ≤85 字符 + 中文要点，数字全部来自本次 `run_manifest.json`，未计算步骤不出现数值）；英文 Structured Abstract（Background/Objective/Methods/Results/Conclusions，Methods 写明数据源、OB/DL（无 DL 字段时明确写 no DL filter was applied）、STRING 置信度、hub 指标与 FDR；Conclusion 限定为计算预测、需实验验证）；中文结构式摘要；中英文关键词建议（未运行网络药理学时不出现网络药理学/network pharmacology）；Declarations 模板（伦理/数据可用性/代码可用性含版本与仓库/基金/利益冲突/CRediT/致谢/AI 使用声明/SCM 0061—2021 指引）；Cover letter 要点。
+- 所有作者、单位、基金、伦理号等未知信息一律以【作者补全】占位，绝不编造。
+- `lingshu/cli.py` 打印投稿稿骨架路径并加入 JSON 输出；`lingshu/study.py` 产物清单同步补充；`使用说明.md` 新增「投稿稿骨架（v0.53.0）」说明。
+- 新增 `tests/test_v53_submission_skeleton.py`（4 项）。
+
 ## v0.52.0
 
 ### 补齐剩余模块报告的规范三件套

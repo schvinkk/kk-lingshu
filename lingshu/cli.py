@@ -289,6 +289,8 @@ def cmd_manuscript(args) -> int:
             "claim_map_template_csv": str(res["claim_map_template_csv"]),
             "n_facts": res["n_facts"],
             "n_materials": res["n_materials"],
+            "submission_skeleton_md": res.get("submission_skeleton_md"),
+            "submission_skeleton_docx": res.get("submission_skeleton_docx"),
             "refs_summary": res.get("refs_summary"),
             "refs_dir": str(res["refs_dir"]) if res.get("refs_dir") else None,
         }
@@ -300,6 +302,10 @@ def cmd_manuscript(args) -> int:
     print(f"BibTeX   : {res['bibtex']}")
     print(f"收录图片 : {res['n_figures']} 张；关键表格 : {res['n_tables']} 个")
     print(f"写作工作包: {res['writing_pack_md']}")
+    if res.get("submission_skeleton_md"):
+        print(f"投稿稿骨架: {res['submission_skeleton_md']}")
+        if res.get("submission_skeleton_docx"):
+            print(f"Word 投稿骨架: {res['submission_skeleton_docx']}")
     if res.get("writing_pack_docx"):
         print(f"Word 工作包: {res['writing_pack_docx']}")
     print(f"事实台账 : {res['facts_csv']}（{res['n_facts']} 条）")

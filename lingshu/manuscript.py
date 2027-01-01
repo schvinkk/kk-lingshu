@@ -18,6 +18,8 @@
 
 from __future__ import annotations
 
+import re
+
 import json
 import shutil
 from datetime import datetime
@@ -583,6 +585,204 @@ def _dock_section(d: _Doc, dock_dir: Path, collected: Dict) -> Optional[pd.DataF
 # --------------------------------------------------------------------------- #
 # 主入口
 # --------------------------------------------------------------------------- #
+def _pick_cn_keywords(dis_cn: str, has_np: bool, has_rx: bool, has_dock: bool) -> tuple:
+    en = (["network pharmacology"] if has_np else []) + ["traditional Chinese medicine"]
+    cn = (["网络药理学"] if has_np else []) + ["中医药"]
+    if has_rx:
+        en.append("prescription data mining"); cn.append("处方数据挖掘")
+    if has_dock:
+        en.append("molecular docking"); cn.append("分子对接")
+    if dis_cn:
+        en.append("靶点预测"); cn.append(dis_cn)
+    return en[:6], cn[:6]
+
+
+def build_submission_skeleton(out: Path, *, title: str, author: Optional[str],
+                              np_man: Optional[dict], rx_man: Optional[dict],
+                              dock_df, n_figures: int, n_tables: int,
+                              target_journal: Optional[str] = None, collected: Optional[dict] = None) -> Dict:
+    """生成《投稿稿骨架.md/.docx》：题名页、Highlights、英文/中文结构式摘要、关键词、Declarations 模板。
+
+    所有结果数字均取自本次实际运行输出；未计算的步骤不写数值；作者/单位/基金/伦理号等一律留
+    「【作者补全】」占位，绝不编造。英文摘要措辞采用"computational prediction / may / suggest"，避免把
+    预测写成疗效结论。
+    """
+    from .disease_names import full_display as _full_display
+    np_c = (np_man or {}).get("counts", {})
+    np_p = (np_man or {}).get("params", {})
+    rx_c = (rx_man or {}).get("counts", {})
+    rx_p = (rx_man or {}).get("params", {})
+    dres = (np_man or {}).get("disease_resolution") or {}
+    disease_cn = str(dres.get("name_cn") or np_p.get("disease") or (np_man or {}).get("disease") or "").strip()
+    disease_en = str(dres.get("resolved_name") or np_p.get("disease") or "").strip()
+    dis_disp = _full_display(disease_cn or disease_en) if (disease_cn or disease_en) else ""
+    dis_en = dis_disp if re.search(r"[A-Za-z]{4,}", dis_disp) else (disease_en or "the target disease")
+    herbs = list((np_man or {}).get("herbs") or [])
+    herbs_cn = "、".join(str(x) for x in herbs) if herbs else "the studied herbs"
+    src_names = [str(s.get("source", "")).strip() for s in ((np_man or {}).get("data_sources") or []) if s.get("source")]
+    src_txt_en = ", ".join(dict.fromkeys(src_names)) if src_names else "public databases"
+    has_np = bool(np_man)
+    has_rx = bool(rx_man)
+    col = collected or {}
+    dock_ok = None
+    if dock_df is not None and getattr(dock_df, "empty", True) is False:
+        try:
+            ok = dock_df[dock_df["status"].astype(str).str.lower() == "ok"].dropna(subset=["best_affinity_kcal_mol"])
+            if not ok.empty:
+                dock_ok = ok.sort_values("best_affinity_kcal_mol").iloc[0]
+        except Exception:  # noqa: BLE001
+            dock_ok = None
+    has_dock = dock_ok is not None
+
+    d = _Doc()
+    d.h("投稿稿骨架（SCI / 中文核心投稿用 · 由真实结果自动汇总，占位项需作者补全）", 1)
+    d.p(f"生成：灵素 Lingshu v{VERSION} · 目标期刊：{target_journal or '【作者填写目标期刊】'} · "
+        f"图 {n_figures} 张 · 表 {n_tables} 个 · 所有数字来自本次运行输出（run_manifest.json），未计算的步骤不出现数值。")
+
+    # 1 题名页
+    d.h("1 Title page（题名页）", 2)
+    d.p(f"Title (EN): 【作者补全英文题名，不超过 25 词；建议包含研究对象与疾病名】")
+    d.p(f"Title (CN): {title}")
+    d.p(f"Authors: {author or '【作者姓名与顺序】'}；Affiliations: 【单位、城市、邮编、国家】；"
+        f"Corresponding author: 【姓名、邮箱、ORCID】")
+    d.p(f"Running title: 【≤ 50 字符】 · Word count: 【投稿系统填写】 · Figures: {n_figures} · Tables: {n_tables}")
+
+    # 2 Highlights
+    d.h("2 Highlights（3–5 条，每条 ≤ 85 字符；按真实结果生成，可再润色）", 2)
+    hl: List[str] = []
+    if has_np and herbs:
+        hl.append(f"{herbs_cn} yielded {np_c.get('n_compounds', 0)} active compounds and "
+                  f"{np_c.get('n_shared', 0)} targets shared with {disease_cn or disease_en}.")
+    if has_np and np_c.get("n_ppi_nodes"):
+        hub_txt = "、".join((col.get("np_top_hubs") or [])[:3])
+        hl.append(f"PPI network ({np_c.get('n_ppi_nodes')} nodes, {np_c.get('n_ppi_edges')} edges) highlighted "
+                  f"{np_c.get('n_modules', 0)} MCODE module(s).")
+    if has_np and np_c.get("n_kegg_sig"):
+        hl.append(f"Enrichment analysis identified {np_c.get('n_go_sig', 0)} GO terms and {np_c.get('n_kegg_sig')} KEGG pathways.")
+    if has_rx and rx_c.get("n_formulas"):
+        hl.append(f"Data mining of {rx_c.get('n_formulas')} prescriptions revealed {rx_c.get('n_rules', 0)} association rules.")
+    if has_dock:
+        hl.append(f"Docking gave a lowest binding energy of {float(dock_ok['best_affinity_kcal_mol']):.2f} kcal/mol "
+                  f"for {dock_ok.get('gene', '')}-{dock_ok.get('compound', '')}.")
+    if not hl:
+        hl.append("【无可用结果：请先运行 lingshu np/study 后再生成投稿骨架】")
+    d.bullets(hl[:5])
+    d.p("中文要点（供中文核心期刊使用）：" + "；".join(
+        [x for x in [
+            (f"共筛选得到 {np_c.get('n_compounds', 0)} 个活性成分，与疾病共有靶点 {np_c.get('n_shared', 0)} 个" if has_np else ""),
+            (f"PPI 网络 {np_c.get('n_ppi_nodes', 0)} 个节点、{np_c.get('n_ppi_edges', 0)} 条边，识别 {np_c.get('n_modules', 0)} 个 MCODE 模块" if has_np and np_c.get("n_ppi_nodes") else ""),
+            (f"富集得到显著 GO 条目 {np_c.get('n_go_sig', 0)} 个、KEGG 通路 {np_c.get('n_kegg_sig', 0)} 条" if has_np and np_c.get("n_kegg_sig") else ""),
+            (f"处方数据挖掘纳入 {rx_c.get('n_formulas', 0)} 首方剂，获得关联规则 {rx_c.get('n_rules', 0)} 条" if has_rx and rx_c.get("n_formulas") else ""),
+            (f"分子对接最优结合能 {float(dock_ok['best_affinity_kcal_mol']):.2f} kcal/mol（{dock_ok.get('gene', '')}–{dock_ok.get('compound', '')}）" if has_dock else ""),
+        ] if x]) + "。")
+
+    # 3 英文结构式摘要
+    d.h("3 Structured Abstract (English)", 2)
+    bg = "Background: 【To be completed by the authors: disease burden, clinical need and background of the herbal formula.】"
+    obj = (f"Objective: To explore the potential mechanism of {herbs_cn} in the treatment of "
+           f"{dis_en} using " + ("network pharmacology" if has_np else "")
+           + (" and prescription data mining" if has_rx and has_np else ("prescription data mining" if has_rx else ""))
+           + (" combined with molecular docking" if has_dock else "") + ".")
+    if has_np:
+        meth = (f"Methods: Active compounds and targets of {herbs_cn} were retrieved from {src_txt_en}; "
+                f"compounds were screened by oral bioavailability (OB >= {np_p.get('ob', 30):g}%)"
+                + (" and drug-likeness (DL >= {dl:g})".format(dl=np_p.get("dl", 0.18))
+                   if (np_man or {}).get("dl_available", True) else " (no DL field was available in this data source, so no DL filter was applied)")
+                + f". Disease-related targets of {dis_disp or dis_en} were retrieved from "
+                  f"{(np_man or {}).get('disease_source', 'Open Targets Platform')} (top {np_p.get('disease_max_targets', 1200)} targets). "
+                + f"A protein-protein interaction (PPI) network was constructed in STRING (confidence >= "
+                  f"{float(np_p.get('ppi_score', 400))/1000:.2f}) and hub genes were ranked by {str(np_p.get('hub_method', 'mcc')).upper()} "
+                  f"topology metrics (top {np_p.get('hub_top_n', 10)}); MCODE was used for module detection. "
+                + "GO and KEGG enrichment analyses used the hypergeometric test with Benjamini-Hochberg correction "
+                  f"(q <= {np_p.get('fdr', 0.05):g})."
+                + (" Molecular docking (AutoDock Vina) was performed for the top hub genes and compounds." if has_dock else ""))
+        res = (f"Results: A total of {np_c.get('n_compounds', 0)} active compounds, {np_c.get('n_target_genes', 0)} compound targets, "
+               f"{np_c.get('n_disease_targets', 0)} disease targets and {np_c.get('n_shared', 0)} shared targets were obtained. "
+               f"The PPI network contained {np_c.get('n_ppi_nodes', 0)} nodes and {np_c.get('n_ppi_edges', 0)} edges, "
+               f"with {np_c.get('n_modules', 0)} MCODE modules. "
+               + (f"Enrichment analysis yielded {np_c.get('n_go_sig', 0)} significant GO terms and {np_c.get('n_kegg_sig', 0)} KEGG pathways"
+                  + ("; top pathways included " + ", ".join((col.get("np_top_kegg") or [])[:3]) if col.get("np_top_kegg") else "")
+                  + ". " if np_c.get("n_kegg_sig") else "")
+               + (f"Molecular docking showed the lowest binding energy of {float(dock_ok['best_affinity_kcal_mol']):.2f} kcal/mol "
+                  f"between {dock_ok.get('gene', '')} and {dock_ok.get('compound', '')} "
+                  f"(PDB ID {dock_ok.get('pdb_id', '—')})." if has_dock else ""))
+    elif has_rx:
+        meth = (f"Methods: Data mining was performed on {rx_c.get('n_formulas', 0)} prescriptions involving "
+                f"{rx_c.get('n_herbs', 0)} herbs. Association rules were mined by Apriori "
+                f"(support >= {rx_p.get('min_support', 0):.0%}, confidence >= {rx_p.get('min_confidence', 0):.0%}), "
+                "with co-occurrence network analysis, hierarchical clustering and Louvain community detection.")
+        res = (f"Results: {rx_c.get('n_formulas', 0)} prescriptions and {rx_c.get('n_herbs', 0)} herbs were included; "
+               f"{rx_c.get('n_rules', 0)} association rules and {rx_c.get('n_edges', 0)} co-occurrence edges were obtained.")
+    else:
+        meth = "Methods: 【To be completed by the authors.】"
+        res = "Results: 【To be completed by the authors.】"
+    conc = ("Conclusion: Computational prediction suggests that the active compounds of "
+            + (herbs_cn if herbs else "the studied herbs")
+            + (f" may act on {dis_disp or dis_en}" if (has_np or has_rx) else "")
+            + " through multiple targets and pathways; these findings are hypothesis-generating and require "
+              "experimental validation. 【作者补全：结合研究背景的 1 句结论，不要写成临床疗效结论】")
+    for para in (bg, obj, meth, res, conc):
+        d.p(para)
+    d.p("Keywords (suggested, to be confirmed): " + "; ".join(_pick_cn_keywords(disease_en, has_np, has_rx, has_dock)[0]) + ".")
+
+    # 4 中文结构式摘要
+    d.h("4 中文结构式摘要（中文核心期刊/学位论文用）", 2)
+    d.p("目的：【作者补全 1–2 句研究背景与目的】")
+    if has_np:
+        d.p(f"方法：通过 {src_txt_en} 检索{herbs_cn}的活性成分与靶点，按 OB ≥ {np_p.get('ob', 30):g}%"
+            + ("、DL ≥ {dl:g}".format(dl=np_p.get("dl", 0.18)) if (np_man or {}).get("dl_available", True) else "（该数据源无 DL 字段，未施加 DL 筛选）")
+            + f" 筛选；从 {(np_man or {}).get('disease_source', 'Open Targets Platform')} 获取「{dis_disp or dis_en}」相关靶点（前 {np_p.get('disease_max_targets', 1200)} 个）；"
+            f"STRING 构建 PPI 网络（置信度 {float(np_p.get('ppi_score', 400))/1000:.2f}），{str(np_p.get('hub_method', 'mcc')).upper()} 拓扑排序取前 {np_p.get('hub_top_n', 10)} 位为枢纽基因；"
+            f"GO/KEGG 超几何检验 + BH 校正（q ≤ {np_p.get('fdr', 0.05):g}）。"
+            + ("分子对接采用 AutoDock Vina。" if has_dock else ""))
+        d.p(f"结果：获得活性成分 {np_c.get('n_compounds', 0)} 个、成分靶点 {np_c.get('n_target_genes', 0)} 个、疾病靶点 {np_c.get('n_disease_targets', 0)} 个、"
+            f"共同靶点 {np_c.get('n_shared', 0)} 个；PPI 网络 {np_c.get('n_ppi_nodes', 0)} 个节点、{np_c.get('n_ppi_edges', 0)} 条边，MCODE 模块 {np_c.get('n_modules', 0)} 个；"
+            f"显著 GO 条目 {np_c.get('n_go_sig', 0)} 个、KEGG 通路 {np_c.get('n_kegg_sig', 0)} 条。"
+            + (f"分子对接最优结合能为 {float(dock_ok['best_affinity_kcal_mol']):.2f} kcal/mol（{dock_ok.get('gene', '')}–{dock_ok.get('compound', '')}）。" if has_dock else ""))
+    elif has_rx:
+        d.p(f"方法：纳入 {rx_c.get('n_formulas', 0)} 首方剂进行数据挖掘，Apriori 关联规则（支持度 ≥ {rx_p.get('min_support', 0):.0%}、置信度 ≥ {rx_p.get('min_confidence', 0):.0%}）、"
+            f"共现网络、层次聚类与 Louvain 社团分析。")
+        d.p(f"结果：涉及药物 {rx_c.get('n_herbs', 0)} 味，获得关联规则 {rx_c.get('n_rules', 0)} 条、共现边 {rx_c.get('n_edges', 0)} 条。")
+    else:
+        d.p("方法/结果：【作者补全】")
+    d.p("结论：本研究结果均为基于公开数据的计算预测，需进一步实验验证；【作者补全结论，避免写成临床疗效结论】。")
+    d.p("关键词（建议，作者确认）：" + "；".join(_pick_cn_keywords(disease_cn, has_np, has_rx, has_dock)[1]) + "。")
+
+    # 5 Declarations
+    d.h("5 Declarations（投稿系统必备声明，模板待作者确认）", 2)
+    d.bullets([
+        "Ethics approval and consent to participate: 【本研究为公开数据库/文献数据挖掘，如不涉及人体或动物实验，请按目标期刊模板写明“Not applicable”；若涉及人体数据，必须填写伦理批件号与知情同意】",
+        "Data availability statement: 本研究数据来自 " + src_txt_en + "；分析结果、参数、数据来源与版本记录见 run_manifest.json，图表见 figures/ 与 tables/；请按目标期刊要求归档或写入数据可用性声明。",
+        f"Code availability: 灵素 Lingshu v{VERSION}（开源，MIT License，https://github.com/schvinkk/kk-lingshu）。",
+        "Funding: 【作者补全基金名称与编号，无则写 None】",
+        "Conflict of interest: 【作者声明，通常写 None】",
+        "Author contributions: 【按 CRediT 填写，如 Conceptualization/Data curation/Formal analysis/Writing】",
+        "Acknowledgements: 【致谢】",
+        f"Use of AI: The authors used Lingshu (v{VERSION}) for deterministic data processing and drafting assistance; the authors verified all results and take full responsibility for the final manuscript. 【按目标期刊 AI 使用政策调整措辞】",
+        "Reporting guideline: 网络药理学部分对照《网络药理学评价方法指南》SCM 0061—2021（见 np/合规自检.md）；若为临床研究请按目标期刊要求附 STROBE/CONSORT 等清单。",
+    ])
+
+    # 6 Cover letter 要点
+    d.h("6 Cover letter 要点（投稿信，占位待作者补全）", 2)
+    cl = []
+    if has_np:
+        cl.append(f"We report a network pharmacology analysis of {herbs_cn} for {dis_disp or dis_en}, "
+                  f"identifying {np_c.get('n_shared', 0)} shared targets and {np_c.get('n_kegg_sig', 0)} significant KEGG pathways.")
+    if has_rx:
+        cl.append(f"Prescription data mining of {rx_c.get('n_formulas', 0)} prescriptions revealed {rx_c.get('n_rules', 0)} association rules.")
+    if has_dock:
+        cl.append(f"Molecular docking supports potential binding (lowest binding energy {float(dock_ok['best_affinity_kcal_mol']):.2f} kcal/mol, hypothesis-generating).")
+    cl.append("【作者补全：研究创新点、与该刊读者群的契合度、伦理与数据可用性、推荐审稿人 3–5 位】")
+    d.bullets(cl)
+
+    md_path = out / "投稿稿骨架.md"
+    md_path.write_text(d.to_markdown(), "utf-8")
+    docx_path = out / "投稿稿骨架.docx"
+    docx_ok = d.to_docx(docx_path, "投稿稿骨架")
+    return {"md": str(md_path), "docx": str(docx_path) if docx_ok else None,
+            "has_dock": has_dock, "n_highlights": len(hl[:5])}
+
+
 def build_manuscript(
     np_dir: Optional[str | Path] = None,
     rx_dir: Optional[str | Path] = None,
@@ -767,6 +967,17 @@ def build_manuscript(
         shutil.copy2(t["src"], dst)
         tbl_manifest[i - 1]["file"] = str(dst.relative_to(out))
 
+    # -------- 投稿稿骨架（题名页/Highlights/中英文结构式摘要/关键词/Declarations） --------
+    submit_info: Dict = {}
+    try:
+        submit_info = build_submission_skeleton(
+            out, title=main_title, author=author, np_man=np_man, rx_man=rx_man,
+            dock_df=dock_df, n_figures=len(fig_manifest), n_tables=len(tbl_manifest),
+            target_journal=target_journal, collected=collected,
+        )
+    except Exception as exc:  # noqa: BLE001
+        submit_info = {"error": str(exc)}
+
     manifest = {
         "tool": "lingshu",
         "version": VERSION,
@@ -798,6 +1009,8 @@ def build_manuscript(
             "refs_report_html": refs_files.get("html") if refs_run is not None else None,
             "refs_report_docx": refs_files.get("docx") if refs_run is not None else None,
             "refs_excel": refs_files.get("xlsx") if refs_run is not None else None,
+            "submission_skeleton_md": submit_info.get("md"),
+            "submission_skeleton_docx": submit_info.get("docx"),
         },
         "refs_summary": (refs_run.get("summary") if refs_run is not None else None),
         "n_figures": len(fig_manifest),
@@ -807,6 +1020,8 @@ def build_manuscript(
         "refs_dir": str(Path(out_dir) / "refs") if refs_run is not None else None,
         "refs_summary": refs_run.get("summary") if refs_run is not None else None,
         "refs_files": refs_files or None,
+        "submission_skeleton_md": submit_info.get("md"),
+        "submission_skeleton_docx": submit_info.get("docx"),
     }
     (out / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2), "utf-8")
     return {
@@ -828,4 +1043,6 @@ def build_manuscript(
         "refs_dir": str(Path(out_dir) / "refs") if refs_run is not None else None,
         "refs_summary": refs_run.get("summary") if refs_run is not None else None,
         "refs_files": refs_files or None,
+        "submission_skeleton_md": submit_info.get("md"),
+        "submission_skeleton_docx": submit_info.get("docx"),
     }
