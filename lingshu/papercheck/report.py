@@ -31,6 +31,19 @@ def write_csv(findings: List[dict], path: Path) -> None:
             w.writerow([i, f["level"], f["rule"], f["title"], f["detail"], f["evidence"], f["location"], f["suggestion"]])
 
 
+def english_summary(res: Dict) -> str:
+    """由实际核查结果拼出的英文摘要（只陈述内部一致性核查，不下造假结论）。"""
+    return (
+        f"This report audits the internal consistency of the manuscript \"{res['paper_name']}\" "
+        f"({res['chars']} characters, {res['n_tables']} tables, source: {res['source']}): "
+        f"overall score {res['score']}/100 (grade {res['grade']}); {len(res['findings'])} finding(s) were detected "
+        f"(high {res['counts']['高']}, medium {res['counts']['中']}, low {res['counts']['低']}). "
+        "Each finding reports a reproducible formula and the original text snippet with its location. "
+        "The audit only checks internal consistency of the text and tables, does not access raw data and does not "
+        "conclude data fabrication; the final judgment rests on the original records and supervisor/editorial review."
+    )
+
+
 def render_md(res: Dict) -> str:
     lines = [f"# 论文反向核查报告 · {res['paper_name']}", "",
              f"- 工具：{APP_NAME} Lingshu v{VERSION} · `lingshu papercheck`",
@@ -56,7 +69,8 @@ def render_md(res: Dict) -> str:
         if f.get("suggestion"):
             lines.append(f"- **建议**：{f['suggestion']}")
         lines.append("")
-    lines += ["## 三、圆桌评审（分角色自审）", "",
+    lines += ["## 三、English Summary", "", english_summary(res), "",
+              "## 四、圆桌评审（分角色自审）", "",
               "> 以下发言由本次实际检出的问题自动生成，每个角色只说自己该管的部分。", ""]
     for talk in build_roundtable(res):
         lines.append(f"### {talk['role']}")
@@ -65,14 +79,14 @@ def render_md(res: Dict) -> str:
             lines.append(f"  - {pt}")
         lines.append(f"- **结论**：{talk['verdict']}")
         lines.append("")
-    lines += ["## 四、与裸 AI 的对比", "",
+    lines += ["## 五、与裸 AI 的对比", "",
               "| 维度 | 直接问大模型 | 灵素 papercheck |",
               "|---|---|---|",
               "| 算术核对 | 容易“看漏”或心算错，且每次说法可能不同 | 确定性代码逐行复算，结果可复现 |",
               "| 证据定位 | 常给笼统评价、不给原文算式 | 每条附“算式 + 原文片段 + 位置” |",
               "| 规则覆盖 | 问什么答什么，容易漏项 | 17 类中文规则 + 9 类英文专项规则全篇扫描（阈值/样本量/统计/术语等） |",
               "| 误伤控制 | 可能编造结论或过度定性 | 只报内部矛盾，附舍入容差与“人工复核”提示 |",
-              "", "> 说明：裸 AI 也能发现部分矛盾，但不可复现、无固定口径；本工具把“可复核”固化为 14 条确定性规则，适合答辩/投稿前自查。", ""]
+              "", "> 说明：裸 AI 也能发现部分矛盾，但不可复现、无固定口径；本工具把“可复核”固化为 17 类中文 + 9 类英文确定性规则，适合答辩/投稿前自查。", ""]
     return "\n".join(lines)
 
 
@@ -190,6 +204,7 @@ h2{{margin-top:26px}}
 <h2>怎么读这份报告</h2><ul>{guide}</ul>
 <p class="note">{html.escape(DISCLAIMER)}</p>
 <h2>逐条问题清单</h2>{body}
+<h2>English Summary</h2><p class="note">{html.escape(english_summary(res))}</p>
 <h2>圆桌评审（分角色自审）</h2>
 <p class="note">以下发言由本次实际检出的问题自动生成，每个角色只说自己该管的部分。</p>
 {roundtable_html}
@@ -213,6 +228,8 @@ def render_docx(res: Dict, path: Path) -> bool:
     d.add_paragraph(f"综合评分：{res['score']} / 100（等级 {res['grade']}）")
     d.add_paragraph(f"结论：{res['verdict']}")
     d.add_paragraph(f"问题计数：高 {res['counts']['高']} / 中 {res['counts']['中']} / 低 {res['counts']['低']}")
+    d.add_heading("English Summary", level=1)
+    d.add_paragraph(english_summary(res))
     d.add_heading("怎么读这份报告", level=1)
     for k, v in GUIDE:
         d.add_paragraph(f"{k}：{v}", style="List Bullet")

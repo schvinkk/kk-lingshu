@@ -33,6 +33,30 @@ def _feature_rows(style: Dict) -> List[Dict]:
     return rows
 
 
+def _english_summary(doc_name: str, text: str, style: Dict, sim: Dict, dup: Dict,
+                     rewrite: Optional[Dict] = None, after_style: Optional[Dict] = None) -> str:
+    """由本次真实计算拼出的英文摘要；风格风险分不是官方 AIGC 检测率。"""
+    txt = (f"This report documents a local, interpretable writing-style self-check and similarity self-check for "
+           f"\"{doc_name}\" ({char_count(text)} characters). The style risk score is {style['score']}/100 "
+           f"(band: {style['band']}; confidence: {style['confidence']}), which is a transparent heuristic based on "
+           f"{len(style['features'])} features and is NOT an official AIGC-detector percentage. ")
+    if after_style:
+        txt += f"After rule-based rewriting, the style risk score changed to {after_style['score']}/100 ({after_style['band']}). "
+    if sim.get("has_corpus"):
+        txt += (f"Local shingle-based similarity check ({sim['shingle']}-character shingles) gave a match ratio of "
+                f"{_pct(sim['match_ratio'])} ({sim['matched_chars']}/{sim['total_norm_chars']} normalized characters). ")
+    else:
+        txt += "No comparison corpus was provided, so the similarity self-check was not performed. "
+    txt += (f"Within-document duplicate sentences: {dup.get('n_duplicate_sentences', 0)}. "
+            f"High-risk paragraphs: {len(style.get('risky_paragraphs', []))}. ")
+    if rewrite:
+        txt += (f"Automatic rewriting changed {rewrite['n_changes']} spans with conservation check "
+                f"{'passed' if rewrite['protected']['preserved'] else 'failed'} for numbers, Latin terms and citations. ")
+    txt += ("The report is a self-check aid for locating template-like passages; it does not replace official "
+            "plagiarism/AIGC platforms (CNKI, VIP, Turnitin) or the author's own writing.")
+    return txt
+
+
 def write_reports(out: str | Path, *, doc_name: str, text: str, style: Dict, sim: Dict,
                   dup: Dict, suggestions: List[str], rewrite: Optional[Dict] = None,
                   after_style: Optional[Dict] = None, command: str = "") -> Dict[str, str]:
@@ -176,6 +200,19 @@ def write_reports(out: str | Path, *, doc_name: str, text: str, style: Dict, sim
     L.append(command or "lingshu orig check --text <文件> --corpus <语料目录>")
     L.append("```")
     L.append("")
+    from ..report_standards import ai_compare_rows as _ai_rows, md_table as _md_table, roundtable_rows as _rt_rows
+    L.append("## 九、English Summary")
+    L.append("")
+    L.append(_english_summary(doc_name, text, style, sim, dup, rewrite, after_style))
+    L.append("")
+    L.append("## 十、圆桌评审（分角色自审）")
+    L.append("")
+    L.append(_md_table(_rt_rows("orig"), ("角色", "本报告替用户看了什么", "仍需人工判断")))
+    L.append("")
+    L.append("## 十一、与裸 AI 的对比")
+    L.append("")
+    L.append(_md_table(_ai_rows("orig"), ("方面", "只用裸 AI 的常见风险", "灵素的做法")))
+    L.append("")
     md = out / "原创性自查报告.md"
     md.write_text("\n".join(L), encoding="utf-8")
 
@@ -264,6 +301,13 @@ def write_reports(out: str | Path, *, doc_name: str, text: str, style: Dict, sim
                 h.append(f"<tr><td>{E(c['type'])}</td><td>{E(c['before'])}</td><td>{E(c['after'])}</td></tr>")
             h.append("</tbody></table>")
     h.append(f"<h2>八、复现</h2><p><code>{E(command)}</code></p>")
+    from ..report_standards import ai_compare_rows as _ai_rows2, html_table as _html_table, roundtable_rows as _rt_rows2
+    h.append("<h2>九、English Summary</h2><div class='card'>" +
+             E(_english_summary(doc_name, text, style, sim, dup, rewrite, after_style)) + "</div>")
+    h.append("<h2>十、圆桌评审（分角色自审）</h2>" +
+             _html_table(_rt_rows2("orig"), ("角色", "本报告替用户看了什么", "仍需人工判断")))
+    h.append("<h2>十一、与裸 AI 的对比</h2>" +
+             _html_table(_ai_rows2("orig"), ("方面", "只用裸 AI 的常见风险", "灵素的做法")))
     h.append("</body></html>")
     hp = out / "原创性自查报告.html"
     hp.write_text("\n".join(h), encoding="utf-8")

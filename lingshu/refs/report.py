@@ -70,6 +70,26 @@ def _md_table(df: pd.DataFrame) -> str:
     return "\n".join(out)
 
 
+def english_summary(run: Dict[str, Any]) -> str:
+    s = run["summary"]
+    c = s["counts"]
+    txt = (
+        f"This report verifies {s['n_refs']} references against Crossref records "
+        f"({'offline structural check only' if run['meta'].get('offline') else 'online verification'}): "
+        f"verified {c['verified']}, probable (manual check needed) {c['probable']}, DOI-title mismatch {c['mismatch']}, "
+        f"DOI not found {c['doi_not_found']}, not found {c['not_found']}, missing title {c['missing_title']}, "
+        f"network error {c['network_error']} and offline not checked {c['not_checked_offline']}; "
+        f"{s['needs_attention']} items require author action and {s['n_structural_issues']} structural issues were detected. "
+        "Decisions rely only on reproducible character similarity, year difference and DOI records; references are "
+        "never invented or completed by the tool, and a not-found result does not prove non-existence."
+    )
+    cc = run.get("citation_check")
+    if cc:
+        txt += (f" In-text citations: {cc['n_citation_marks']} citation marks; cited-but-unlisted: "
+                f"{cc['cited_not_listed'] or 'none'}; listed-but-uncited: {cc['listed_not_cited'] or 'none'}.")
+    return txt
+
+
 def render_md(run: Dict[str, Any]) -> str:
     lines = [f"# {TITLE}", "", f"> {run['declaration']}", "",
              f"> 版本 {run['meta']['version']} · 生成于 {run['meta']['generated_at']} · 模式：{'离线' if run['meta']['offline'] else 'Crossref 联网核验'}", "",
@@ -90,7 +110,8 @@ def render_md(run: Dict[str, Any]) -> str:
               "- **期刊编辑**：每条参考文献都能给出 DOI/Crossref 记录与相似度，审稿意见里「文献查无此文」类问题在投稿前就能发现。",
               "- **方法学审稿人**：判定只看可复核的字符相似度、年份差与 DOI 记录，不把「搜不到」说成「不存在」，中文文献单独提示去 CNKI/万方核对。",
               "- **学术诚信**：不补写、不生成文献；疑似 DOI 写错只提示 Crossref 命中的 DOI 由作者核对，从流程上堵住「AI 编文献」。",
-              "- **与裸 AI 的差异**：裸 AI 会热心地替你「补全」参考文献甚至编出不存在的 DOI；本模块只核对作者给出的条目，把 verified / probable / not_found / network_error 逐条列出，并把网络失败明确标成「未核验」。", ""]
+              "- **与裸 AI 的差异**：裸 AI 会热心地替你「补全」参考文献甚至编出不存在的 DOI；本模块只核对作者给出的条目，把 verified / probable / not_found / network_error 逐条列出，并把网络失败明确标成「未核验」。", "",
+              "## 8. English Summary", "", english_summary(run), ""]
     return "\n".join(lines)
 
 
@@ -172,6 +193,8 @@ def write_docx(run: Dict[str, Any], path: Path) -> None:
         doc.add_paragraph(x, style="List Bullet")
     doc.add_heading("7. 圆桌评审（分角色自审）", level=1)
     doc.add_paragraph("期刊编辑 / 方法学审稿人 / 学术诚信 / 与裸 AI 的差异：只核对作者给出的条目，不补写不编造，网络失败明确标「未核验」。")
+    doc.add_heading("8. English Summary", level=1)
+    doc.add_paragraph(english_summary(run))
     doc.save(str(path))
 
 

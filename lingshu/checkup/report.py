@@ -20,6 +20,26 @@ ROUNDTABLE = [
 ]
 
 
+def english_summary(run: Dict[str, Any]) -> str:
+    """由实际总检结果拼出的英文摘要（不重新计算，只陈述已有结论）。"""
+    m, c = run["meta"], run["counts"]
+    txt = (f"This pre-submission checkup report aggregates the verification status of the manuscript package "
+           f"(version {m['version']}, {m['generated_at']}): overall verdict \"{run['verdict']}\" "
+           f"(grade {run['grade']}), with PASS {c['PASS']}, WARN {c['WARN']}, FAIL {c['FAIL']}, "
+           f"INFO {c['INFO']} and SKIP {c['SKIP']} items.")
+    if run.get("numbers_audit"):
+        na = run["numbers_audit"]
+        txt += (f" Number traceability audit: grade {na['grade']}, traceable rate {na['rate']:.1%} "
+                f"(traceable {na['n_green']}, to-verify {na['n_yellow']}, red-line {na['n_red']}, exempt {na['n_exempt']}).")
+    if run.get("papercheck"):
+        pc = run["papercheck"]
+        txt += (f" Internal consistency check (papercheck): score {pc['score']}/100, grade {pc['grade']}, "
+                f"high/medium/low findings = {pc['counts']['高']}/{pc['counts']['中']}/{pc['counts']['低']}.")
+    txt += (" The report only aggregates existing conclusions without recomputing or modifying files; it does not "
+            "replace the supervisor, reviewers or journal editors, and passing this check does not guarantee acceptance.")
+    return txt
+
+
 def _items_df(run: Dict[str, Any]) -> pd.DataFrame:
     rows = [{"序号": i, "分组": it["group_cn"], "检查项": it["title"], "判定": it["status_cn"],
              "状态码": it["status"], "说明": it["detail"], "证据文件": it["evidence"]}
@@ -87,24 +107,30 @@ def render_md(run: Dict[str, Any]) -> str:
         L.append(f"- 评分 {pc['score']} / 100，等级 **{pc['grade']}**：高 {pc['counts']['高']} · 中 {pc['counts']['中']} · 低 {pc['counts']['低']}")
         L.append(f"- 报告：`{pc['files'].get('html') or pc['files'].get('md')}`；明细：`{pc['files'].get('csv')}`\n")
 
-    L.append("## 四、圆桌评审（分角色自审：本总检替你看什么）\n")
+    L.append("## 四、English Summary\n")
+    L.append(english_summary(run) + "\n")
+    L.append("## 五、圆桌评审（分角色自审：本总检替你看什么）\n")
     L.append("| 角色 | 关注点 | 仍需人工判断的部分 |")
     L.append("| --- | --- | --- |")
     for role, focus in ROUNDTABLE:
         L.append(f"| {role} | {focus} | 学术价值、创新性、临床意义、目标期刊匹配度 |")
     L.append("")
-    L.append("## 五、边界声明\n")
+    L.append("## 六、边界声明\n")
     L.append("- 总检只汇总「素材包清单 + 参考文献核验结果 + 可选数字溯源 + 可选论文反向核查」的已有结论，不重新计算、不修改文件、不替代导师或审稿人。")
     L.append("- 论文反向核查（提供 --paper 草稿时默认自动执行，可用 --no-papercheck 关闭）只做论文内部一致性复核，不接触原始数据、不直接定性造假；每条附算式与原文证据，最终以原始记录与导师/编辑部审核为准。")
     L.append("- 总检通过不代表论文一定被接收；不通过项必须逐条处理后重新运行 `lingshu checkup`。")
     L.append("- 未检索到的文献不等于不存在（中文文献请到 CNKI / 万方 / 维普核对）；查重率/AI 率请用学校或期刊指定平台结果为准。")
     L.append("")
+    from ..report_standards import ai_compare_rows, md_table
+    L.append("## 七、与裸 AI 的对比\n")
+    L.append(md_table(ai_compare_rows("checkup"), ("方面", "只用裸 AI 的常见风险", "灵素的做法")) + "\n")
     return "\n".join(L)
 
 
 def render_html(run: Dict[str, Any]) -> str:
     m, c = run["meta"], run["counts"]
     esc = _html.escape
+    from ..report_standards import ai_compare_rows, html_table
     color = {"PASS": "#1b7f3b", "WARN": "#a86b00", "FAIL": "#c0392b", "INFO": "#555", "SKIP": "#555"}
     rows = []
     for i, it in enumerate(run["items"], start=1):
@@ -130,7 +156,9 @@ code{{background:#f4f4f4;padding:1px 4px;border-radius:3px;word-break:break-all}
 <p>素材包：<code>{esc(m['manuscript'])}</code>；np 结果：<code>{esc(str(m['np'] or '（未提供）'))}</code>；草稿：<code>{esc(str(m['paper'] or '（未提供）'))}</code></p>
 <h2>逐项终检清单</h2><table><thead><tr><th>#</th><th>分组</th><th>检查项</th><th>判定</th><th>说明</th></tr></thead><tbody>{''.join(rows)}</tbody></table>
 {na_html}
+<h2>English Summary</h2><p>{esc(english_summary(run))}</p>
 <h2>圆桌评审（分角色自审：本总检替你看什么）</h2><table><thead><tr><th>角色</th><th>关注点</th><th>仍需人工判断</th></tr></thead><tbody>{rt}</tbody></table>
+<h2>与裸 AI 的对比</h2>{html_table(ai_compare_rows("checkup"), ("方面", "只用裸 AI 的常见风险", "灵素的做法"))}
 <h2>边界声明</h2><ul>
 <li>总检只汇总「素材包清单 + 参考文献核验结果 + 可选数字溯源」的已有结论，不重新计算、不修改文件、不替代导师或审稿人。</li>
 <li>总检通过不代表论文一定被接收；不通过项必须逐条处理后重新运行 <code>lingshu checkup</code>。</li>
@@ -161,6 +189,8 @@ def write_docx(run: Dict[str, Any], path: Path) -> None:
         doc.add_heading("数字与表述溯源（np audit）", level=1)
         doc.add_paragraph(f"等级 {na['grade']}，可溯源率 {na['rate']:.1%}：可溯源 {na['n_green']}／待核 {na['n_yellow']}／"
                           f"红线 {na['n_red']}／豁免 {na['n_exempt']}；报告：{na['report']}")
+    doc.add_heading("English Summary", level=1)
+    doc.add_paragraph(english_summary(run))
     doc.add_heading("圆桌评审（分角色自审）", level=1)
     rt = doc.add_table(rows=1, cols=3)
     rt.style = "Table Grid"
@@ -169,6 +199,15 @@ def write_docx(run: Dict[str, Any], path: Path) -> None:
     for r, f in ROUNDTABLE:
         cells = rt.add_row().cells
         cells[0].text, cells[1].text, cells[2].text = r, f, "学术价值、创新性、临床意义、目标期刊匹配度"
+    from ..report_standards import ai_compare_rows
+    doc.add_heading("与裸 AI 的对比", level=1)
+    at = doc.add_table(rows=1, cols=3)
+    at.style = "Table Grid"
+    for i, col in enumerate(["方面", "只用裸 AI 的常见风险", "灵素的做法"]):
+        at.rows[0].cells[i].text = col
+    for a, b, cc in ai_compare_rows("checkup"):
+        cells = at.add_row().cells
+        cells[0].text, cells[1].text, cells[2].text = a, b, cc
     doc.add_heading("边界声明", level=1)
     doc.add_paragraph("总检只汇总已有核验结论，不重新计算、不修改文件、不替代导师或审稿人；"
                       "未检索到的文献不等于不存在（中文文献请到 CNKI/万方/维普核对）；查重率/AI 率以学校或期刊指定平台为准。")
