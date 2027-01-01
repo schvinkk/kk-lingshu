@@ -290,6 +290,7 @@ def cmd_manuscript(args) -> int:
             "n_facts": res["n_facts"],
             "n_materials": res["n_materials"],
             "submission_skeleton_md": res.get("submission_skeleton_md"),
+            "refs_styles_md": str(res["refs_styles_md"]) if res.get("refs_styles_md") else None,
             "submission_skeleton_docx": res.get("submission_skeleton_docx"),
             "refs_summary": res.get("refs_summary"),
             "refs_dir": str(res["refs_dir"]) if res.get("refs_dir") else None,
@@ -300,6 +301,8 @@ def cmd_manuscript(args) -> int:
     print(f"Markdown : {res['markdown']}")
     print(f"Word     : {res['docx'] if res['docx'] else '未生成（安装 python-docx 后可输出 .docx）'}")
     print(f"BibTeX   : {res['bibtex']}")
+    if res.get("refs_styles_md"):
+        print(f"多格式文献: {res['refs_styles_md']}（GB/T 7714 / Vancouver / APA 7 / AMA 11）")
     print(f"收录图片 : {res['n_figures']} 张；关键表格 : {res['n_tables']} 个")
     print(f"写作工作包: {res['writing_pack_md']}")
     if res.get("submission_skeleton_md"):

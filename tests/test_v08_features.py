@@ -58,6 +58,13 @@ def test_manuscript_builds_all_outputs(tmp_path):
     assert (out / "figures/图1_活性成分靶点与疾病靶点韦恩图.png").exists()
     assert (out / "figures/图1_活性成分靶点与疾病靶点韦恩图.pdf").exists()
     assert (out / "tables/np_hub_genes.csv").exists()
+    styles = Path(res["refs_styles_md"])
+    assert styles.exists() and styles.name == "参考文献_多格式.md"
+    st = styles.read_text("utf-8")
+    assert "GB/T 7714-2015" in st and "Vancouver" in st and "APA 7th" in st and "AMA 11th" in st
+    assert "TCMSP: a database of systems pharmacology" in st
+    mf = json.loads((out / "manifest.json").read_text("utf-8"))
+    assert mf["outputs"]["refs_styles_md"].endswith("参考文献_多格式.md")
     man = json.loads((out / "manifest.json").read_text("utf-8"))
     assert man["n_figures"] == 1 and man["n_tables"] >= 1
     if res["docx"]:
