@@ -2,6 +2,17 @@
 
 本文件记录灵素每个公开版本的变化。版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## v0.59.0
+
+### 中医药主流研究类型的投稿级方法学与报告规范章节
+- 新增 `lingshu/methods.py` 与命令 `lingshu methods --domain np|rx|clinic|flora|dock|wet`：
+  **网络药理学 / 处方数据挖掘 / 中医临床 / 药用植物与资源 / 分子对接 / 湿实验验证** 六类研究，一次生成
+  **中文版 + English version** 的方法学章节 + 报告规范（按类型匹配 PRISMA 2020 / CONSORT 2010 / STRIDE / STROBE / STARD / ARRIVE 2.0 / TRIPOD+AI）+ 数据与代码可用性 + AI 使用声明。
+- 字段由 `--set key=value` 填入；未填一律渲染 `【待填：…】` 并汇总「待补清单」，**不代填任何数据库版本、阈值、检索词、批号、PDB ID**。
+- 四条**阻断**规则（退出码 2）：声称做了对接却无受体 PDB/分辨率、或是对接有受体但无重对接 RMSD；涉人/涉动物却无伦理批号；声称做了湿实验却无方法学验证（线性/LOD/LOQ/精密度/加样回收率）。
+- 新增 `--schema` 打印字段定义；本地界面新增第 ⑭ 页签「方法学（中医药）」（`GET /api/methods-schema` + `POST /api/methods`）；
+- 新增 `docs/方法学与报告规范章节.md`、`tests/test_v59_methods.py`（15 项）。
+
 ## v0.58.0
 
 ### 民族药投稿级方法学与伦理合规章节
