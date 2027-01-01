@@ -874,6 +874,13 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--json", action="store_true", help="输出 JSON 摘要（供 AI/脚本调用）")
     sub = ap.add_subparsers(dest="cmd", required=True)
 
+    ac = sub.add_parser("activate", help="激活灵素：使用作者 Schvinkk · ZFluentK 发放的兑换码（免费非商业）")
+    ac.add_argument("--code", required=True, help="兑换码，格式 SF-XXXX-XXXX-XXXX-XXXX")
+    ac.set_defaults(func=cmd_activate)
+    stt = sub.add_parser("status", aliases=["license"], help="查看灵素激活状态 / 有效期 / 作者与许可")
+    stt.add_argument("--json", action="store_true")
+    stt.set_defaults(func=cmd_status)
+
     pv = sub.add_parser("provenance", help="原创标识核验：检查报告/文档是否带灵素水印（Schvinkk · ZFluentK / kk-lingshu）")
     pv.add_argument("--file", required=True, help="待校验文件（.md/.html/.docx/.txt 等）")
     pv.add_argument("--json", action="store_true", help="输出 JSON")
@@ -1622,6 +1629,29 @@ def cmd_refs(args) -> int:
     return rc.cmd_check(args)
 
 
+def cmd_activate(args) -> int:
+    from .licensing import activate
+    res = activate(args.code)
+    if res.get("valid"):
+        print(f"✅ 激活成功！欢迎使用灵素 Lingshu（{res.get('author')} / {res.get('license')}）")
+        print(f"   兑换码：{res.get('serial')} ｜ 有效期：{res.get('expiry')} ｜ 激活文件：{res.get('activation_file')}")
+        print("   仅限免费非商业使用：可个人学习/教学/科研/免费帮他人；禁止收费、转售、付费代写。")
+        return 0
+    print(f"❌ 激活失败：{res.get('reason')}")
+    from .licensing import GATE_MESSAGE
+    print(GATE_MESSAGE)
+    return 2
+
+
+def cmd_status(args) -> int:
+    from .licensing import activation_report, activation_status
+    if getattr(args, "json", False):
+        print(json.dumps(activation_status(), ensure_ascii=False, indent=2))
+    else:
+        print(activation_report())
+    return 0
+
+
 def cmd_provenance(args) -> int:
     from .provenance import detect_provenance, provenance_report
     p = Path(args.file)
@@ -1638,6 +1668,16 @@ def main(argv=None) -> int:
     if not hasattr(args, "func"):
         ap.print_help()
         return 1
+    # 兑换码门禁：除 activate/status/license/provenance/doctor 外，未激活一律拦截
+    try:
+        from .licensing import ALLOWED_WITHOUT_CODE, gate, is_activated
+        _cmd = getattr(args, "cmd", None)
+        if _cmd not in ALLOWED_WITHOUT_CODE and not is_activated():
+            return gate(bool(getattr(args, "json", False)))
+    except SystemExit:
+        raise
+    except Exception:  # noqa: BLE001
+        pass
     try:
         return args.func(args)
     except KeyboardInterrupt:
