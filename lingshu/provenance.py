@@ -26,13 +26,15 @@ AUTHOR_ALIASES = ("Schvinkk", "ZFluentK")
 AUTHOR_LINE = "Schvinkk · ZFluentK"
 AUTHOR_TAG = "Schvinkk+ZFluentK"
 REPO_URL = "https://github.com/schvinkk/kk-lingshu"
+PROFILE_URL = "https://github.com/schvinkk"
+CONTACT_EMAIL = "schvinkk@qq.com"
 REPO_SLUG = "schvinkk/kk-lingshu"
 PROVENANCE_ID = "LS-SCHVINKK"
 LICENSE_NAME = "Lingshu Non-Commercial License 1.0"
 LICENSE_SHORT = "非商业使用许可（禁止收费 / 转售 / 付费代写）"
 POLICY_LINE = (f"{BRAND}（{REPO_SLUG}）v{VERSION} · 原创作者 {AUTHOR_LINE} · 原创标识 {PROVENANCE_ID} · "
                "非商业使用许可：可免费用于个人学习、教学、科研与免费帮助他人；禁止收费、转售、付费代写/代做。")
-VISIBLE_MD_FOOTER = f"\n\n---\n\n> {POLICY_LINE}\n> 官方仓库：{REPO_URL} ｜ 许可见 LICENSE ｜ 发现倒卖/冒名请到仓库 Issues 举报。\n"
+VISIBLE_MD_FOOTER = f"\n\n---\n\n> {POLICY_LINE}\n> 官方仓库：{REPO_URL} ｜ 联系作者/申请授权：{CONTACT_EMAIL}（主页 {PROFILE_URL}）｜ 许可见 LICENSE ｜ 发现倒卖/冒名请邮件举报。\n"
 
 _ZERO, _ONE, _FRAME = "\u200b", "\u200c", "\u2063"
 

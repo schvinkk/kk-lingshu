@@ -2,6 +2,14 @@
 
 本文件记录灵素每个公开版本的变化。版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## v0.57.0
+
+### 兑换码申请渠道改为作者主页邮箱
+- `lingshu/licensing.py`：新增 `CONTACT_EMAIL = "schvinkk@qq.com"`、`PROFILE_URL = "https://github.com/schvinkk"`；门禁提示改为「【如何获取兑换码】请通过作者主页公布的邮箱联系作者免费申请：schvinkk@qq.com（主页 https://github.com/schvinkk ，邮件中请说明用途：个人学习 / 教学 / 科研，并承诺不商用、不收费）」；`lingshu status --json` 与未激活 JSON 输出新增 `contact_email` / `profile` 字段。
+- `lingshu/provenance.py` 页脚补充「联系作者/申请授权：schvinkk@qq.com（主页）」。
+- `LICENSE` 商业授权条款与兑换码申请条款改为邮箱联系方式；`README.md`、`SKILL.md`、`AGENTS.md`、`使用说明.md`、`docs/兑换码与激活.md` 同步改为「发邮件到 schvinkk@qq.com 免费申请」，不再引导到 Issues。
+- `tests/test_v56_activation.py` 补充邮箱与主页断言。
+
 ## v0.56.0
 
 ### 新增：兑换码激活门禁（Schvinkk · ZFluentK）
