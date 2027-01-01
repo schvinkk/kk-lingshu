@@ -392,7 +392,7 @@ def html_report(
         )
         parts.append(f"<table><thead><tr><th>来源</th><th>接口</th><th>抓取时间</th></tr></thead><tbody>{rows}</tbody></table>")
     parts.append(
-        f"<footer>由 {APP_NAME} v{VERSION} 生成 · MIT License · "
+        f"<footer>由 灵素 {APP_NAME}（schvinkk/kk-lingshu）v{VERSION} 生成 · 原创作者 Schvinkk · ZFluentK · 原创标识 LS-SCHVINKK · 非商业使用许可（禁止收费/转售/付费代写） · "
         f"<a href='https://github.com/schvinkk/kk-lingshu'>github.com/schvinkk/kk-lingshu</a></footer>"
     )
     parts.append("</div></body></html>")
@@ -473,7 +473,7 @@ def html_simple(
         parts.append("<h2>与裸 AI 的对比</h2>")
         parts.append(html_table(ai_compare, ("方面", "只用裸 AI 的常见风险", "灵素的做法")))
     parts.append(
-        f"<footer>由 {APP_NAME} v{VERSION} 生成 · MIT License · "
+        f"<footer>由 灵素 {APP_NAME}（schvinkk/kk-lingshu）v{VERSION} 生成 · 原创作者 Schvinkk · ZFluentK · 原创标识 LS-SCHVINKK · 非商业使用许可（禁止收费/转售/付费代写） · "
         f"<a href='https://github.com/schvinkk/kk-lingshu'>github.com/schvinkk/kk-lingshu</a></footer>"
     )
     parts.append("</div></body></html>")
@@ -682,9 +682,14 @@ def _write_docx_report(
         _docx_add_df(doc, src_df, max_rows=50, font_size=8)
 
     foot = doc.add_paragraph()
-    r = foot.add_run(f"由 {APP_NAME} v{VERSION} 生成 · MIT License · https://github.com/schvinkk/kk-lingshu")
+    r = foot.add_run(f"由 灵素 {APP_NAME}（schvinkk/kk-lingshu）v{VERSION} 生成 · 原创作者 Schvinkk · ZFluentK · 原创标识 LS-SCHVINKK · 非商业使用许可（禁止收费/转售/付费代写） · https://github.com/schvinkk/kk-lingshu")
     _docx_cn(r, size=8)
 
     p = out / filename
     doc.save(str(p))
+    try:
+        from .provenance import stamp_file
+        stamp_file(p)
+    except Exception:  # noqa: BLE001
+        pass
     return p

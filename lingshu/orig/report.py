@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from ..provenance import stamp_file
+
 import datetime as _dt
 import html
 import json
@@ -215,6 +217,7 @@ def write_reports(out: str | Path, *, doc_name: str, text: str, style: Dict, sim
     L.append("")
     md = out / "原创性自查报告.md"
     md.write_text("\n".join(L), encoding="utf-8")
+    stamp_file(md)
 
     # ---------------- HTML ----------------
     E = html.escape
@@ -311,6 +314,7 @@ def write_reports(out: str | Path, *, doc_name: str, text: str, style: Dict, sim
     h.append("</body></html>")
     hp = out / "原创性自查报告.html"
     hp.write_text("\n".join(h), encoding="utf-8")
+    stamp_file(hp)
 
     result = {"md": str(md), "html": str(hp), "json": str(jp)}
 
@@ -320,6 +324,7 @@ def write_reports(out: str | Path, *, doc_name: str, text: str, style: Dict, sim
         rp.write_text(f"# 修订稿（{doc_name}）\n\n> 由灵素 orig 自动改写生成：只调整句法，数字/英文词/引文已守恒校验。\n"
                       f"> 请人工逐条确认后再使用；改动清单见《原创性自查报告》。\n\n{rewrite['text']}\n",
                       encoding="utf-8")
+        stamp_file(rp)
         result["rewrite_md"] = str(rp)
         try:
             from docx import Document
@@ -331,6 +336,7 @@ def write_reports(out: str | Path, *, doc_name: str, text: str, style: Dict, sim
                     doc.add_paragraph(para.strip())
             dp = out / "修订稿.docx"
             doc.save(dp)
+            stamp_file(dp)
             result["rewrite_docx"] = str(dp)
         except Exception:
             pass

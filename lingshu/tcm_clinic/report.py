@@ -5,6 +5,8 @@
 
 from __future__ import annotations
 
+from ..provenance import stamp_file
+
 import html as _html
 import json
 from pathlib import Path
@@ -425,6 +427,7 @@ def write_docx(run: Dict[str, Any], path: Path) -> bool:
     doc.add_heading("十、与裸 AI 的对比", level=1)
     add_table(["方面", "只用裸 AI 的常见风险", "灵素的做法"], ai_compare_rows("tcm_clinic"))
     doc.save(path)
+    stamp_file(path)
     return True
 
 
@@ -463,6 +466,7 @@ def save_all(run: Dict[str, Any], out: str | Path, *, command: str = "") -> Dict
         run["meta"]["command"] = command
     (out / "tcm_clinic报告.html").write_text(render_html(run), encoding="utf-8")
     (out / "tcm_clinic报告.md").write_text(render_md(run), encoding="utf-8")
+    stamp_file(out / "tcm_clinic报告.html"); stamp_file(out / "tcm_clinic报告.md")
     (out / "tcm_clinic_manifest.json").write_text(json.dumps(run, ensure_ascii=False, indent=2, default=str),
                                                   encoding="utf-8")
     files = {"html": str(out / "tcm_clinic报告.html"), "md": str(out / "tcm_clinic报告.md"),

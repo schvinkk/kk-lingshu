@@ -2,6 +2,15 @@
 
 本文件记录灵素每个公开版本的变化。版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## v0.55.0
+
+### 许可改为非商业 + 全作品原创防伪水印（Schvinkk · ZFluentK）
+- **许可**：`LICENSE` 从 MIT 改为《灵素 Lingshu 非商业使用许可 1.0》（Lingshu Non-Commercial License 1.0）：允许个人学习/教学/科研/公益/修改/非商业分享及**免费**帮他人分析审核修改；**禁止**出售、出租、收费许可、订阅/会员费、以灵素或其生成物收取代写/代做/分析/指导费、删除或伪造标识；商业使用需 Schvinkk · ZFluentK 书面授权。新增 `THIRD_PARTY_NOTICES.md` 说明依赖/数据库/借鉴来源的各自许可；`pyproject.toml`、`CITATION.cff`、README 徽章与文案同步。
+- **新增 `lingshu/provenance.py`**：三层标识——可见页脚（作者 `Schvinkk · ZFluentK`、仓库、版本、非商业声明）、不可见零宽水印（U+200B/U+200C 编码 `LINGSHU|Schvinkk+ZFluentK|schvinkk/kk-lingshu|vX|NONCOMMERCIAL`，U+2063 帧界，可逆解码）、文件元数据（HTML meta/注释/footer；DOCX core properties + 文末声明段）。`stamp_text/stamp_html/stamp_docx/stamp_file/detect_provenance/provenance_report` 幂等。
+- **覆盖全部导出报告**：网络药理学报告与 DOCX、论文素材包/投稿稿骨架/工作包/参考文献多格式、总检、民族医药、开放获取、文献核验、论文反向核查、原创性自查与修订稿、flora、中医临床、文化资源保护；`report.py` 页脚文案改为非商业 + 双名作者；论文投稿稿骨架 Code availability 改为非商业许可。
+- **新增 CLI**：`lingshu provenance --file <文件> [--json]`（退出码 0=检出，2=未检出），可校验任意 md/html/docx 是否为正版灵素生成物或水印被清除。
+- 文档：`docs/非商业许可与防伪标识.md`、`使用说明.md`；新增 `tests/test_v55_provenance.py`。
+
 ## v0.54.0
 
 ### 新增：参考文献多格式导出（GB/T 7714 / Vancouver / APA 7 / AMA 11）

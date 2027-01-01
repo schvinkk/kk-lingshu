@@ -208,7 +208,12 @@ class _Doc:
                 out.append(f"**{b['caption']}**")
                 out.append(_df_to_md(b["df"]))
             out.append("")
-        return "\n".join(out).rstrip() + "\n"
+        _md = "\n".join(out).rstrip() + "\n"
+        try:
+            from .provenance import stamp_text
+            return stamp_text(_md)
+        except Exception:  # noqa: BLE001
+            return _md
 
     # ---------------- DOCX ---------------- #
     def to_docx(self, path: Path, title: str) -> bool:
@@ -266,6 +271,11 @@ class _Doc:
                         txt = "—" if (isinstance(val, float) and val != val) else str(val)
                         cells[i].text = txt
         doc.save(str(path))
+        try:
+            from .provenance import stamp_file
+            stamp_file(path)
+        except Exception:  # noqa: BLE001
+            pass
         return True
 
 
@@ -754,7 +764,7 @@ def build_submission_skeleton(out: Path, *, title: str, author: Optional[str],
     d.bullets([
         "Ethics approval and consent to participate: 【本研究为公开数据库/文献数据挖掘，如不涉及人体或动物实验，请按目标期刊模板写明“Not applicable”；若涉及人体数据，必须填写伦理批件号与知情同意】",
         "Data availability statement: 本研究数据来自 " + src_txt_en + "；分析结果、参数、数据来源与版本记录见 run_manifest.json，图表见 figures/ 与 tables/；请按目标期刊要求归档或写入数据可用性声明。",
-        f"Code availability: 灵素 Lingshu v{VERSION}（开源，MIT License，https://github.com/schvinkk/kk-lingshu）。",
+        f"Code availability: 灵素 Lingshu v{VERSION}（开源，Lingshu Non-Commercial License 1.0，非商业使用；https://github.com/schvinkk/kk-lingshu）。",
         "Funding: 【作者补全基金名称与编号，无则写 None】",
         "Conflict of interest: 【作者声明，通常写 None】",
         "Author contributions: 【按 CRediT 填写，如 Conceptualization/Data curation/Formal analysis/Writing】",
@@ -912,6 +922,11 @@ def build_manuscript(
     md = d.to_markdown()
     md_path = out / "论文素材包.md"
     md_path.write_text(md, "utf-8")
+    try:
+        from .provenance import stamp_file
+        stamp_file(md_path)
+    except Exception:  # noqa: BLE001
+        pass
 
     docx_path = out / "论文素材包.docx"
     docx_ok = d.to_docx(docx_path, main_title)
@@ -923,6 +938,8 @@ def build_manuscript(
     styles_md_path = out / "参考文献_多格式.md"
     try:
         styles_md_path.write_text(styles_to_markdown(_bib_text), "utf-8")
+        from .provenance import stamp_file as _stamp
+        _stamp(styles_md_path)
     except Exception:  # noqa: BLE001
         pass
 

@@ -445,6 +445,11 @@ def _write_docx(path: Path, title: str, blocks: Sequence[dict]) -> bool:
                 for i, val in enumerate(row.tolist()):
                     cells[i].text = str(val)
     doc.save(str(path))
+    try:
+        from .provenance import stamp_file
+        stamp_file(path)
+    except Exception:  # noqa: BLE001
+        pass
     return True
 
 
@@ -655,6 +660,11 @@ def write_writing_pack(
 
     md_path = out / "写作工作包.md"
     md_path.write_text(_blocks_to_md(blocks), "utf-8")
+    try:
+        from .provenance import stamp_file
+        stamp_file(md_path)
+    except Exception:  # noqa: BLE001
+        pass
     docx_path = out / "写作工作包.docx"
     docx_ok = _write_docx(docx_path, title or "论文写作工作包", blocks)
 

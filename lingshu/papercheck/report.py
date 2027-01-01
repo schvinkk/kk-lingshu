@@ -1,6 +1,8 @@
 """反向核查报告输出：Markdown / HTML / CSV / 可选 Word。"""
 from __future__ import annotations
 
+from ..provenance import stamp_file
+
 import csv
 import html
 import json
@@ -267,4 +269,5 @@ def render_docx(res: Dict, path: Path) -> bool:
         for i, v in enumerate(row):
             cells[i].text = v
     d.save(str(path))
+    stamp_file(path)
     return True

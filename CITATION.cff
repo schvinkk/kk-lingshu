@@ -18,8 +18,9 @@ abstract: >
   网络药理学与处方分析同步导出可编辑 Word 报告；原创性自检（orig：可解释 AI 风格风险分 + 本地 n-gram 查重自查 + 守恒校验的句法级改写）；中医诊疗逻辑分析（tcm_clinic：证候判定依据审计、方证术语匹配、体质—证候统计关联、疗效统计审计，确定性、无 AI 辨证）；民族医药（ethnic_medicine：藏医/蒙医/维医/傣医数据契约门禁、体系内子图谱、三名锚定、带依据与置信度的跨体系映射、体系内方剂分析，映射不等于等价、低置信度不入下游）；参考文献核验（refs：解析 BibTeX/RIS/编号文本/Word/表格参考文献，逐条对 Crossref 与 DOI 核验并核对正文引用编号，只核验不补写不生成文献）；投稿前总检、论文反向核查（checkup：把论文素材包完整性、参考文献核验与可选的数字/基因/通路溯源汇成一张带通过/警告/不通过判定的终检清单与报告）。
   所有数据来自公开、免密钥接口，不绕过任何登录墙，不重新分发第三方数据库内容。
 type: software
-license: MIT
-version: "0.54.0"
+license: other
+license-url: https://github.com/schvinkk/kk-lingshu/blob/main/LICENSE
+version: "0.55.0"
 date-released: "2026-12-31"
 url: "https://github.com/schvinkk/kk-lingshu"
 repository-code: "https://github.com/schvinkk/kk-lingshu"
