@@ -231,6 +231,9 @@ lingshu np proximity --run ./out --out ./proximity --permutations 1000
 
 **分子对接阳性对照（v0.50）**：`lingshu np dock` 会同时提取共晶配体做重对接（re-docking）输入；实际运行 `bash run_dock.sh` 后执行 `lingshu np redock --dir <对接目录>`（或 `lingshu np dock-analyze --dir <对接目录>` 自动附带），输出每个受体的 RMSD、pass/fail 与写作边界；RMSD ≤ 2.0 Å 才算对接流程通过验证，未运行不得声称已完成。详见 [docs/分子对接与重对接验证.md](docs/分子对接与重对接验证.md)。
 
+
+**报告规范三件套（v0.51）**：网络药理学、处方分析、药用植物、中医临床等主要报告统一附带 **English Summary**（数值取自本次真实结果）、**圆桌评审（分角色自审）** 与 **与裸 AI 的对比**（不用裸 AI 的常见风险 vs 灵素的做法），对齐 SCI/核心期刊审稿与研究生学位论文阅读习惯；详见 [docs/报告规范三件套.md](docs/报告规范三件套.md)。
+
 详细用法、公式、实测数字与方法学限制见 [docs/一键工作流与网络邻近度.md](docs/一键工作流与网络邻近度.md)。
 
 ### 处方数据挖掘增强：改进互信息 + 核心药组 + 候选新方（v0.11）
