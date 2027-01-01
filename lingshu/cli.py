@@ -1415,6 +1415,24 @@ def build_parser() -> argparse.ArgumentParser:
     etc_lib.add_argument("--json", action="store_true")
     etc_lib.set_defaults(func=cmd_ethnic)
 
+    # --- methods：投稿级方法学与报告规范章节（中医药主流研究类型） ---
+    md_p = sub.add_parser("methods", help="投稿级方法学与报告规范章节：网络药理学/处方挖掘/中医临床/药用植物/分子对接/湿实验，中英双语，未填即占位、不一致即阻断")
+    md_p.add_argument("--domain", default="np", choices=["np", "rx", "clinic", "flora", "dock", "wet"])
+    md_p.add_argument("--lang", default="both", choices=["zh", "en", "both"])
+    md_p.add_argument("--title", default=None)
+    md_p.add_argument("--set", action="append", default=None, metavar="KEY=VALUE",
+                      help="填写字段，可重复；先运行 lingshu methods --schema 查看字段名")
+    md_p.add_argument("--claim-dock", action="store_true", help="声明做了分子对接验证（缺 PDB/重对接 RMSD 即阻断）")
+    md_p.add_argument("--claim-wet", action="store_true", help="声明做了湿实验验证（缺方法学验证即阻断）")
+    md_p.add_argument("--involves-human", action="store_true", help="涉及人类受试者/人源样本（缺伦理批号即阻断）")
+    md_p.add_argument("--is-animal", action="store_true", help="涉及动物实验（缺动物伦理批号即阻断）")
+    md_p.add_argument("--data-availability", default=None)
+    md_p.add_argument("--ai-tools", default=None)
+    md_p.add_argument("--schema", action="store_true", help="打印该研究类型的字段定义（--json）")
+    md_p.add_argument("--out", default=None, help="输出目录（默认 methods_out/）")
+    md_p.add_argument("--json", action="store_true")
+    md_p.set_defaults(func=cmd_methods)
+
     # --- refs：参考文献核验 ---
     rf = sub.add_parser("refs", help="参考文献核验：解析 bib/ris/md/docx/csv/xlsx → Crossref 核验（DOI/标题/年份）→ 报告")
     rf_sub = rf.add_subparsers(dest="refs_cmd", required=True)
@@ -1570,6 +1588,45 @@ def cmd_heritage(args) -> int:
     print(f"报告: {files['html']}")
     print(f"清单: {files['csv']}")
     return 0 if res["ok"] else 2
+
+
+
+def cmd_methods(args) -> int:
+    from . import methods as M
+    if getattr(args, "schema", False):
+        import json as _json
+        print(_json.dumps(M.schema(args.domain), ensure_ascii=False, indent=2))
+        return 0
+    vals = {}
+    for item in args.set or []:
+        if "=" not in item:
+            print(f"[methods] --set 需要 key=value 形式，收到：{item}")
+            return 2
+        k, v = item.split("=", 1)
+        vals[k.strip()] = v.strip()
+    req = M.MethodsRequest(domain=args.domain, lang=args.lang, title=args.title or "", values=vals,
+                           claim_dock=bool(args.claim_dock), claim_wet=bool(args.claim_wet),
+                           involves_human=bool(args.involves_human), is_animal=bool(args.is_animal),
+                           data_availability=args.data_availability or "", ai_tools=args.ai_tools or "")
+    try:
+        out = M.build(req)
+    except KeyError as e:
+        print(f"[methods] {e}")
+        return 2
+    paths = M.save(out, args.out or "methods_out")
+    if args.json:
+        import json as _json
+        print(_json.dumps({"ok": out.ok, "domain": out.domain, "gaps": out.gaps, "blocks": out.blocks,
+                           "files": paths}, ensure_ascii=False, indent=2))
+    else:
+        d = M.DOMAINS[out.domain]
+        print(f"[methods] {d.cn}（{d.en}）｜语言 {args.lang}｜必填未填 {len(out.gaps)} 项，阻断 {len(out.blocks)} 项")
+        for g in out.gaps:
+            print(f"  [待填] {g}")
+        for b in out.blocks:
+            print(f"  [阻断] {b}")
+        print(f"[methods] 输出：{paths['md']}")
+    return 0 if out.ok else 2
 
 
 def cmd_ethnic(args) -> int:

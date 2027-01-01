@@ -99,6 +99,7 @@ _PAGE = r"""<!doctype html>
   <button class="tab" id="tabOA" onclick="showTab('oa')">⑪ 开放获取</button>
   <button class="tab" id="tabHERITAGE" onclick="showTab('heritage')">⑫ 文化资源保护</button>
   <button class="tab" id="tabETHMETHOD" onclick="showTab('ethmethod')">⑬ 民族药方法学</button>
+  <button class="tab" id="tabMETHODS" onclick="showTab('methods')">⑭ 方法学（中医药）</button>
 </div>
 
 <!-- ============ 网络药理学 ============ -->
@@ -507,6 +508,57 @@ F01,白术"></textarea>
 </div>
 </div>
 
+<!-- ============ 方法学（中医药主流研究类型） ============ -->
+<div id="panelMETHODS" style="display:none">
+<div class="card">
+  <div class="grid">
+    <div>
+      <label>研究类型</label>
+      <select id="gmDomain" onchange="loadMethodsSchema()">
+        <option value="np">网络药理学 np</option>
+        <option value="rx">处方数据挖掘 rx</option>
+        <option value="clinic">中医临床 clinic</option>
+        <option value="flora">药用植物与资源 flora</option>
+        <option value="dock">分子对接 dock</option>
+        <option value="wet">湿实验验证 wet</option>
+      </select>
+    </div>
+    <div>
+      <label>输出语言</label>
+      <select id="gmLang">
+        <option value="both">中英文双语（投稿用）</option>
+        <option value="zh">仅中文（学位论文）</option>
+        <option value="en">仅英文（SCI）</option>
+      </select>
+    </div>
+    <div>
+      <label>研究题目</label>
+      <input id="gmTitle" placeholder="例：黄芪-丹参治疗冠心病网络药理学与分子对接研究">
+    </div>
+    <div>
+      <label>数据与代码可用性</label>
+      <input id="gmData" placeholder="GitHub 仓库 + 附录 S1–S3">
+    </div>
+    <div>
+      <label>使用的 AI 工具（披露用）</label>
+      <input id="gmAi" placeholder="灵素 Lingshu v0.59">
+    </div>
+  </div>
+  <div style="margin-top:12px;display:flex;gap:18px;flex-wrap:wrap">
+    <label style="font-weight:400"><input type="checkbox" id="gmClaimDock" style="width:auto"> 声明做了分子对接验证（缺 PDB/重对接 RMSD 即阻断）</label>
+    <label style="font-weight:400"><input type="checkbox" id="gmClaimWet" style="width:auto"> 声明做了湿实验验证（缺方法学验证即阻断）</label>
+    <label style="font-weight:400"><input type="checkbox" id="gmHuman" style="width:auto"> 涉及人类受试者/人源样本（缺伦理批号即阻断）</label>
+    <label style="font-weight:400"><input type="checkbox" id="gmAnimal" style="width:auto"> 涉及动物实验（缺动物伦理批号即阻断）</label>
+  </div>
+  <div id="gmFields" style="margin-top:14px"></div>
+  <div style="margin-top:14px">
+    <button id="btnMethods" onclick="runMethods()">生成方法与报告规范章节</button>
+    <span id="gmState" class="sub"></span>
+  </div>
+  <div class="hint" style="margin-top:10px">不编造：数据库版本、阈值、检索词、批号、PDB ID 一律由你填写；未填输出 <code>【待填：…】</code> 并列待补清单；声明与证据不一致（如说做了对接却无 RMSD）直接阻断，不得投稿。</div>
+</div>
+</div>
+
 <!-- ============ 论文反向核查 ============ -->
 <div id="panelPAPERCHECK" style="display:none">
 <div class="card">
@@ -562,7 +614,7 @@ F01,白术"></textarea>
 <script>
 let rxFileB64 = null, rxFileName = null;
 function showTab(which){
-  const map = {np: 'panelNP', rx: 'panelRX', dock: 'panelDOCK', flora: 'panelFLORA', orig: 'panelORIG', clinic: 'panelCLINIC', ethnic: 'panelETHNIC', refs: 'panelREFS', checkup: 'panelCHECKUP', papercheck: 'panelPAPERCHECK', oa: 'panelOA', heritage: 'panelHERITAGE', ethmethod: 'panelETHMETHOD'};
+  const map = {np: 'panelNP', rx: 'panelRX', dock: 'panelDOCK', flora: 'panelFLORA', orig: 'panelORIG', clinic: 'panelCLINIC', ethnic: 'panelETHNIC', refs: 'panelREFS', checkup: 'panelCHECKUP', papercheck: 'panelPAPERCHECK', oa: 'panelOA', heritage: 'panelHERITAGE', ethmethod: 'panelETHMETHOD', methods: 'panelMETHODS'};
   for(const k in map){ document.getElementById(map[k]).style.display = (k === which) ? '' : 'none'; }
   document.getElementById('tabNP').classList.toggle('on', which === 'np');
   document.getElementById('tabRX').classList.toggle('on', which === 'rx');
@@ -577,6 +629,8 @@ function showTab(which){
   document.getElementById('tabOA').classList.toggle('on', which === 'oa');
   document.getElementById('tabHERITAGE').classList.toggle('on', which === 'heritage');
   document.getElementById('tabETHMETHOD').classList.toggle('on', which === 'ethmethod');
+  document.getElementById('tabMETHODS').classList.toggle('on', which === 'methods');
+  if(which === 'methods' && !window.__gmLoaded){ loadMethodsSchema(); }
 }
 function esc(s){ return String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
 function kpi(el, items){
@@ -978,6 +1032,64 @@ async function runEthMethod(){
   btn.disabled = false;
 }
 
+let gmSchema = null;
+async function loadMethodsSchema(){
+  window.__gmLoaded = true;
+  const dom = document.getElementById('gmDomain').value;
+  const box = document.getElementById('gmFields');
+  box.innerHTML = '<span class="sub"><span class="spin"></span>载入字段…</span>';
+  try{
+    const r = await fetch('/api/methods-schema?domain=' + encodeURIComponent(dom));
+    const data = await r.json();
+    gmSchema = data[dom] || null;
+    if(!gmSchema){ box.innerHTML = '<span class="sub">字段定义载入失败</span>'; return; }
+    let html = `<div class="sub" style="margin-bottom:8px">报告规范：${esc(gmSchema.reporting_cn)}</div>`;
+    let curGroup = '';
+    for(const f of gmSchema.fields){
+      if(f.group !== curGroup){ curGroup = f.group; html += `<div class="sub" style="margin-top:10px;font-weight:600">${esc(curGroup)}</div>`; }
+      html += `<div style="margin-top:8px"><label>${esc(f.cn)}</label>` +
+              `<input data-gmkey="${esc(f.key)}" placeholder="${esc(f.hint || f.en)}"></div>`;
+    }
+    box.innerHTML = html;
+  }catch(e){ box.innerHTML = '<span class="sub">字段定义载入失败：' + esc(String(e)) + '</span>'; }
+}
+async function runMethods(){
+  const btn = document.getElementById('btnMethods'), st = document.getElementById('gmState');
+  btn.disabled = true; st.innerHTML = '<span class="spin"></span>正在生成方法与报告规范章节…';
+  document.getElementById('resultErr').textContent = '';
+  document.getElementById('resultCard').style.display = '';
+  try{
+    const values = {};
+    document.querySelectorAll('#gmFields input[data-gmkey]').forEach(el => {
+      if(el.value.trim()) values[el.getAttribute('data-gmkey')] = el.value.trim();
+    });
+    const res = await postJSON('/api/methods', {
+      domain: document.getElementById('gmDomain').value,
+      lang: document.getElementById('gmLang').value,
+      title: document.getElementById('gmTitle').value,
+      data_availability: document.getElementById('gmData').value,
+      ai_tools: document.getElementById('gmAi').value,
+      claim_dock: document.getElementById('gmClaimDock').checked,
+      claim_wet: document.getElementById('gmClaimWet').checked,
+      involves_human: document.getElementById('gmHuman').checked,
+      is_animal: document.getElementById('gmAnimal').checked,
+      values: values
+    });
+    if(!res.ok){ document.getElementById('resultErr').textContent = res.error || '生成失败'; btn.disabled=false; st.textContent=''; return; }
+    document.getElementById('resultTitle').textContent = '方法学与报告规范章节 · ' + res.name;
+    kpi(document.getElementById('kpis'), res.kpis);
+    document.getElementById('reportFrame').src = res.md_url;
+    document.getElementById('reportFrame').style.display = '';
+    let links = `<a href="${res.md_url}" target="_blank"><button class="ghost">新窗口打开 / 下载 Markdown</button></a>`;
+    if(res.gaps && res.gaps.length) links += `<div class="sub" style="margin-top:10px">待补 ${res.gaps.length} 项：${esc(res.gaps.join('；'))}</div>`;
+    if(res.blocks && res.blocks.length) links += `<div class="sub" style="color:#c0392b;margin-top:6px">阻断 ${res.blocks.length} 项：${esc(res.blocks.join('；'))}</div>`;
+    links += `<div class="sub" style="margin-top:10px">${esc(res.disclaimer || '')}</div>`;
+    document.getElementById('resultLinks').innerHTML = links;
+    st.textContent = (res.blocks && res.blocks.length) ? '已生成，但存在阻断项，暂不可投稿' : '完成 ✓';
+  }catch(e){ document.getElementById('resultErr').textContent = String(e); st.textContent=''; }
+  btn.disabled = false;
+}
+
 function loadDemoRx(){
   document.getElementById('rxText').value = `formula_id,formula_name,herb
 F01,四君子汤,人参
@@ -1102,6 +1214,19 @@ class Handler(BaseHTTPRequestHandler):
             self._send(200, _PAGE.encode("utf-8"), "text/html; charset=utf-8")
             return
 
+        if path == "/api/methods-schema":
+            from . import methods as _M
+            qs = parsed.query or ""
+            dom = None
+            for kv in qs.split("&"):
+                if kv.startswith("domain="):
+                    dom = kv.split("=", 1)[1] or None
+            try:
+                self._json(_M.schema(dom))
+            except Exception as e:
+                self._json({"error": f"{type(e).__name__}: {e}"}, code=400)
+            return
+
         if path.startswith("/files/"):
             rel = path[len("/files/"):]
             got = _serve_file(OUT_ROOT / rel, OUT_ROOT)
@@ -1135,6 +1260,8 @@ class Handler(BaseHTTPRequestHandler):
             self._handle_papercheck(self._read_json())
         elif parsed.path == "/api/oa":
             self._handle_oa(self._read_json())
+        elif parsed.path == "/api/methods":
+            self._handle_methods(self._read_json())
         elif parsed.path == "/api/ethnic-methods":
             self._handle_ethnic_methods(self._read_json())
         elif parsed.path == "/api/heritage":
@@ -1586,6 +1713,37 @@ class Handler(BaseHTTPRequestHandler):
                         "disclaimer": "只输出 OpenAlex / Europe PMC 公开返回的合法免费全文链接；不绕过付费墙、不下载或托管论文；查不到写「未发现免费全文」并给正规获取建议。"})
         except Exception as e:
             self._json({"ok": False, "error": f"{type(e).__name__}: {e}"})
+
+    def _handle_methods(self, body: dict):
+        from . import methods as M
+        try:
+            dom = str(body.get("domain") or "np")
+            if dom not in M.DOMAINS:
+                self._json({"ok": False, "error": f"不支持的研究类型：{dom}（可选：{'/'.join(M.DOMAINS)}）"})
+                return
+            raw_vals = body.get("values") or {}
+            vals = {str(k): str(v) for k, v in raw_vals.items() if str(v).strip()}
+            req = M.MethodsRequest(domain=dom, lang=str(body.get("lang") or "both"),
+                                   title=str(body.get("title") or ""), values=vals,
+                                   claim_dock=bool(body.get("claim_dock")), claim_wet=bool(body.get("claim_wet")),
+                                   involves_human=bool(body.get("involves_human")), is_animal=bool(body.get("is_animal")),
+                                   data_availability=str(body.get("data_availability") or ""),
+                                   ai_tools=str(body.get("ai_tools") or ""))
+            out = M.build(req)
+            stamp = time.strftime("%Y%m%d_%H%M%S")
+            name = f"methods_{dom}_{stamp}"
+            d = OUT_ROOT / name
+            d.mkdir(parents=True, exist_ok=True)
+            paths = M.save(out, str(d))
+            rel = f"/files/{name}"
+            kpis = [["研究类型", dom], ["必填未填", str(len(out.gaps))], ["阻断项", str(len(out.blocks))],
+                    ["语言", req.lang], ["已填字段", str(len(vals))]]
+            self._json({"ok": True, "name": name, "kpis": kpis, "gaps": out.gaps, "blocks": out.blocks,
+                        "md_url": f"{rel}/{Path(paths['md']).name}",
+                        "disclaimer": "本文件为结构性模板：数据库版本、阈值、检索词、批号、PDB ID 须由作者按实际填写；声明与证据不一致会被阻断。"})
+        except Exception as e:
+            self._json({"ok": False, "error": f"{type(e).__name__}: {e}"})
+
 
     def _handle_ethnic_methods(self, body: dict):
         from .ethnic_medicine import methods as EM
