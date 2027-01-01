@@ -292,6 +292,7 @@ def run_study(
                 "executed": bool(dres.get("executed")),
                 "vina_found": bool(dres.get("vina_found")),
                 "docking_dir": str(dres["docking_dir"]),
+                "redock_pairs": int(dres.get("redock_pairs", 0)),
             }
             # 若实际跑了 Vina，顺手解析对接结果（亲和力表 + 2D 相互作用图）
             if dres.get("executed"):
@@ -301,6 +302,9 @@ def run_study(
                     ares = analyze_docking(dres["docking_dir"])
                     dock_info["analysis"] = str(ares["out_dir"])
                     dock_info["n_ok"] = int(ares["n_ok"])
+                    _rd = ares.get("redock") or {}
+                    dock_info["redock_run"] = int(_rd.get("n_run", 0))
+                    dock_info["redock_pass"] = int(_rd.get("n_pass", 0))
                 except BaseException as exc:  # noqa: BLE001
                     dock_info["analysis_error"] = str(exc)[:160]
             _record(
@@ -521,8 +525,9 @@ def _write_summary(
     if dock_info:
         lines.append(
             f"- 分子对接：准备 {dock_info.get('pairs')} 对；"
-            + (f"已执行并解析，成功 {dock_info.get('n_ok', 0)} 对" if dock_info.get("executed")
-               else "仅生成输入与运行脚本（未执行 Vina）")
+            + (f"已执行并解析，成功 {dock_info.get('n_ok', 0)} 对；重对接验证 {dock_info.get('redock_pass', 0)}/{dock_info.get('redock_run', 0)} 通过"
+               if dock_info.get("executed") else "仅生成输入与运行脚本（未执行 Vina）")
+            + (f"；已准备重对接阳性对照 {dock_info.get('redock_pairs')} 个受体" if dock_info.get("redock_pairs") else "")
         )
     if ms_info:
         lines.append(

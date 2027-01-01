@@ -228,6 +228,9 @@ lingshu np proximity --run ./out --out ./proximity --permutations 1000
 
 **按学位层次运行（v0.49）**：`lingshu study --level bachelor|master|phd`——本科只跑主流程；硕士默认加做参数敏感性、网络邻近度与分子对接（尝试调用本机 AutoDock Vina 实际运行）；博士同硕士且核心基因/成分默认 8、邻近度置换 2000。汇总里会列出「学位层次覆盖」表与达标结论，Vina 未安装时对接明确标为「仅生成输入（未执行 Vina）」，**不得写结合能数值**。论文与报告首次出现疾病名统一为「中文全称（English full name，缩写）」，`papercheck` 第 17 类中文规则「缩写首现未定义」自动检查 MAFLD/T2DM 等 31 条疾病缩写。
 
+
+**分子对接阳性对照（v0.50）**：`lingshu np dock` 会同时提取共晶配体做重对接（re-docking）输入；实际运行 `bash run_dock.sh` 后执行 `lingshu np redock --dir <对接目录>`（或 `lingshu np dock-analyze --dir <对接目录>` 自动附带），输出每个受体的 RMSD、pass/fail 与写作边界；RMSD ≤ 2.0 Å 才算对接流程通过验证，未运行不得声称已完成。详见 [docs/分子对接与重对接验证.md](docs/分子对接与重对接验证.md)。
+
 详细用法、公式、实测数字与方法学限制见 [docs/一键工作流与网络邻近度.md](docs/一键工作流与网络邻近度.md)。
 
 ### 处方数据挖掘增强：改进互信息 + 核心药组 + 候选新方（v0.11）

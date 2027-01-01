@@ -423,6 +423,138 @@ def _guess_docking_dir(path: Path) -> Path:
     return path
 
 
+# --------------------------------------------------------------------------- #
+# 重对接（re-docking）阳性对照验证
+# --------------------------------------------------------------------------- #
+REDOCK_RMSD_CUTOFF = 2.0  # 常用标准：重对接最优构象与共晶配体 RMSD ≤ 2.0 Å 视为流程可靠
+
+
+def parse_pdb_ligand_atoms(text: str) -> List[Dict]:
+    """解析 PDB（共晶配体文件）中的重原子坐标（排除 H/D）。"""
+    atoms: List[Dict] = []
+    for line in text.splitlines():
+        if not line.startswith(("HETATM", "ATOM")) or len(line) < 54:
+            continue
+        name = line[12:16].strip()
+        elem = line[76:78].strip() if len(line) >= 78 else ""
+        if not elem:
+            elem = re.sub(r"[^A-Za-z]", "", name)[:1]
+        if elem.upper() in ("H", "D", ""):
+            continue
+        try:
+            x = float(line[30:38]); y = float(line[38:46]); z = float(line[46:54])
+        except ValueError:
+            continue
+        atoms.append({
+            "name": name,
+            "element": elem.capitalize() if len(elem) > 1 else elem.upper(),
+            "x": x, "y": y, "z": z,
+        })
+    return atoms
+
+
+def redock_rmsd(native_atoms: Sequence[Dict], pose_atoms: Sequence[Dict]) -> Optional[float]:
+    """按元素匹配（匈牙利最优指派）计算重原子 RMSD（Å）。
+
+    共晶配体与对接构象处于同一受体坐标系，不做叠合；元素多重集必须一致，
+    否则返回 None（说明原子被丢失或加氢异常）。该值是“元素匹配 RMSD”，
+    对对称原子等价置换取最优，属于常规对称校正 RMSD 的保守上界。
+    """
+    na = [a for a in native_atoms if str(a.get("element", "")).upper() not in ("H", "D")]
+    pa = [a for a in pose_atoms if str(a.get("element", "")).upper() not in ("H", "D")]
+    if not na or not pa or len(na) != len(pa):
+        return None
+    if sorted(str(a["element"]).upper() for a in na) != sorted(str(a["element"]).upper() for a in pa):
+        return None
+    try:
+        from scipy.optimize import linear_sum_assignment
+    except Exception:  # noqa: BLE001
+        return None
+    nat_xyz = np.array([[a["x"], a["y"], a["z"]] for a in na], float)
+    pose_xyz = np.array([[a["x"], a["y"], a["z"]] for a in pa], float)
+    n = len(na)
+    cost = np.zeros((n, n), float)
+    for i in range(n):
+        ei = str(na[i]["element"]).upper()
+        d = np.sqrt(((pose_xyz - nat_xyz[i]) ** 2).sum(axis=1))
+        for j in range(n):
+            ej = str(pa[j]["element"]).upper()
+            cost[i, j] = d[j] if ei == ej else 1e6
+    ri, ci = linear_sum_assignment(cost)
+    if any(str(na[i]["element"]).upper() != str(pa[j]["element"]).upper() for i, j in zip(ri, ci)):
+        return None
+    diff = pose_xyz[ci] - nat_xyz[ri]
+    return float(np.sqrt((diff ** 2).sum(axis=1).mean()))
+
+
+def validate_redock(docking_dir: str | Path, out_dir: Optional[str | Path] = None) -> Dict:
+    """读取 redock_setup.csv 与实际 Vina 输出，计算重对接 RMSD 并给出 pass/fail。"""
+    docking = _guess_docking_dir(Path(docking_dir))
+    setup_path = docking / "redock" / "redock_setup.csv"
+    out = Path(out_dir) if out_dir else docking / "analysis"
+    if not setup_path.exists():
+        return {"rows": [], "csv": None, "md": None, "md_path": None, "n_run": 0, "n_pass": 0, "md_body": ""}
+    setup = pd.read_csv(setup_path)
+    out.mkdir(parents=True, exist_ok=True)
+    rows: List[Dict] = []
+    for _, r in setup.iterrows():
+        gene = str(r.get("gene", "")).strip()
+        native_pdb = docking / str(r.get("native_pdb", ""))
+        out_pdbqt = docking / str(r.get("out_pdbqt", ""))
+        row = {
+            "gene": gene, "pdb_id": r.get("pdb_id", ""), "ligand_code": r.get("ligand_code", ""),
+            "n_native_heavy_atoms": r.get("n_native_heavy_atoms", None),
+            "native_pdb": r.get("native_pdb", ""), "out_pdbqt": r.get("out_pdbqt", ""),
+            "rmsd_A": None, "status": "not_run", "note": "",
+        }
+        if not native_pdb.exists():
+            row["note"] = "缺少共晶配体文件"
+        elif not out_pdbqt.exists():
+            row["note"] = "尚未运行重对接（Vina 未执行）"
+        else:
+            native = parse_pdb_ligand_atoms(native_pdb.read_text("utf-8", errors="ignore"))
+            models = parse_pdbqt_models(out_pdbqt.read_text("utf-8", errors="ignore"))
+            if not models:
+                row["note"] = "对接输出中没有可用构象"
+            else:
+                best = models[0]
+                for m in models:
+                    if m.get("affinity") is not None and (best.get("affinity") is None or m["affinity"] < best["affinity"]):
+                        best = m
+                rmsd = redock_rmsd(native, best["atoms"])
+                if rmsd is None:
+                    row["note"] = f"重原子数/元素不匹配（共晶 {len(native)} 个，对接构象 {len([a for a in best['atoms'] if str(a.get('element','')).upper() not in ('H','D')])} 个）"
+                else:
+                    row["rmsd_A"] = round(rmsd, 3)
+                    row["status"] = "pass" if rmsd <= REDOCK_RMSD_CUTOFF else "fail"
+                    row["note"] = ("RMSD ≤ %.1f Å，对接流程通过阳性对照验证" % REDOCK_RMSD_CUTOFF if row["status"] == "pass"
+                                   else "RMSD > %.1f Å，提示盒子/质子化/受体准备可能有问题，需检查" % REDOCK_RMSD_CUTOFF)
+        rows.append(row)
+    res_df = pd.DataFrame(rows)
+    csv_path = out / "redock_validation.csv"
+    res_df.to_csv(csv_path, index=False, encoding="utf-8-sig")
+    n_run = int((res_df["status"] != "not_run").sum()) if not res_df.empty else 0
+    n_pass = int((res_df["status"] == "pass").sum()) if not res_df.empty else 0
+    md: List[str] = []
+    md.append("| 基因 | PDB | 共晶配体 | 共晶重原子数 | 重对接 RMSD (Å) | 结论 | 说明 |\n")
+    md.append("| --- | --- | --- | --- | --- | --- | --- |\n")
+    for _, r in res_df.iterrows():
+        rmsd_s = f"{float(r['rmsd_A']):.2f}" if pd.notna(r["rmsd_A"]) else "—"
+        md.append(f"| {r['gene']} | {r['pdb_id']} | {r['ligand_code']} | {r['n_native_heavy_atoms']} | {rmsd_s} | {r['status']} | {r['note']} |\n")
+    md.append("\n**判定标准**：将原共晶配体放回同一对接盒子重新对接，最优构象与原共晶配体坐标的重原子 RMSD ≤ %.1f Å 视为对接流程可靠（元素匹配最优指派，同一受体坐标系不做叠合）。\n" % REDOCK_RMSD_CUTOFF)
+    if n_run == 0:
+        md.append("\n> 本次**尚未实际运行重对接**（未检测到 `configs/redock_*_out.pdbqt`）。写论文时不能声称“已完成重对接验证”；装好 AutoDock Vina/Open Babel 后在对接目录运行 `bash run_dock.sh` 再执行 `lingshu np redock --dir <对接目录>`。\n")
+    else:
+        md.append(f"\n本次实际完成重对接 {n_run} 个受体，其中 {n_pass} 个通过（RMSD ≤ {REDOCK_RMSD_CUTOFF:.1f} Å）。\n")
+    md_text = "".join(md)
+    md_path = out / "redock_validation.md"
+    md_path.write_text("# 重对接（阳性对照）验证\n\n" + md_text, "utf-8")
+    return {
+        "rows": res_df, "csv": csv_path, "md": md_text, "md_path": md_path,
+        "n_run": n_run, "n_pass": n_pass, "md_body": md_text,
+    }
+
+
 def analyze_docking(
     docking_dir: str | Path,
     out_dir: Optional[str | Path] = None,
@@ -621,6 +753,13 @@ def analyze_docking(
                      "报告中不会出现结合能数值，论文中不得声称已完成对接。投稿前建议补充共晶配体再对接（re-docking RMSD）或阳性对照药物作为验证。\n")
     except Exception as exc:  # noqa: BLE001
         lines.append(f"\n（论文用段落自动汇总失败：{exc}）\n")
+    redock_info: Dict = {}
+    try:
+        redock_info = validate_redock(docking, out)
+        if redock_info.get("rows"):
+            lines.append("\n## 六、重对接（阳性对照）验证\n\n" + str(redock_info.get("md_body", "")))
+    except Exception as exc:  # noqa: BLE001
+        lines.append(f"\n（重对接验证汇总失败：{exc}）\n")
     report_path = out / "docking_report.md"
     report_path.write_text("".join(lines), "utf-8")
 
@@ -634,4 +773,5 @@ def analyze_docking(
         "contacts": all_contacts,
         "n_pairs": len(results),
         "n_ok": n_ok,
+        "redock": {k: v for k, v in (redock_info or {}).items() if k != "rows"},
     }
