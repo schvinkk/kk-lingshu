@@ -87,7 +87,8 @@ def test_v59_11_reporting_standard_text():
     np_out = M.build(M.MethodsRequest(domain="np", values=_full_values("np"), ai_tools="x"))
     assert "PRISMA 2020" in np_out.markdown and "TRIPOD+AI" in np_out.markdown
     clinic_out = M.build(M.MethodsRequest(domain="clinic", values=_full_values("clinic")))
-    assert "CONSORT 2010" in clinic_out.markdown and "STRIDE" in clinic_out.markdown
+    assert "CONSORT 2010" in clinic_out.markdown and "CONSORT–CHM Formulas 2017" in clinic_out.markdown
+    assert "STRIDE" not in clinic_out.markdown
 
 
 def test_v59_12_save_stamps_provenance(tmp_path):

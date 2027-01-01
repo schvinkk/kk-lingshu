@@ -1082,6 +1082,7 @@ async function runMethods(){
     document.getElementById('reportFrame').style.display = '';
     let links = `<a href="${res.md_url}" target="_blank"><button class="ghost">新窗口打开 / 下载 Markdown</button></a>`;
     if(res.gaps && res.gaps.length) links += `<div class="sub" style="margin-top:10px">待补 ${res.gaps.length} 项：${esc(res.gaps.join('；'))}</div>`;
+    if(res.gaps_optional && res.gaps_optional.length) links += `<div class="sub" style="margin-top:6px">可选待补 ${res.gaps_optional.length} 项：${esc(res.gaps_optional.join('；'))}</div>`;
     if(res.blocks && res.blocks.length) links += `<div class="sub" style="color:#c0392b;margin-top:6px">阻断 ${res.blocks.length} 项：${esc(res.blocks.join('；'))}</div>`;
     links += `<div class="sub" style="margin-top:10px">${esc(res.disclaimer || '')}</div>`;
     document.getElementById('resultLinks').innerHTML = links;
@@ -1736,9 +1737,10 @@ class Handler(BaseHTTPRequestHandler):
             d.mkdir(parents=True, exist_ok=True)
             paths = M.save(out, str(d))
             rel = f"/files/{name}"
-            kpis = [["研究类型", dom], ["必填未填", str(len(out.gaps))], ["阻断项", str(len(out.blocks))],
-                    ["语言", req.lang], ["已填字段", str(len(vals))]]
-            self._json({"ok": True, "name": name, "kpis": kpis, "gaps": out.gaps, "blocks": out.blocks,
+            kpis = [["研究类型", dom], ["必填未填", str(len(out.gaps))], ["可选未填", str(len(out.gaps_optional))],
+                    ["阻断项", str(len(out.blocks))], ["已填字段", str(len(vals))]]
+            self._json({"ok": True, "name": name, "kpis": kpis, "gaps": out.gaps,
+                        "gaps_optional": out.gaps_optional, "blocks": out.blocks,
                         "md_url": f"{rel}/{Path(paths['md']).name}",
                         "disclaimer": "本文件为结构性模板：数据库版本、阈值、检索词、批号、PDB ID 须由作者按实际填写；声明与证据不一致会被阻断。"})
         except Exception as e:

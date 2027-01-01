@@ -31,6 +31,7 @@ class FieldSpec:
     en: str          # English label
     hint: str = ""   # 填写示例/提示
     group: str = ""  # 分组（UI 用）
+    optional: bool = False  # 未填只记「可选待填」，不当作必填缺口
 
 
 @dataclass(frozen=True)
@@ -53,8 +54,8 @@ class Domain:
     sections: Tuple[Section, ...]
 
 
-def F(key, cn, en, hint="", group=""):
-    return FieldSpec(key, cn, en, hint, group)
+def F(key, cn, en, hint="", group="", optional=False):
+    return FieldSpec(key, cn, en, hint, group, optional)
 
 
 DOMAINS: Dict[str, Domain] = {}
@@ -89,8 +90,8 @@ _reg(Domain(
         F("software", "软件与版本（如 R 4.3.1、clusterProfiler 4.10、Cytoscape 3.10.2）", "Software and versions", "", "分析"),
         F("topology", "网络拓扑与枢纽定义（度、介数、阈值）", "Topology metrics and hub definition", "", "分析"),
         F("docking_general", "分子对接验证的总体参数（受体 PDB ID、分辨率、链、对接软件与版本、重对接 RMSD）", "Docking validation parameters",
-          "只有做了对接才填；做了没填视为与声明不一致", "验证"),
-        F("docking_extra", "对接细节补充（盒子尺寸/坐标、配体来源、打分阈值）", "Docking details", "", "验证"),
+          "只有做了对接才填；做了没填视为与声明不一致", "验证", True),
+        F("docking_extra", "对接细节补充（盒子尺寸/坐标、配体来源、打分阈值）", "Docking details", "", "验证", True),
     ),
     sections=(
         Section("s1", "数据来源与检索时间", "Data sources and access date",
@@ -154,8 +155,8 @@ _reg(Domain(
 # ----------------------------------------------------------------------------------
 _reg(Domain(
     key="clinic", cn="中医临床研究", en="TCM clinical study",
-    reporting_cn="CONSORT 2010 / STRIDE（中医复方干预报告条目草案）/ STROBE / STARD 按设计选用",
-    reporting_en="CONSORT 2010 / STRIDE (TCM formula interventions) / STROBE / STARD, selected by design",
+    reporting_cn="按设计选用：随机对照试验 → CONSORT 2010（中药复方干预加用 CONSORT–CHM Formulas 2017，Ann Intern Med 2017;167:112-121；针刺加用 STRICTA 2010）；观察性研究 → STROBE；诊断准确性 → STARD 2015",
+    reporting_en="By design: CONSORT 2010 for randomised trials (plus CONSORT-CHM Formulas 2017, Ann Intern Med 2017;167:112-121, for Chinese herbal medicine formulae; STRICTA 2010 for acupuncture); STROBE for observational studies; STARD 2015 for diagnostic accuracy",
     fields=(
         F("design", "研究设计（回顾性/前瞻性队列、RCT、横断面、病例系列）", "Study design", "", "设计"),
         F("setting", "研究场所与时间", "Setting and period", "", "设计"),
@@ -168,7 +169,7 @@ _reg(Domain(
         F("software", "统计软件与版本", "Software and versions", "", "统计"),
         F("ethics_no", "伦理批件号（涉人研究必填）", "Ethics approval reference", "", "合规"),
         F("deid", "数据去标识方式（去标识字段与责任人）", "De-identification procedure", "", "合规"),
-        F("registration", "临床试验注册号与注册平台（如未注册请写“未注册”）", "Trial registration number (or 'not registered')", "", "合规"),
+        F("registration", "临床试验注册号与注册平台（如未注册请写“未注册”；回顾性研究可写“不适用”）", "Trial registration number (or 'not registered')", "", "合规", True),
     ),
     sections=(
         Section("s1", "研究设计与场所", "Design and setting",
@@ -201,8 +202,8 @@ _reg(Domain(
         F("voucher", "凭证标本号与馆藏地、鉴定人", "Voucher specimen numbers, herbarium and identifier", "", "物种"),
         F("sampling", "采样设计（样地数、样方面积、个体数、采样时间）", "Sampling design", "", "采样"),
         F("site", "采样地经纬度、海拔、生境", "Sampling sites (coordinates, elevation, habitat)", "", "采样"),
-        F("molecular", "分子标记/测序与建树方法（若有）", "Molecular markers / sequencing / phylogeny (if any)", "", "实验"),
-        F("chem", "化学成分或含量测定方法（若有）", "Phytochemical or quantitative analysis (if any)", "", "实验"),
+        F("molecular", "分子标记/测序与建树方法（若有）", "Molecular markers / sequencing / phylogeny (if any)", "", "实验", True),
+        F("chem", "化学成分或含量测定方法（若有）", "Phytochemical or quantitative analysis (if any)", "", "实验", True),
         F("stats", "统计方法（多样性指数、置换检验、排序等）", "Statistical methods", "", "统计"),
         F("conservation", "保护评估依据（IUCN 准则版本、EOO/AOO 网格）", "Conservation assessment basis (IUCN version, grid)", "", "保护"),
         F("software", "软件与版本", "Software and versions", "", "统计"),
@@ -316,6 +317,7 @@ class MethodsOut:
     gaps: List[str]
     blocks: List[str]
     domain: str
+    gaps_optional: List[str] = field(default_factory=list)
 
     @property
     def ok(self) -> bool:
@@ -341,9 +343,27 @@ def build(req: MethodsRequest) -> MethodsOut:
         raise KeyError(f"不支持的研究类型：{req.domain}（可选：{'/'.join(DOMAINS)}）")
 
     gaps: List[str] = []
+    gaps_optional: List[str] = []
     blocks: List[str] = []
-    vals = {s.key: _v(req, s, gaps) for s in d.fields}
-    vals_en = {s.key: _v_en(req, s) for s in d.fields}
+
+    # np 未声明做对接时：不把对接字段算作必填缺口，也不渲染对接子章节
+    skip_dock = (req.domain == "np" and not req.claim_dock)
+    fields = [f for f in d.fields if not (skip_dock and f.key in ("docking_general", "docking_extra"))]
+
+    def _val(spec: FieldSpec, en: bool, record: bool = False) -> str:
+        raw = (req.values.get(spec.key) or "").strip()
+        label = spec.en if en else spec.cn
+        if raw:
+            return raw
+        if record:
+            (gaps_optional if spec.optional else gaps).append(spec.cn)
+        return PLACEHOLDER.format(label)
+
+    vals = {f.key: _val(f, False, record=True) for f in fields}
+    vals_en = {f.key: _val(f, True, record=False) for f in fields}
+    # gaps 去重，保持顺序
+    gaps = list(dict.fromkeys(gaps))
+    gaps_optional = list(dict.fromkeys(gaps_optional))
 
     # ---- 一致性阻断规则 ----
     if req.claim_dock or req.domain == "dock":
@@ -370,6 +390,10 @@ def build(req: MethodsRequest) -> MethodsOut:
     ch_lines: List[str] = []
     en_lines: List[str] = []
     for sec in d.sections:
+        if skip_dock and sec.key == "s6":
+            ch_lines += ["### 分子对接验证", "", "本研究未进行分子对接验证，未报告任何结合能数值。", ""]
+            en_lines += ["### Molecular docking validation", "", "No molecular docking validation was performed and no binding affinities are reported.", ""]
+            continue
         ch_lines += [f"### {sec.cn_title}", "", fill(sec.cn, vals), ""]
         en_lines += [f"### {sec.en_title}", "", fill(sec.en, vals_en), ""]
 
@@ -406,9 +430,10 @@ def build(req: MethodsRequest) -> MethodsOut:
     head = [f"# {req.title.strip() or d.cn + '研究'} — 方法学与报告规范章节（{d.cn} / {d.en}）", ""]
     head.append(f"- 研究类型：{d.cn}（{d.en}）｜ 语言：{req.lang}")
     head.append(f"- 报告规范：{d.reporting_cn}")
-    if gaps or blocks:
+    if gaps or blocks or gaps_optional:
         head += ["", "## 待补清单（未填项已渲染为占位符，禁止带着占位符投稿）"]
         head += [f"- 【待填】{g}" for g in gaps]
+        head += [f"- 【待填·可选】{g}" for g in gaps_optional]
         head += [f"- **【阻断】**{b}" for b in blocks]
     head.append("")
     md = "\n".join(head)
@@ -418,7 +443,8 @@ def build(req: MethodsRequest) -> MethodsOut:
         md += "\n## English version (SCI submission)\n\n" + english + "\n\n"
     md += ("---\n\n> 说明：本文件为结构性模板。所有数据库版本、阈值、检索词、批号、PDB ID 均须由作者按实际填写；"
            "灵素只做口径与合规约束，不生成任何未经核实的事实。\n")
-    return MethodsOut(markdown=md.strip() + "\n", chinese=chinese, english=english, gaps=gaps, blocks=blocks, domain=req.domain)
+    return MethodsOut(markdown=md.strip() + "\n", chinese=chinese, english=english, gaps=gaps, blocks=blocks,
+                      domain=req.domain, gaps_optional=gaps_optional)
 
 
 def schema(domain: Optional[str] = None) -> Dict[str, Any]:

@@ -271,7 +271,7 @@ lingshu study --rx-input ./处方.xlsx --herbs-from-rx 1 --disease "insomnia" --
 ```bash
 lingshu ui --port 8765     # 浏览器打开 http://127.0.0.1:8765
 ```
-三个页签：① 网络药理学（可选富集库）、② 处方分析（支持 CSV/XLSX 直传、GBK、中文契约/旧长表/宽表/组成字符串表/Excel 多工作表标题行；可勾选「合并炮制名」或「术语规范化」并填「1 两 = 多少克」；结果页可直接下载 Word 报告与 Excel 表格）、③ 对接结果解析（填对接目录出表+热图+相互作用图）。产物在 `./lingshu_ui_runs/`。
+共 14 个页签：① 网络药理学、② 处方分析、③ 对接结果解析、④ 药用植物研究、⑤ 原创性自查、⑥ 中医诊疗审计、⑦ 民族医药、⑧ 参考文献核验、⑨ 投稿前总检、⑩ 论文反向核查、⑪ 开放获取、⑫ 文化资源保护、⑬ 民族药方法学（`/api/ethnic-methods`）、⑭ 方法学（中医药）（`/api/methods-schema` + `/api/methods`）。数据只保存在本机 `./lingshu_ui_runs/`。产物在 `./lingshu_ui_runs/`。
 如果用户是浏览器小白、或只想“看个结果”，优先告诉他这个入口。
 
 处方输入支持：中文/英文输入契约、旧长表（`formula_id,formula_name,herb`）、宽表（每行一个方剂，列头为药名，支持 `处方名称` 首列/空首列/`药1、药2` 占位列）、组成字符串表（`处方组成` 一行一首方）、单列「处方」、HIS 风格列名（`处方号/患者姓名/药品名称/单次剂量`）。自动处理 UTF-8/GBK、Excel 多工作表、表头前标题行、重复表头/合计行。药名带剂量（`黄芪30g`、`甘草(炙)6g`）与 `片/枚/两/钱`（不擅自换算）均可识别；不确定时先 `lingshu rx check`。
@@ -300,6 +300,8 @@ lingshu data import --files ingredients.xlsx targets.xlsx --source TCMSP --out .
 - `manuscript/写作工作包.md/.docx`、`事实台账.csv`、`用户材料登记.csv`、`文献核验清单.csv`、`事实引文对照表模板.csv` —— 论文写作底稿与核查台账
 - `study/study_summary.md`、`study/study_manifest.json` —— 一键全流程的步骤状态、核心数字与文件导航
 - `proximity/proximity.csv`、`proximity/network_proximity.md`、`proximity/proximity_manifest.json` —— 网络邻近度结果表、中文报告与方法参数
+- `ethnic_out/民族药方法学与伦理合规章节.md` —— `ethnic methods` 产出（双语）
+- `methods_out/方法学与报告规范章节.md` —— `methods` 产出（双语）
 - `rx_out/tables/herb_attr_combos.csv`、`rx_out/figures/08_attr_combos.*` —— 性-味 与 性-味-归经 组合（PCCMM）方剂覆盖率
 
 ## 硬性规则

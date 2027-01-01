@@ -23,11 +23,11 @@
 | 药用植物研究 | `lingshu flora` | 12 个研究类型：栽培、品质、生态适生、遗传、微生物组、民族植物学… |
 | 中医诊疗逻辑 | `lingshu clinic` | 证候判定依据审计、方证术语匹配、体质—证候关联、疗效统计审计（无 AI 辨证） |
 | 原创性自检 | `lingshu orig` | AI 风格风险分（可解释）、本地查重自查、守恒校验的句法改写 |
-| 民族医药 | `lingshu ethnic` | 藏/蒙/维/傣/苗/壮/瑶/朝/哈萨克/彝/土家/侗/畲/回/黎医（含英文名）数据契约门禁、体系内子图谱、三名锚定、带依据与置信度的跨体系映射、体系内方剂分析（不做默认跨体系翻译）；`ethnic methods` 生成**投稿级方法学 + 伦理 + 传统知识/惠益分享 + 数据可用性 + AI 使用声明**五段式章节（中英双语，缺伦理批号/知识署名即阻断） |
+| 民族医药 | `lingshu ethnic` | 藏/蒙/维/傣/苗/壮/瑶/朝/哈萨克/彝/土家/侗/畲/回/黎医（含英文名）数据契约门禁、体系内子图谱、三名锚定、带依据与置信度的跨体系映射、体系内方剂分析（不做默认跨体系翻译）；`ethnic methods` 生成**投稿级方法学 + 伦理 + 传统知识/惠益分享 + 数据可用性 + AI 使用声明**五段式章节（中英双语，缺伦理批号/知识署名即阻断）。详见 [docs/民族药投稿方法学规范.md](docs/民族药投稿方法学规范.md) |
 | 参考文献核验 | `lingshu refs` | 逐条对 Crossref/DOI 核验参考文献（已核实/疑似吻合/DOI 写错/未检索到…），核对正文 `[n]` 引用编号；只核验不编造 |
 | 投稿前总检 | `lingshu checkup` | 汇总素材包完整性 + 参考文献核验 + 可选数字溯源为一张终检清单（A 通过 / B 有条件通过 / C 不通过），给出必改项与圆桌角色自审 |
 | 论文反向核查 | `lingshu papercheck` | 对任意论文（.docx/.pdf/.md/.txt）做 17 类中文 + 9 类英文（average degree/threshold/growth rate/support symmetry/Total row/sample size/ANOVA F/P = 0.000/95% CI order）内部一致性审计（含疾病缩写 MAFLD/T2DM 等首现必须给全称）：样本量、增长率、t 值、关联规则、拓扑、总计、时间线、术语，逐条给算式与证据（A/B/C/D 等级） |
-| 方法学与报告规范 | `lingshu methods` | 网络药理学/处方数据挖掘/中医临床/药用植物/分子对接/湿实验六类研究：中英双语方法学 + 报告规范（PRISMA 2020 / CONSORT 2010 / STRIDE / STROBE / STARD / ARRIVE 2.0 / TRIPOD+AI）+ 数据可用性 + AI 声明；未填即 `【待填：…】`，声明无证据即阻断 |
+| 方法学与报告规范 | `lingshu methods` | 网络药理学/处方数据挖掘/中医临床/药用植物/分子对接/湿实验六类研究：中英双语方法学 + 报告规范（PRISMA 2020 / CONSORT 2010 + CONSORT–CHM Formulas 2017 / STRICTA 2010 / STROBE / STARD 2015 / ARRIVE 2.0 / TRIPOD+AI）+ 数据可用性 + AI 声明；未填即 `【待填：…】`，声明无证据即阻断。详见 [docs/方法学与报告规范章节.md](docs/方法学与报告规范章节.md) |
 | 文化资源保护 | `lingshu heritage` | 中医药/民族医药文化资源登记模板 → 来源出处、授权/惠益分享、保护级别、保护措施、重复登记缺口审计 → 保护档案报告（md/html/docx/xlsx/csv）；`--from-ethnic 民族医记录.xlsx` 可直接把民族医记录转成登记草稿 |
 | 开放获取全文定位 | `lingshu oa` | 对参考文献/DOI 清单查询 OpenAlex、Europe PMC、Semantic Scholar，找出合法的免费全文（金色/绿色/混合 OA），第一屏给直达链接；4 路并发 + 7 天本地缓存；不绕过付费墙、不编造链接 |
 | 湿实验 / 规范 / 写作 | `lingshu wet` / `checklist` / `manuscript` / `study` | 原始数据留痕、自查清单、事实台账、一键全流程 |
@@ -197,7 +197,7 @@ lingshu np run --pack ./my_pack --herbs 黄芪、丹参 \
 # 3) 批量跑多组（一份 CSV：name, herbs, disease），自动出对比矩阵
 lingshu np batch --spec jobs.csv --out ./batch_out --hub-method consensus
 
-# 4) 网页界面（12 个页签：网络药理学、处方分析、药用植物、……、论文反向核查、开放获取、文化资源保护）
+# 4) 网页界面（14 个页签：网络药理学、处方分析、药用植物、……、论文反向核查、开放获取、文化资源保护、民族药方法学、方法学（中医药））
 lingshu ui --port 8765
 
 # 5) 参数敏感性分析（对应 SCM 0061—2021 B3.4.2）
