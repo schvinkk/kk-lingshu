@@ -2,6 +2,16 @@
 
 本文件记录灵素每个公开版本的变化。版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## v0.51.0
+
+### 新增：全模块报告规范三件套（English Summary / 圆桌评审 / 与裸 AI 的对比）
+- 新增 `lingshu/report_standards.py`：集中维护 网络药理学 / 处方分析 / 药用植物 / 中医临床 四个领域的圆桌评审角色表与“只用裸 AI 风险 vs 灵素做法”对比条目，以及 HTML/Markdown 表格渲染。
+- 网络药理学主报告（`report.html` + `网络药理学报告.docx`）：新增英文摘要（成分/靶点/共同靶点/PPI/模块/GO/KEGG 数值来自本次真实结果）、圆桌评审、与裸 AI 的对比；副标题疾病名改为“中文全称（English full name，缩写）”。
+- 处方分析报告（`report.html` + `处方分析报告.docx`）：`html_simple` / `_write_docx_report` 支持三件套；pipeline 生成含方剂数/药味数/规则数/社团/模块度/MIE 核心药组/候选新方/类方簇计数的英文摘要。
+- 药用植物 `flora` 报告：新增第八节 English Summary（记录数/物种数/门禁结果/BH 显著结果数/未执行块数）、第九节圆桌评审、第十节与裸 AI 的对比。
+- 中医临床 `tcm_clinic` 报告（HTML/MD/DOCX）：新增英文摘要（病例数/进入分析数/阻断数/证候审计计数/方证匹配均分/关联检验/疗效指标数，明确不输出诊断或疗效结论）、圆桌评审、与裸 AI 的对比。
+- 新增文档 `docs/报告规范三件套.md`；测试 `tests/test_v51_report_standards.py`（5 项）。
+
 ## v0.50.0
 
 ### 新增：共晶配体重对接（re-docking）阳性对照验证

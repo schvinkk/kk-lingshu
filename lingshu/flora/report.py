@@ -331,8 +331,8 @@ def write_html(run: RunResult, df: pd.DataFrame, out: Path, *, title: str,
     h.append(f"<p><b>研究类型：</b>{st.cn} —— {st.focus}</p>")
     errs = f"{len(issues_block)} 项阻断 / {len(issues_warn)} 项提醒" if run.contract.issues else "0 项阻断 / 0 项提醒"
     h.append(f"<p><b>门禁结果：</b>{errs}</p>")
+    sig = []
     if run.ok:
-        sig = []
         gt = run.tables.get("组间比较")
         if gt is not None and not gt.empty and "q(BH)" in gt.columns:
             hit = gt[(pd.to_numeric(gt["q(BH)"], errors="coerce") < 0.05)]
@@ -416,6 +416,21 @@ def write_html(run: RunResult, df: pd.DataFrame, out: Path, *, title: str,
         h.append(f"<li>{a}</li>")
     h.append("</ul>")
 
+    # 规范三件套：English Summary / 圆桌评审 / 与裸 AI 的对比
+    from ..report_standards import ai_compare_rows, html_table, roundtable_rows
+    n_sp = int(df["species_name"].nunique()) if "species_name" in df else 0
+    en = (f"This report presents a deterministic {st.key} analysis of {len(df)} records covering {n_sp} species. "
+          f"Input gate check: {len(issues_block)} blocking and {len(issues_warn)} warning issues. ")
+    if run.ok:
+        en += (f"{len(sig)} result(s) reached BH-adjusted q < 0.05; "
+               + ("; ".join(sig[:3]) + ". " if sig else "no significant between-group difference or correlation was detected. "))
+    en += (f"Skipped analysis blocks: {len(run.skipped)}. All statistics are recomputable from the input table with "
+           "recorded parameters and seed; results are statistical associations, not causal or clinical conclusions.")
+    h.append("<h2>八、English Summary</h2><div class='card'>" + f"<p>{en}</p></div>")
+    h.append("<h2>九、圆桌评审（分角色自审）</h2>")
+    h.append(html_table(roundtable_rows("flora"), ("角色", "本报告替用户看了什么", "仍需人工判断")))
+    h.append("<h2>十、与裸 AI 的对比</h2>")
+    h.append(html_table(ai_compare_rows("flora"), ("方面", "只用裸 AI 的常见风险", "灵素的做法")))
     h.append(f"<div class='foot'>灵素 Lingshu v{config.VERSION} · 本报告由确定性统计流程生成，"
              "所有数值可由输入表复算；不包含 AI 生成的结论性判断。</div>")
     h.append("</body></html>")

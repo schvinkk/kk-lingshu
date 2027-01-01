@@ -987,6 +987,24 @@ def run_rx(
     )
     (out / "methods_zh.md").write_text(methods, "utf-8")
 
+    from .report_standards import ai_compare_rows as _ai_rows, roundtable_rows as _rt_rows
+    _rx_en = (
+        f"This report summarizes a prescription-mining analysis of {counts['n_formulas']} prescriptions "
+        f"involving {counts['n_herbs']} distinct herbs ({counts['n_records']} herb records; mean "
+        f"{counts['n_records'] / max(counts['n_formulas'], 1):.1f} herbs per prescription). "
+        f"The most frequent herbs were {'、'.join(top3)}. "
+        f"The herb co-occurrence network contained {counts['n_nodes']} nodes and {counts['n_edges']} edges. "
+        f"Apriori association rule mining (minimum support {min_support:.0%}, minimum confidence {min_confidence:.0%}, "
+        f"lift > {min_lift:g}) yielded {counts['n_rules']} rules. "
+        + (f"Louvain community detection identified {counts['n_communities']} communities"
+           + (f" (modularity Q = {counts['modularity']:.3f}). " if isinstance(counts.get('modularity'), float) else ". "))
+        + (f"Modified mutual information (MIE) analysis evaluated {counts['n_mie_pairs']} herb pairs and produced "
+           f"{counts['n_core_groups']} core herb groups and {counts['n_new_formulas']} candidate new formulas. "
+           if counts.get("n_mie_pairs") else "")
+        + (f"Formula clustering identified {counts['n_formula_clusters']} formula clusters. " if counts.get("n_formula_clusters") else "")
+        + "All association rules, herb groups and candidate formulas are data-driven hypotheses requiring "
+        "theoretical, clinical or experimental validation; they are not evidence of clinical efficacy."
+    )
     report = rp.html_simple(
         title=title,
         subtitle=f"{APP_NAME}（{APP_CN}）v{VERSION} · 生成于 {date.today().isoformat()}",
@@ -1018,6 +1036,9 @@ def run_rx(
                     "similar_formulas": tables["similar_formulas"]} if formula_sim else {})},
         methods_md=methods,
         out_dir=out,
+        english_md=_rx_en,
+        roundtable=_rt_rows("rx"),
+        ai_compare=_ai_rows("rx"),
     )
     rp.write_manifest(ctx, out)
     log(f"报告：{report}")

@@ -111,6 +111,35 @@ th{background:#f1f5f9}
 """
 
 
+def _english_summary(run: Dict[str, Any]) -> str:
+    """由本次真实结果拼出的英文摘要（不含任何诊断/疗效结论）。"""
+    m = run["meta"]
+    c = run["contract"]
+    a = run["constitution_assoc"]
+    n_full = sum(1 for x in run["syndrome_audit"] if x.get("match_level") == "full_match")
+    n_part = sum(1 for x in run["syndrome_audit"] if x.get("match_level") == "partial_match")
+    n_ins = sum(1 for x in run["syndrome_audit"] if x.get("match_level") == "insufficient_evidence")
+    ms = [x["match_score"] for x in run["formula_match"] if not x.get("blocked")]
+    ms_txt = f"{sum(ms) / len(ms):.2f}" if ms else "not available"
+    if a.get("contingency_table"):
+        assoc = (f"{a.get('test_method')} p = {_cell(a.get('p_value'))}, q = {_cell(a.get('q_value'))}, "
+                 f"Cramér's V = {a['effect_size']['value']}"
+                 + ("; underpowered (interpret with caution)" if a.get("underpowered") else ""))
+    else:
+        assoc = "not performed (" + str(a.get("error_code") or a.get("note") or "insufficient data") + ")"
+    return (
+        f"This report documents a deterministic audit of TCM clinical logic for {c['n_input']} cases, of which "
+        f"{c['n_usable']} entered analysis and {len(c['blocks'])} were blocked by data-governance rules "
+        f"(de-identification and ethics approval are mandatory). "
+        f"Syndrome evidence audit classified cases as full / partial / insufficient match = {n_full} / {n_part} / {n_ins}; "
+        f"mean formula-syndrome terminology match score = {ms_txt}; constitution-syndrome association: {assoc}; "
+        f"the outcome audit covered {run['outcome_audit']['n_measures']} measures using paired tests, with clinical "
+        "significance assessed only against a pre-specified MCID (otherwise reported as not_assessable). "
+        "No syndrome diagnosis, efficacy claim or clinical recommendation is produced; all findings are statistical "
+        "and require expert review. Parameters, term-library versions and the input SHA256 are recorded for reproducibility."
+    )
+
+
 def render_html(run: Dict[str, Any]) -> str:
     m = run["meta"]
     c = run["contract"]
@@ -229,6 +258,13 @@ def render_html(run: Dict[str, Any]) -> str:
              f"MCID（生效值）：{E(_cell(m.get('mcid_used')))}；症状行 {m['symptom_rows']}；疗效行 {m['outcome_rows']}；"
              f"证候库 {E(m['syndrome_lib']['source'])}（{m['syndrome_lib']['n_entries']} 条，待核实 {m['syndrome_lib']['n_unverified']} 条）；"
              f"功用库 {E(m['herb_lib']['source'])}（{m['herb_lib']['n_herbs']} 味）</p>")
+    from ..report_standards import ai_compare_rows, html_table, roundtable_rows
+    L.append("<h2>十、English Summary</h2>")
+    L.append(f"<div class='ok'>{E(_english_summary(run))}</div>")
+    L.append("<h2>十一、圆桌评审（分角色自审）</h2>")
+    L.append(html_table(roundtable_rows("tcm_clinic"), ("角色", "本报告替用户看了什么", "仍需人工判断")))
+    L.append("<h2>十二、与裸 AI 的对比</h2>")
+    L.append(html_table(ai_compare_rows("tcm_clinic"), ("方面", "只用裸 AI 的常见风险", "灵素的做法")))
     L.append("</body></html>")
     return "\n".join(L)
 
@@ -306,6 +342,13 @@ def render_md(run: Dict[str, Any]) -> str:
     out.append(f"- 命令：`{m.get('command') or 'lingshu clinic run --cases <病例表>'}`")
     out.append(f"- 阈值：{json.dumps(m['thresholds'], ensure_ascii=False)}；依据：{m['threshold_basis']}")
     out.append(f"- 证候库 v{m['syndrome_lib']['version']}（{m['syndrome_lib']['source']}）；功用库 v{m['herb_lib']['version']}（{m['herb_lib']['source']}）")
+    from ..report_standards import ai_compare_rows, md_table, roundtable_rows
+    out.append("\n## 十、English Summary\n")
+    out.append(_english_summary(run) + "\n")
+    out.append("## 十一、圆桌评审（分角色自审）\n")
+    out.append(md_table(roundtable_rows("tcm_clinic"), ("角色", "本报告替用户看了什么", "仍需人工判断")) + "\n")
+    out.append("## 十二、与裸 AI 的对比\n")
+    out.append(md_table(ai_compare_rows("tcm_clinic"), ("方面", "只用裸 AI 的常见风险", "灵素的做法")) + "\n")
     return "\n".join(out)
 
 
@@ -374,6 +417,13 @@ def write_docx(run: Dict[str, Any], path: Path) -> bool:
     doc.add_paragraph(f"命令：{run['meta'].get('command') or 'lingshu clinic run --cases <病例表>'}")
     doc.add_paragraph(f"阈值：{json.dumps(run['meta']['thresholds'], ensure_ascii=False)}；"
                       f"证候库 v{run['meta']['syndrome_lib']['version']}；功用库 v{run['meta']['herb_lib']['version']}")
+    from ..report_standards import ai_compare_rows, roundtable_rows
+    doc.add_heading("八、English Summary", level=1)
+    doc.add_paragraph(_english_summary(run))
+    doc.add_heading("九、圆桌评审（分角色自审）", level=1)
+    add_table(["角色", "本报告替用户看了什么", "仍需人工判断"], roundtable_rows("tcm_clinic"))
+    doc.add_heading("十、与裸 AI 的对比", level=1)
+    add_table(["方面", "只用裸 AI 的常见风险", "灵素的做法"], ai_compare_rows("tcm_clinic"))
     doc.save(path)
     return True
 
