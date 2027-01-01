@@ -554,6 +554,22 @@ def _dock_section(d: _Doc, dock_dir: Path, collected: Dict) -> Optional[pd.DataF
         )
         cols = [c for c in ["gene", "compound", "pdb_id", "best_affinity_kcal_mol", "hbond_residues", "hydrophobic_residues", "contact_residues"] if c in ok.columns]
         d.table("分子对接结果（按结合能排序）", ok[cols])
+    rd_csv = csv_path.parent / "redock_validation.csv"
+    if rd_csv.exists():
+        _rd = _read_csv(rd_csv)
+        if _rd is not None and not _rd.empty:
+            _run = _rd[_rd["status"].astype(str).str.lower() != "not_run"] if "status" in _rd.columns else _rd.iloc[0:0]
+            _pass = _run[_run["status"].astype(str).str.lower() == "pass"] if not _run.empty else _run
+            if not _run.empty:
+                d.p(
+                    f"为验证对接流程可靠性，将原共晶配体放回同一盒子重新对接（re-docking）："
+                    f"{len(_run)} 个受体中 {len(_pass)} 个的最优构象与共晶配体 RMSD ≤ 2.0 Å。"
+                    + ("重对接通过的受体，其对接构象具有较高可信度。" if len(_pass) else
+                       "重对接未通过（RMSD > 2.0 Å），提示盒子、质子化或受体准备可能存在问题，对接结果仅作探索性参考。")
+                )
+            else:
+                d.p("局限：当前仅准备了共晶配体重对接输入，尚未实际运行阳性对照验证；对接结果应视为探索性提示。")
+            collected["tables"].append({"src": rd_csv, "prefix": "redock_"})
     fig = csv_path.parent / "affinity_heatmap.png"
     if fig.exists():
         collected["figures"].append({"src": fig, "stem": "affinity_heatmap", "caption": FIGURE_CAPTIONS["affinity_heatmap"], "ext": ".png"})

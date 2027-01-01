@@ -2,6 +2,15 @@
 
 本文件记录灵素每个公开版本的变化。版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## v0.50.0
+
+### 新增：共晶配体重对接（re-docking）阳性对照验证
+- `lingshu np dock` / `study --dock` 准备阶段自动从受体 PDB 提取共晶配体（多拷贝取离盒子中心最近），生成 `redock/<GENE>_native.pdb`、`configs/redock_<GENE>.txt` 并追加到 `run_dock.sh`；`redock/redock_setup.csv` 记录清单。
+- 新增 `lingshu np redock --dir <对接目录>`：解析重对接输出，按元素匹配（匈牙利最优指派、同一受体坐标系不叠合）计算重原子 RMSD，RMSD ≤ 2.0 Å 判 pass；输出 `analysis/redock_validation.csv/.md`；未实际运行时明确写“尚未实际运行重对接，不得声称已完成验证”。
+- `np dock-analyze` 自动附带「六、重对接（阳性对照）验证」章节；`manuscript` 方法学自动写入重对接通过/未通过/未运行的规范表述。
+- 文档：新增 `docs/分子对接与重对接验证.md`（口径、判定、写作边界、学位层次关系）。
+- 测试：新增 `tests/test_v50_redock.py`（4 项），全量 pytest 通过。
+
 ## v0.49.0
 
 ### 新增

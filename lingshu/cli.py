@@ -546,6 +546,19 @@ def cmd_np_dock(args) -> int:
     return 0
 
 
+def cmd_np_redock(args) -> int:
+    from .np.dock_results import validate_redock
+
+    res = validate_redock(args.dir, out_dir=args.out)
+    if args.json:
+        print(json.dumps({k: v for k, v in res.items() if k != "rows"}, ensure_ascii=False, default=str))
+    else:
+        print(res.get("md_body") or "未找到 redock/redock_setup.csv：请先运行 lingshu np dock")
+        if res.get("csv"):
+            print("已输出：" + str(res["csv"]))
+    return 0
+
+
 def cmd_np_dock_analyze(args) -> int:
     from .np.dock_results import analyze_docking
 
@@ -967,6 +980,12 @@ def build_parser() -> argparse.ArgumentParser:
     dk.add_argument("--resume", action="store_true", help="续跑：跳过已有 *_out.pdbqt 的配对")
     dk.add_argument("--jobs", type=int, default=1, help="并行线程数（Python Vina 回退路径；默认 1）")
     dk.set_defaults(func=cmd_np_dock)
+
+    rd = np_sub.add_parser("redock", help="重对接（阳性对照）验证：共晶配体再对接 RMSD ≤ 2.0 Å 才算流程通过")
+    rd.add_argument("--dir", required=True, help="对接目录（含 redock/redock_setup.csv，或它的上级输出目录）")
+    rd.add_argument("--out", default=None, help="输出目录（默认 <对接目录>/analysis）")
+    rd.add_argument("--json", action="store_true")
+    rd.set_defaults(func=cmd_np_redock)
 
     da = np_sub.add_parser("dock-analyze", help="解析对接结果：亲和力汇总 + 残基接触表 + 2D 相互作用图")
     da.add_argument("--dir", required=True, help="对接目录（含 docking_setup.csv，或它的上级输出目录）")

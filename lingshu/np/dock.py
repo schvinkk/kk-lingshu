@@ -60,6 +60,57 @@ def _which(name: str) -> Optional[str]:
     return shutil.which(name)
 
 
+def extract_native_ligand(pdb_text: str, ligand_code: str, out_path: Path,
+                          center: Optional[Sequence[float]] = None) -> int:
+    """从受体 PDB 中提取共晶配体（resName == ligand_code）写成独立 PDB，供重对接（re-docking）验证。
+
+    若存在多拷贝，取距离对接盒子中心（首个原子或重心最近）的那一份。
+    返回写出的重原子行数；找不到返回 0。
+    """
+    code = str(ligand_code or "").strip().upper()
+    if not code:
+        return 0
+    groups: Dict[tuple, List[str]] = {}
+    for line in pdb_text.splitlines():
+        if not line.startswith("HETATM") or len(line) < 54:
+            continue
+        resname = line[17:20].strip().upper()
+        if resname != code:
+            continue
+        alt = line[16].strip()
+        if alt and alt not in ("A", "1", ""):
+            continue
+        key = (line[21].strip(), line[22:27].strip())
+        groups.setdefault(key, []).append(line)
+    if not groups:
+        return 0
+    best_key, best_d = None, None
+    for k, lines in groups.items():
+        xs = []
+        for ln in lines:
+            try:
+                xs.append((float(ln[30:38]), float(ln[38:46]), float(ln[46:54])))
+            except ValueError:
+                continue
+        if not xs:
+            continue
+        if center is not None and len(center) == 3:
+            cx, cy, cz = float(center[0]), float(center[1]), float(center[2])
+            d = min((x - cx) ** 2 + (y - cy) ** 2 + (z - cz) ** 2 for x, y, z in xs)
+        else:
+            d = 0.0
+        if best_d is None or d < best_d:
+            best_key, best_d = k, d
+    if best_key is None:
+        return 0
+    lines = [ln for ln in groups[best_key] if not (len(ln) >= 78 and ln[76:78].strip().upper() == "H")]
+    if not lines:
+        return 0
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    out_path.write_text("\n".join(lines + ["END", ""]), "utf-8")
+    return len(lines)
+
+
 def pubchem_sdf(cid: str, out_path: Path) -> bool:
     """下载 PubChem 3D SDF（record_type=3d）。"""
     if out_path.exists() and out_path.stat().st_size > 0:
@@ -182,6 +233,8 @@ def prep_docking(
                          "set -euo pipefail", 'cd "$(dirname "$0")"', ""]
     vina = _which("vina") or _which("vina_1.2.5_linux_x86_64")
     obabel = _which("obabel")
+    redock_rows: List[Dict] = []
+    (docking / "redock").mkdir(parents=True, exist_ok=True)
     for rec in receptors:
         g = rec["gene"]
         script += [
@@ -189,6 +242,43 @@ def prep_docking(
             # 注意：obabel 的选项要写在输入文件之后，否则 3.x 会报错
             f"obabel receptor_{g}.pdb -O receptor_{g}.pdbqt -xr -p 7.4 2>/dev/null || true",
         ]
+        # 阳性对照重对接（re-docking）：把原共晶配体放回同一个盒子再对接一次，用于验证对接流程可靠性
+        try:
+            native_pdb = docking / "redock" / f"{g}_native.pdb"
+            n_native = extract_native_ligand(
+                rec["receptor"].read_text("utf-8", errors="ignore"),
+                str(rec["ligand_code"]), native_pdb,
+                center=(rec["cx"], rec["cy"], rec["cz"]),
+            )
+            if n_native > 0:
+                rcfg = docking / "configs" / f"redock_{g}.txt"
+                rout = f"configs/redock_{g}_out.pdbqt"
+                rcfg.write_text(
+                    VINA_CONFIG.format(
+                        receptor_q=f"receptor_{g}.pdbqt",
+                        ligand_q=f"ligands/native_{g}.pdbqt",
+                        cx=rec["cx"], cy=rec["cy"], cz=rec["cz"],
+                        sx=rec["sx"], sy=rec["sy"], sz=rec["sz"],
+                        out_q=rout,
+                        exhaustiveness=int(exhaustiveness),
+                        n_poses=int(n_poses),
+                    ),
+                    "utf-8",
+                )
+                script += [
+                    f"obabel redock/{g}_native.pdb -O ligands/native_{g}.pdbqt -h -p 7.4 2>/dev/null || true",
+                    f"vina --config configs/redock_{g}.txt --log configs/redock_{g}_log.txt || true",
+                ]
+                redock_rows.append({
+                    "gene": g, "pdb_id": rec["pdb_id"], "ligand_code": rec["ligand_code"],
+                    "native_pdb": f"redock/{g}_native.pdb",
+                    "native_pdbqt": f"ligands/native_{g}.pdbqt",
+                    "config": f"configs/redock_{g}.txt",
+                    "out_pdbqt": rout, "log": f"configs/redock_{g}_log.txt",
+                    "n_native_heavy_atoms": n_native,
+                })
+        except Exception as exc:  # noqa: BLE001
+            _log(f"  {g}: 重对接准备跳过（{exc}）")
         for lg in ligands:
             cid = lg["cid"]
             cfg = docking / "configs" / f"{g}__{cid}.txt"
@@ -227,6 +317,8 @@ def prep_docking(
 
     summary = pd.DataFrame(rows)
     summary.to_csv(docking / "docking_setup.csv", index=False, encoding="utf-8-sig")
+    if redock_rows:
+        pd.DataFrame(redock_rows).to_csv(docking / "redock" / "redock_setup.csv", index=False, encoding="utf-8-sig")
     _log(f"对接输入已生成：{len(summary)} 对 → {docking}")
 
     executed = 0
@@ -251,6 +343,8 @@ def prep_docking(
         "vina_found": bool(vina),
         "obabel_found": bool(obabel),
         "executed": executed,
+        "redock_pairs": len(redock_rows),
+        "redock_setup": str(docking / "redock" / "redock_setup.csv") if redock_rows else "",
     }
 
 def _dock_pair_python(args: tuple) -> tuple:
