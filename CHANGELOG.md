@@ -2,6 +2,23 @@
 
 本文件记录灵素每个公开版本的变化。版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## v0.60.0
+
+### 圆桌复审后的修复（学术规范 · 文档口径 · 方法学易用性）
+- **报告规范名称纠错**：`clinic` 域原文写「STRIDE（中医复方干预报告条目草案）」有误（STRIDE 是安全威胁建模术语）。改为经核实的
+  **CONSORT–CHM Formulas 2017**（中药复方临床随机对照试验报告规范，Ann Intern Med 2017;167:112-121，doi:10.7326/M16-2977），
+  并按设计补充 **STRICTA 2010**（针刺）、**STARD 2015**、**STROBE**、**CONSORT 2010**。
+- `lingshu/methods.py`：新增**可选字段**（`optional`）机制——未填只进「待补·可选」清单（`gaps_optional`），不混入必填缺口；
+  临床域的试验注册号、药用植物域的分子标记/化学成分方法改为可选。
+- 网络药理学域**未声明做对接**（未加 `--claim-dock`）时，不再把对接字段算作缺口，也不渲染对接占位符，改为如实输出
+  「本研究未进行分子对接验证，未报告任何结合能数值。」/ 对应英文句。
+- 修复待补清单中英重复（此前同一字段会同时出现中文名与英文名两行）。
+- **许可名称口径**：`lingshu/provenance.py` 文档字符串原写「PolyForm Noncommercial 1.0.0」，与实际自拟《灵素 Lingshu 非商业使用许可 1.0》不一致，已改为正确名称。
+- **过时数字清理**：中文反向核查规则数已在 v0.48 扩至 17 类，但 `docs/投稿前总检.md`、`docs/论文反向核查.md`、`lingshu/cli.py` 帮助文本仍写「14 类」、`report_standards.py` 写「16 类」，统一改为 17 类（+ 英文 9 类 E1–E9）。
+- **界面页签数**：`README.md`（12 → 14）、`SKILL.md`（「三个页签」→ 14 个页签说明）、`docs/批量与界面.md`（11 → 14，并加页签总览）。
+- `AGENTS.md`：修正协作流程编号重复（1–8），补充 `lingshu ethnic methods` / `lingshu methods` 两条必读规则与命令示例，模块清单与目录约定加入 `methods.py`、`ethnic_medicine/methods.py`；`README.md` 模块表补两篇新文档链接。
+- 新增 `tests/test_v60_audit_fixes.py`（10 项回归）。
+
 ## v0.59.0
 
 ### 中医药主流研究类型的投稿级方法学与报告规范章节

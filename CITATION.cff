@@ -20,7 +20,7 @@ abstract: >
 type: software
 license: other
 license-url: https://github.com/schvinkk/kk-lingshu/blob/main/LICENSE
-version: "0.59.0"
+version: "0.60.0"
 date-released: "2026-12-31"
 url: "https://github.com/schvinkk/kk-lingshu"
 repository-code: "https://github.com/schvinkk/kk-lingshu"

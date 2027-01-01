@@ -1461,7 +1461,7 @@ def build_parser() -> argparse.ArgumentParser:
     ck.add_argument("--paper", default=None, help="待投稿草稿文件（.docx/.md/.txt），配合 --np 使用")
     ck.add_argument("--refs", dest="refs_dir", default=None, help="参考文献核验结果目录（默认取素材包内的 refs/）")
     ck.add_argument("--papercheck", dest="papercheck", action="store_true", default=None,
-                    help="做论文反向核查：把中文 14 类 + 英文 9 类内部一致性规则纳入总检清单（提供 --paper 时默认自动开启）")
+                    help="做论文反向核查：把中文 17 类 + 英文 9 类内部一致性规则纳入总检清单（提供 --paper 时默认自动开启）")
     ck.add_argument("--no-papercheck", dest="papercheck", action="store_false",
                     help="即使提供了 --paper 草稿，也不做论文反向核查")
     ck.add_argument("--out", default=None, help="终检输出目录（默认 <素材包>/终检）")
@@ -1616,13 +1616,16 @@ def cmd_methods(args) -> int:
     paths = M.save(out, args.out or "methods_out")
     if args.json:
         import json as _json
-        print(_json.dumps({"ok": out.ok, "domain": out.domain, "gaps": out.gaps, "blocks": out.blocks,
+        print(_json.dumps({"ok": out.ok, "domain": out.domain, "gaps": out.gaps,
+                           "gaps_optional": out.gaps_optional, "blocks": out.blocks,
                            "files": paths}, ensure_ascii=False, indent=2))
     else:
         d = M.DOMAINS[out.domain]
-        print(f"[methods] {d.cn}（{d.en}）｜语言 {args.lang}｜必填未填 {len(out.gaps)} 项，阻断 {len(out.blocks)} 项")
+        print(f"[methods] {d.cn}（{d.en}）｜语言 {args.lang}｜必填未填 {len(out.gaps)} 项，可选未填 {len(out.gaps_optional)} 项，阻断 {len(out.blocks)} 项")
         for g in out.gaps:
             print(f"  [待填] {g}")
+        for g in out.gaps_optional:
+            print(f"  [待填·可选] {g}")
         for b in out.blocks:
             print(f"  [阻断] {b}")
         print(f"[methods] 输出：{paths['md']}")

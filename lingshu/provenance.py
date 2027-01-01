@@ -5,7 +5,7 @@
 2. 不可见零宽水印：把 `LINGSHU|schvinkk|kk-lingshu|vX|NONCOMMERCIAL` 用 U+200B/U+200C 编码嵌入文本末尾；
 3. 文件元数据：DOCX core properties（author/keywords/comments）、HTML meta/comment。
 
-授权立场：灵素 Lingshu 采用非商业使用许可（PolyForm Noncommercial 1.0.0）——
+授权立场：灵素 Lingshu 采用自拟《灵素 Lingshu 非商业使用许可 1.0》（Lingshu Non-Commercial License 1.0，全文见仓库 LICENSE）——
 个人学习、教学、科研、公益与免费帮他人审核/修改均可；**禁止任何形式的收费、转售、付费代写/代做**。
 本模块只做来源标识与校验，不限制合法非商业使用。
 """
