@@ -2,6 +2,22 @@
 
 本文件记录灵素每个公开版本的变化。版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## v0.61.0
+
+### 修复：`lingshu ui` 内联脚本语法错误，导致 14 个页签与所有按钮全部失效（用户反馈，v0.36.0 起潜伏）
+- **根因**：v0.36.0 新增 ⑫ 文化资源保护页签时，`lingshu/ui.py` 的内联 `<script>` 中把 `async function runCheckup(){` 函数头弄丢，
+  并在 `runOa()` 之后混入两行本属于 `showTab()` 的 `tabOA` / `tabHERITAGE` 切换代码（引用未定义的 `which`）。
+  孤立的函数体里有顶层 `await`，整段脚本解析失败（`SyntaxError: await is only valid in async functions and the top level bodies of modules`）
+  被浏览器整体丢弃，`showTab()` 从未被定义 → ①–⑭ 全部页签点不动、所有按钮无响应；命令行 `lingshu np/rx/...` 不受影响。
+- **修复**：补回 `async function runCheckup(){`，删除两行错位代码；补写缺失的 `readHeritageFile()` 与 `runHeritage()`
+  （`POST /api/heritage`，展示等级、KPI、报告 / Word / Excel / CSV 下载与免责声明）。
+- **新增测试防线** `tests/test_v61_ui_script_syntax.py`（5 项）：
+  - 有 node 时用 `node --check` 对内联 `<script>` 做真实语法解析（无 node 时 skip，其余静态检查仍生效）；
+  - 校验 HTML 中每个 `onclick` / `onchange` 调用的函数都在脚本里有定义；
+  - 校验脚本引用的每个 `getElementById` id 都存在于 HTML；
+  - 校验 `showTab()` 的页签 ↔ 面板映射与 on 状态切换齐全；
+  - 校验脚本里 `postJSON('/api/...')` 用到的每个接口后端都有路由。
+
 ## v0.60.0
 
 ### 圆桌复审后的修复（学术规范 · 文档口径 · 方法学易用性）
