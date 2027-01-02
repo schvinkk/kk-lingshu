@@ -94,3 +94,24 @@ def test_record_validation_reports_missing_fields_without_fabrication():
     incomplete.loc[0, "source_database"] = ""
     issues = validate_evidence_records(incomplete)
     assert any(i["code"] == "EVIDENCE_FIELD_MISSING" and "source_database" in i["message"] for i in issues)
+
+
+def test_validation_reports_missing_schema_columns_without_crashing():
+    issues = validate_evidence_records(pd.DataFrame([{"compound_id": "C001"}]))
+    assert any(i["code"] == "EVIDENCE_SCHEMA_COLUMNS_MISSING" for i in issues)
+    assert any(i["code"] == "EVIDENCE_FIELD_MISSING" for i in issues)
+
+
+def test_validation_reports_blank_and_duplicate_record_ids():
+    records = pd.DataFrame([
+        {"evidence_record_id": "LER-1", "compound_id": "C001", "gene_symbol": "TP53",
+         "source_database": "ChEMBL", "evidence_grade": "L1_实验实测"},
+        {"evidence_record_id": "LER-1", "compound_id": "C002", "gene_symbol": "IL6",
+         "source_database": "ChEMBL", "evidence_grade": "L1_实验实测"},
+        {"evidence_record_id": "", "compound_id": "C003", "gene_symbol": "TNF",
+         "source_database": "ChEMBL", "evidence_grade": "L1_实验实测"},
+    ])
+    issues = validate_evidence_records(records)
+    codes = {i["code"] for i in issues}
+    assert "DUPLICATE_EVIDENCE_RECORD_ID" in codes
+    assert "EVIDENCE_RECORD_ID_MISSING" in codes
