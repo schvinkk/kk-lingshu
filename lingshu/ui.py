@@ -936,8 +936,35 @@ async function runOa(){
   }catch(e){ document.getElementById('resultErr').textContent = String(e); st.textContent=''; }
   btn.disabled = false;
 }
-  document.getElementById('tabOA').classList.toggle('on', which === 'oa');
-  document.getElementById('tabHERITAGE').classList.toggle('on', which === 'heritage');
+const htState = {file: null};
+function readHeritageFile(input){
+  const f = input.files && input.files[0]; if(!f){ htState.file = null; return; }
+  const r = new FileReader(); r.onload = () => { htState.file = {b64: String(r.result), name: f.name}; }; r.readAsDataURL(f);
+}
+async function runHeritage(){
+  const btn = document.getElementById('btnHeritage'), st = document.getElementById('htState');
+  if(!htState.file){ st.textContent = '请先选择文化资源登记表（.xlsx/.xls/.csv/.json）'; return; }
+  btn.disabled = true; st.innerHTML = '<span class="spin"></span>正在审计文化资源登记表…';
+  document.getElementById('resultErr').textContent = '';
+  document.getElementById('resultCard').style.display = '';
+  try{
+    const res = await postJSON('/api/heritage', {file_base64: htState.file.b64, filename: htState.file.name});
+    if(!res.ok){ document.getElementById('resultErr').textContent = res.error || '审计失败'; btn.disabled=false; st.textContent=''; return; }
+    document.getElementById('resultTitle').textContent = '文化资源保护审计 · 等级 ' + (res.grade || '');
+    kpi(document.getElementById('kpis'), res.kpis || []);
+    document.getElementById('reportFrame').src = res.report_url;
+    document.getElementById('reportFrame').style.display = '';
+    let links = `<a href="${res.report_url}" target="_blank"><button class="ghost">新窗口打开报告</button></a>`;
+    if(res.docx_url) links += ` <a href="${res.docx_url}" target="_blank"><button class="ghost">下载 Word 报告</button></a>`;
+    if(res.xlsx_url) links += ` <a href="${res.xlsx_url}" target="_blank"><button class="ghost">下载结果 Excel</button></a>`;
+    if(res.csv_url) links += ` <a href="${res.csv_url}" target="_blank"><button class="ghost">下载明细 CSV</button></a>`;
+    links += `<div class="sub" style="margin-top:10px">${esc(res.disclaimer || '')}</div>`;
+    document.getElementById('resultLinks').innerHTML = links;
+    st.textContent = '完成 ✓';
+  }catch(e){ document.getElementById('resultErr').textContent = String(e); st.textContent=''; }
+  btn.disabled = false;
+}
+async function runCheckup(){
   const btn = document.getElementById('btnCheckup'), st = document.getElementById('ckState');
   const manu = document.getElementById('ckManu').value.trim();
   if(!manu){ st.textContent = '请填写论文素材包目录'; return; }
