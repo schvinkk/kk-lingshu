@@ -1,3 +1,5 @@
+include LICENSE
+include THIRD_PARTY_NOTICES.md
 include 学习与教学指南.md
 include AI协作指南.md
 include SKILL.md

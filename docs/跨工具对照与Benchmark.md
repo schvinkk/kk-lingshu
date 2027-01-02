@@ -51,7 +51,7 @@ lingshu --json np benchmark --run ./out --ref "A=./a.csv" --out ./bench
 | `benchmark_summary.csv` | 每个参考平台一行：`n_ours, n_ref, n_intersection, n_only_ours, n_only_ref, jaccard, overlap_coefficient, precision, recall, f1` |
 | `benchmark_report.md` | 中文报告：汇总表、差异清单文件索引、结果解读提醒 |
 | `交集_<平台>.txt` / `仅灵素_<平台>.txt` / `仅参考_<平台>.txt` | 差异基因/成分清单（每行一个） |
-| `benchmark_manifest.json` | 工具版本、运行目录、参考文件名与路径、汇总结果（可复现） |
+| `benchmark_manifest.json` | schema 1.1：我方输入表 / 每份参考文件 SHA-256、文件大小、规范化条目数、源研究运行参数/数据源摘要、参考集角色与指标解释边界 |
 
 指标定义（集合 \(O\) 为灵素、\(R\) 为参考集）：
 
@@ -66,7 +66,21 @@ lingshu --json np benchmark --run ./out --ref "A=./a.csv" --out ./bench
 F_1=\frac{2PR}{P+R}
 \]
 
-**注意**：只有把参考集当作「金标准」时 precision/recall/F1 才有意义；多数情况下两个平台互不隶属，Jaccard 与重叠系数、差异清单更有解释价值。
+**注意**：默认参考集只是对照集合，不自动视为金标准。Precision/Recall/F1 默认是集合一致性描述；只有参考集经独立专家、实验或公认标准验证并被明确指定为金标准时，才可解释为预测性能指标。多数平台互不隶属，Jaccard、重叠系数和差异清单通常更适合描述平台输出差异。
+
+## 3.1 输入溯源与 Benchmark manifest（v0.60.1）
+
+每次运行还会生成机器可读的 `benchmark_manifest.json`（schema 1.1），用于锁定本次比较实际使用的输入，而不是只保留一张相似度表：
+
+| 字段 | 记录内容 |
+| --- | --- |
+| `ours_input` | 灵素结果表路径、SHA-256、规范化去重后的集合大小 |
+| `source_run` | 原始 `run_manifest.json` 的 SHA-256、工具/版本、运行时间、参数、数据源和计数；缺少原始 manifest 时明确记录不可用 |
+| `reference_inputs` | 每份参考文件的路径、SHA-256、字节大小、规范化后条目数及所选列口径 |
+| `reference_role` | 默认固定为 `comparison_set_not_gold_standard` |
+| `metric_interpretation` | 说明 Precision / Recall / F1 默认只是集合一致性描述 |
+
+**重要解释边界：** 两个平台的结果集合重叠，不等于其中一个平台的预测准确率。只有参考集合由独立实验、专家共识或其他公认标准验证，并明确适合作为金标准时，Precision / Recall / F1 才能解释为预测性能指标。否则主要报告 Jaccard、重叠系数及具体差异清单。
 
 ## 4. 怎么和 TCMNPAS / HerbiV / BATMAN-TCM 2.0 对照
 

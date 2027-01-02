@@ -2,6 +2,21 @@
 
 本文件记录灵素每个公开版本的变化。版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## 开发中（v0.60.1）
+
+### 工程稳定性、证据来源与科研归属
+- 新增逐条科研证据记录模型 `lingshu/evidence_records.py`：独立保存来源记录 ID、文献记录、assay、实验终点、测量值/单位、物种、来源版本与稳定 `LER-...` ID；NP 运行导出 `evidence_records.csv`、汇总/质量问题表，并将摘要写入 `run_manifest.json`。图计算仍按成分—靶点关系去重，原始测量记录不再丢失。
+- ChEMBL 同一靶点的不同 activity / assay / 文献记录全部保留；原始证据数与去重网络关系数分开统计。
+- Benchmark manifest 升级为 schema 1.1：记录我方输入表和每份参考文件的 SHA-256、字节大小、规范化条目数、源研究运行参数/数据源上下文；明确默认参考集不是金标准，Precision / Recall / F1 默认只表示集合一致性。
+- 修复测试目录缺少显式包标识导致的 `ModuleNotFoundError: No module named 'tests'`；新增离线 ChEMBL 来源字段回归测试。
+- 采用 PEP 639 SPDX 许可元数据格式，并在 wheel / sdist 中声明包含 `LICENSE` 与 `THIRD_PARTY_NOTICES.md`；更新源分发文件清单。
+- DOCX 来源标识不再覆盖研究者的 `core_properties.author`，软件生成信息改写入 `last_modified_by`、comments 和 keywords。
+- 网络药理学证据 L1 分级要求明确的 pChEMBL / IC50 / Ki / Kd / 实验字段；单独出现数据库名称不再视为实验实测。
+- ChEMBL 适配器保留 activity、assay、document、测量类型、数值、单位及质量标记等可用来源字段。
+- 补充安全模型说明，明确公开源码中 v1 HMAC 材料可复算的限制；从公开文档移除作者设备的本地私有生成器路径，并记录 Ed25519 v2 迁移方向。
+- CI 增加 Python 3.13 测试环境；当前分支变更仍需等待 GitHub Actions 验证，不代表已通过。
+
+
 ## v0.60.0
 
 ### 圆桌复审后的修复（学术规范 · 文档口径 · 方法学易用性）

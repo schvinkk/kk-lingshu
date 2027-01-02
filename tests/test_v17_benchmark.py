@@ -66,6 +66,17 @@ def test_run_benchmark_multiple_refs(tmp_path: Path):
     res = bm.run_benchmark(run, [f"平台A={r1}", f"平台B={r2}"], out, kind="shared_targets")
     assert Path(res["summary_path"]).exists() and Path(res["report_path"]).exists()
     assert Path(res["manifest_path"]).exists()
+    manifest = json.loads(Path(res["manifest_path"]).read_text("utf-8"))
+    import hashlib
+    assert manifest["schema_version"] == "1.1"
+    assert manifest["reference_role"] == "comparison_set_not_gold_standard"
+    assert manifest["ours_input"]["sha256"] == hashlib.sha256(
+        (run / "tables" / "shared_targets.csv").read_bytes()
+    ).hexdigest()
+    assert manifest["reference_inputs"][0]["sha256"] == hashlib.sha256(r1.read_bytes()).hexdigest()
+    assert manifest["reference_inputs"][0]["n_values_after_normalization"] == 3
+    assert manifest["reference_inputs"][0]["selected_column"] == "gene"
+    assert manifest["metric_interpretation"].startswith("Precision/recall/F1")
     s = pd.read_csv(res["summary_path"])
     assert list(s["reference"]) == ["平台A", "平台B"]
     a = s.iloc[0]

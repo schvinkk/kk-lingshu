@@ -83,6 +83,8 @@ def write_manifest(ctx: dict, out_dir: str | Path) -> Path:
         "counts": ctx.get("counts", {}),
         "review_compare": ctx.get("review_compare") or {},
         "evidence_summary": ctx.get("evidence_summary") or [],
+        "evidence_records_summary": ctx.get("evidence_records_summary") or [],
+        "evidence_records_issues": ctx.get("evidence_records_issues") or [],
         "command": ctx.get("command", ""),
         "outputs": sorted(str(p.relative_to(out)) for p in out.rglob("*") if p.is_file()),
         "output_sha256": _sha256_map(out),

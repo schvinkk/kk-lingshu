@@ -55,10 +55,10 @@ def test_cli_no_papercheck_flag(tmp_path, capsys):
 
 def test_heritage_lib_json_and_text():
     r = subprocess.run([sys.executable, "-m", "lingshu.cli", "heritage", "lib", "--json"],
-                       cwd=str(ROOT), capture_output=True, text=True, env={"PYTHONPATH": str(ROOT), "PATH": "/usr/bin:/bin"})
+                       cwd=str(ROOT), capture_output=True, text=True, env={"PYTHONPATH": str(ROOT), "PATH": "/usr/bin:/bin", "LINGSHU_TEST_MODE": "1"})
     d = json.loads(r.stdout)
     assert len(d["systems"]) == 15 and "国家级" in d["levels"] and any("名古屋" in x for x in d["legal_refs"])
     assert "category_hint" in d and "授权使用" in d["authorization"] and "濒危" in d["inheritance"]
     r2 = subprocess.run([sys.executable, "-m", "lingshu.cli", "heritage", "lib"],
-                        cwd=str(ROOT), capture_output=True, text=True, env={"PYTHONPATH": str(ROOT), "PATH": "/usr/bin:/bin"})
+                        cwd=str(ROOT), capture_output=True, text=True, env={"PYTHONPATH": str(ROOT), "PATH": "/usr/bin:/bin", "LINGSHU_TEST_MODE": "1"})
     assert "15 个" in r2.stdout and "不构成法律意见" in r2.stdout

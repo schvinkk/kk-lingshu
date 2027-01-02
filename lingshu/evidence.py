@@ -35,7 +35,12 @@ LEVEL_CN = {
 
 LEVEL_SHORT = {LEVEL_L1: "实验实测", LEVEL_L2: "数据库关联", LEVEL_L3: "计算预测", LEVEL_L4: "未标注"}
 
-_RE_L1 = re.compile(r"pchembl|chembl|ic50|ec50|\bki\b|\bkd\b|bioassay|bindingdb|experimental|in\s*vitro", re.I)
+_MEASURED_VALUE = r"[-+]?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?"
+_RE_L1 = re.compile(
+    rf"\bpchembl(?:_value)?\s*[=:]\s*{_MEASURED_VALUE}"
+    rf"|\b(?:ic50|ec50|ki|kd)\s*(?:\([^)]*\)\s*)?(?:[=:<>≤≥]\s*)?{_MEASURED_VALUE}",
+    re.I,
+)
 _RE_L3 = re.compile(r"predict|swisstarget|\bstp\b|stitch|similarity|targetnet|\bsea\b|qtb|computed|in\s*silico", re.I)
 _RE_L2 = re.compile(r"symmap|tcmsp|\bherb\b|etcm|batman|tcmbank|tcmid|databank|association|curated|literature", re.I)
 
@@ -44,11 +49,14 @@ def classify_pair(source: object, evidence: object = "") -> str:
     """按 source/evidence 文本判定单条成分-靶点关系的证据等级。
 
     判定顺序（先强后弱）：实验实测（L1）> 计算预测（L3）> 数据库关联（L2）> 未标注（L4）。
-    注意：若一条记录同时写着 ChEMBL 与数据库名，按更直接的实测证据归 L1；若同时写着
-    SymMap 与 "predicted"，归 L3（提示该数据库条目本身是预测来源）。
+    注意：数据库名称、assay 类型描述（如 bioassay / in vitro）本身不等于测量结果。
+    L1 必须在 evidence 字段中出现带数值的 pChEMBL、IC50、EC50、Ki 或 Kd 测量值；
+    若同时写着 SymMap 与 "predicted"，归 L3。
     """
-    text = f"{source or ''} {evidence or ''}"
-    if _RE_L1.search(text):
+    # L1 只能由记录自身的实验/测量字段触发；source 数据库名称不能抬高证据等级。
+    evidence_text = str(evidence or "")
+    text = f"{source or ''} {evidence_text}"
+    if _RE_L1.search(evidence_text):
         return LEVEL_L1
     if _RE_L3.search(text):
         return LEVEL_L3

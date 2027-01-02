@@ -1,14 +1,15 @@
 [build-system]
-requires = ["setuptools>=68", "wheel"]
+requires = ["setuptools>=77.0.0", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "lingshu"
 version = "0.60.0"
-description = "灵素 Lingshu — 开源中药科研引擎：网络药理学、处方分析、药用植物、中医诊疗逻辑审计、原创性自检、民族医药、参考文献核验（可复现 / 可审计 / 无 AI 编造）"
+description = "灵素 Lingshu — 公开源码、非商业使用许可的中药科研引擎：网络药理学、处方分析、药用植物、中医诊疗逻辑审计、原创性自检、民族医药、参考文献核验（可复现 / 可审计 / 无 AI 编造）"
 readme = "README.md"
 requires-python = ">=3.9"
-license = { text = "LicenseRef-Lingshu-NonCommercial-1.0" }
+license = "LicenseRef-Lingshu-NonCommercial-1.0"
+license-files = ["LICENSE", "THIRD_PARTY_NOTICES.md"]
 authors = [{ name = "Schvinkk · ZFluentK" }]
 keywords = [
     "traditional chinese medicine",

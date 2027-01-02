@@ -9,6 +9,13 @@ from lingshu import report
 
 def test_classify_pair_levels():
     assert ev.classify_pair("ChEMBL", "pChEMBL=6.92") == ev.LEVEL_L1
+    # 数据库名称本身不能证明某条关系具有实验测量依据。
+    assert ev.classify_pair("ChEMBL", "record imported from ChEMBL") == ev.LEVEL_L4
+    assert ev.classify_pair("BindingDB", "") == ev.LEVEL_L4
+    assert ev.classify_pair("PubChem BioAssay", "") == ev.LEVEL_L4  # 来源名称不是单条实验数据
+    assert ev.classify_pair("Unknown", "in vitro bioassay performed") == ev.LEVEL_L4
+    assert ev.classify_pair("Unknown", "experimental measurement, IC50 (nM)=2.3") == ev.LEVEL_L1
+    assert ev.classify_pair("Unknown", "pChEMBL=6.92") == ev.LEVEL_L1
     assert ev.classify_pair("PubChem", "IC50=2.3 uM") == ev.LEVEL_L1
     assert ev.classify_pair("SymMap v2.0", "SymMap ingredient-target association (score=4.3)") == ev.LEVEL_L2
     assert ev.classify_pair("TCMSP", "TCMSP herb-target association") == ev.LEVEL_L2
@@ -86,9 +93,13 @@ def test_write_manifest_records_evidence_summary(tmp_path):
     import json
     from lingshu import report
 
-    ctx = {"params": {}, "counts": {}, "command": "lingshu np run",
-           "evidence_summary": [{"evidence_level": "L1_实验实测", "n_pairs": 3, "pct_pairs": 1.0}]}
+    ctx = {"params": {}, "counts": {"n_evidence_records": 2}, "command": "lingshu np run",
+           "evidence_summary": [{"evidence_level": "L1_实验实测", "n_pairs": 3, "pct_pairs": 1.0}],
+           "evidence_records_summary": [{"evidence_grade": "L1_实验实测", "n_records": 2}],
+           "evidence_records_issues": []}
     p = report.write_manifest(ctx, tmp_path)
     m = json.loads(p.read_text("utf-8"))
     assert m["evidence_summary"][0]["evidence_level"] == "L1_实验实测"
     assert m["evidence_summary"][0]["n_pairs"] == 3
+    assert m["evidence_records_summary"][0]["evidence_grade"] == "L1_实验实测"
+    assert m["evidence_records_summary"][0]["n_records"] == 2

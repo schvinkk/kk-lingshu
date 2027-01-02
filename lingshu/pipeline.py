@@ -191,7 +191,22 @@ def run_np(opt: NPOptions) -> Dict:
     if ct.empty:
         raise SystemExit("活性成分没有靶点记录，请检查数据包。")
     target_genes = sorted(ct["gene"].unique())
-    # v0.16 证据分级：为每条成分-靶点关系标注证据等级（L1 实验实测 / L2 数据库关联 / L3 计算预测 / L4 未标注）
+
+    # v0.60.1：逐条保留原始来源记录。图分析仍使用去重后的成分-靶点关系，
+    # 但 assay / activity / document 等多条来源证据不再被合并丢弃。
+    from . import evidence_records as evr
+
+    _active_ids = set(comps["compound_id"].astype(str))
+    _evidence_input = ct_all[ct_all["compound_id"].astype(str).isin(_active_ids)].copy()
+    evidence_records = evr.build_evidence_records(
+        _evidence_input,
+        retrieved_at=str(data.meta.get("retrieved_at") or ""),
+        data_version=str(data.meta.get("data_version") or data.meta.get("source_version") or data.meta.get("version") or ""),
+    )
+    evidence_records_summary = evr.summarize_evidence_records(evidence_records)
+    evidence_records_issues = pd.DataFrame(evr.validate_evidence_records(evidence_records))
+
+    # v0.16 证据分级：为去重后的每条成分-靶点关系标注证据等级（L1 实验实测 / L2 数据库关联 / L3 计算预测 / L4 未标注）
     from . import evidence as ev
 
     ct = ev.annotate_targets(ct)
@@ -449,6 +464,9 @@ def run_np(opt: NPOptions) -> Dict:
         .reset_index()
         .sort_values("n_compounds", ascending=False),
         "evidence_summary": ev_summary,
+        "evidence_records": evidence_records,
+        "evidence_records_summary": evidence_records_summary,
+        "evidence_records_issues": evidence_records_issues,
         "ppi_edges": edges,
         "ppi_nodes": topo,
         "hub_genes": hubs,
@@ -643,9 +661,12 @@ def run_np(opt: NPOptions) -> Dict:
             "n_ctp_nodes": len(ctp_nodes),
             "n_ctp_edges": len(ctp_edges),
             "background_size": bg_size,
+            "n_evidence_records": int(len(evidence_records)),
             "evidence_by_level": _ev_counts,
         },
         "evidence_summary": ev_summary.to_dict("records") if len(ev_summary) else [],
+        "evidence_records_summary": evidence_records_summary.to_dict("records") if len(evidence_records_summary) else [],
+        "evidence_records_issues": evidence_records_issues.to_dict("records") if len(evidence_records_issues) else [],
         "evidence_note": ev.note_zh(ev_summary),
         "evidence_note_en": ev.note_en(ev_summary),
     }
