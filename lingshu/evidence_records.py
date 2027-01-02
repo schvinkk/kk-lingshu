@@ -216,18 +216,33 @@ def validate_evidence_records(records: Optional[pd.DataFrame]) -> List[Dict[str,
                  "message": "没有可检查的逐条证据记录。"}]
 
     issues: List[Dict[str, str]] = []
-    if records["evidence_record_id"].astype(str).duplicated().any():
-        issues.append({"code": "DUPLICATE_EVIDENCE_RECORD_ID", "severity": "error",
-                       "message": "证据记录 ID 重复。"})
+    required_columns = ("evidence_record_id", "compound_id", "gene_symbol", "source_database", "evidence_grade")
+    missing_columns = [column for column in required_columns if column not in records.columns]
+    if missing_columns:
+        issues.append({
+            "code": "EVIDENCE_SCHEMA_COLUMNS_MISSING",
+            "severity": "error",
+            "message": "缺少必需字段列：" + ", ".join(missing_columns),
+        })
+    if "evidence_record_id" in records.columns:
+        ids = records["evidence_record_id"].fillna("").astype(str).str.strip()
+        if ids.eq("").any():
+            issues.append({"code": "EVIDENCE_RECORD_ID_MISSING", "severity": "error",
+                           "message": f"证据记录 ID 缺失 {int(ids.eq('').sum())} 条。"})
+        if ids[ids.ne("")].duplicated().any():
+            issues.append({"code": "DUPLICATE_EVIDENCE_RECORD_ID", "severity": "error",
+                           "message": "证据记录 ID 重复。"})
     for column in ("compound_id", "gene_symbol", "source_database", "evidence_grade"):
         if column in records.columns:
             missing = int(records[column].fillna("").astype(str).str.strip().eq("").sum())
             if missing:
                 issues.append({"code": "EVIDENCE_FIELD_MISSING", "severity": "warning",
                                "message": f"{column} 缺失 {missing} 条记录。"})
-    invalid = sorted(set(records["evidence_grade"].dropna().astype(str)) - {
-        LEVEL_L1, LEVEL_L2, LEVEL_L3, LEVEL_L4
-    })
+    invalid = []
+    if "evidence_grade" in records.columns:
+        invalid = sorted(set(records["evidence_grade"].dropna().astype(str)) - {
+            LEVEL_L1, LEVEL_L2, LEVEL_L3, LEVEL_L4
+        })
     if invalid:
         issues.append({"code": "EVIDENCE_GRADE_INVALID", "severity": "error",
                        "message": "存在未知证据等级：" + ", ".join(invalid)})
