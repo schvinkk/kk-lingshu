@@ -134,3 +134,28 @@ def test_compound_target_pairs_propagates_evidence_provenance(monkeypatch):
     assert row["standard_value"] == "100"
     assert row["standard_units"] == "nM"
     assert row["evidence"] == "pChEMBL=6.90 IC50"
+    assert row["pchembl_value"] == 6.9
+    assert result["pchembl_value"].tolist() == [6.9, 6.2]
+
+
+def test_compound_target_limit_applies_to_distinct_targets(monkeypatch):
+    compounds = pd.DataFrame([{"compound_id": "C001", "name": "Example", "smiles": "CCO"}])
+    activity = pd.DataFrame([
+        {"activity_id": 101, "target_chembl_id": "T1", "pchembl_value": 9.0,
+         "standard_type": "IC50", "assay_chembl_id": "A1"},
+        {"activity_id": 102, "target_chembl_id": "T1", "pchembl_value": 8.0,
+         "standard_type": "Ki", "assay_chembl_id": "A2"},
+        {"activity_id": 103, "target_chembl_id": "T2", "pchembl_value": 7.0,
+         "standard_type": "IC50", "assay_chembl_id": "A3"},
+        {"activity_id": 104, "target_chembl_id": "T3", "pchembl_value": 6.0,
+         "standard_type": "IC50", "assay_chembl_id": "A4"},
+    ])
+    monkeypatch.setattr(chembl, "molecule_by_smiles", lambda smiles: {"chembl_id": "M1"})
+    monkeypatch.setattr(chembl, "molecule_targets", lambda *args, **kwargs: activity.copy())
+    monkeypatch.setattr(chembl, "target_genes", lambda target_id: [target_id])
+
+    result = chembl.compound_target_pairs(compounds, max_targets_per_compound=2)
+
+    assert result["chembl_activity_id"].tolist() == [101, 102, 103]
+    assert set(result["chembl_target"]) == {"T1", "T2"}
+    assert result["pchembl_value"].tolist() == [9.0, 8.0, 7.0]
