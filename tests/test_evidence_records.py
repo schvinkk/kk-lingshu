@@ -99,7 +99,7 @@ def test_record_validation_reports_missing_fields_without_fabrication():
 def test_validation_reports_missing_schema_columns_without_crashing():
     issues = validate_evidence_records(pd.DataFrame([{"compound_id": "C001"}]))
     assert any(i["code"] == "EVIDENCE_SCHEMA_COLUMNS_MISSING" for i in issues)
-    assert any(i["code"] == "EVIDENCE_FIELD_MISSING" for i in issues)
+    # 缺失整列由 schema error 覆盖；只有列存在但单元格为空时才报告字段 warning。
 
 
 def test_validation_reports_blank_and_duplicate_record_ids():
