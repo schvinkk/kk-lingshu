@@ -57,11 +57,15 @@ def test_tamper_detection_and_docx_stamp(tmp_path):
         from docx import Document
         from lingshu.provenance import stamp_file
         dp = tmp_path / "d.docx"
-        doc = Document(); doc.add_heading("报告", 1); doc.add_paragraph("正文"); doc.save(str(dp))
+        doc = Document(); doc.add_heading("报告", 1); doc.add_paragraph("正文")
+        doc.core_properties.author = "研究者甲"
+        doc.save(str(dp))
         stamp_file(dp)
         doc2 = Document(str(dp))
-        assert doc2.core_properties.author == "Schvinkk / ZFluentK"
+        assert doc2.core_properties.author == "研究者甲"  # 软件标识不得覆盖实际研究者署名
         assert "LS-SCHVINKK" in (doc2.core_properties.keywords or "")
+        assert "Lingshu v" in (doc2.core_properties.comments or "")
+        assert len(doc2.core_properties.comments or "") <= 255
         assert any("Schvinkk · ZFluentK" in x.text for x in doc2.paragraphs)
         r4 = detect_provenance(dp)
         assert r4["found"] and "正版" in r4["verdict"]

@@ -91,3 +91,14 @@ def test_gate_message_and_report_mention_author():
     assert "兑换码" in msg and "Schvinkk · ZFluentK" in msg and "非商业" in msg and "lingshu activate --code" in msg
     assert "schvinkk@qq.com" in msg and "github.com/schvinkk" in msg and "【如何获取兑换码】" in msg
     assert "activate" in lic.ALLOWED_WITHOUT_CODE and "status" in lic.ALLOWED_WITHOUT_CODE
+
+def test_public_docs_disclose_legacy_hmac_limit_without_private_paths():
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1]
+    activation = (root / "docs" / "兑换码与激活.md").read_text("utf-8")
+    security = (root / "SECURITY.md").read_text("utf-8")
+    assert "伪造 v1 兑换码" in activation
+    assert "Ed25519" in activation
+    assert "/home/user/Doubao/" not in activation
+    assert "不能证明签发者身份" in security

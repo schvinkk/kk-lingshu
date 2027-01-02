@@ -12,10 +12,11 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 from datetime import datetime
 from pathlib import Path
-from typing import Dict, Iterable, List, Optional, Sequence, Tuple
+from typing import Dict, Iterable, List, Optional, Sequence, Tuple, Union
 
 import pandas as pd
 
@@ -63,8 +64,14 @@ def _pick_col(df: pd.DataFrame, candidates: Sequence[str]) -> Optional[str]:
     return None
 
 
-def extract_values(path: str | Path, kind: str = "shared_targets", explicit_col: Optional[str] = None) -> List[str]:
-    """从参考文件抽出比较值列表（基因符号或成分名），去空、去重、大写（基因）。"""
+def extract_values(
+    path: str | Path,
+    kind: str = "shared_targets",
+    explicit_col: Optional[str] = None,
+    *,
+    return_column: bool = False,
+) -> Union[List[str], Tuple[List[str], str]]:
+    """从参考文件抽出比较值列表；可选返回实际选中的列名用于溯源。"""
     p = Path(path)
     if not p.exists():
         raise FileNotFoundError(f"找不到参考文件：{p}")
@@ -75,13 +82,16 @@ def extract_values(path: str | Path, kind: str = "shared_targets", explicit_col:
         col = df.columns[0] if len(df.columns) else None
     if col is None:
         raise ValueError(f"参考文件没有可识别的列：{p}")
+    if col not in df.columns:
+        raise ValueError(f"参考文件 {p} 不包含指定列 {col}；可用列：{list(df.columns)}")
     vals = df[col].dropna().astype(str).str.strip()
     vals = vals[(vals != "") & (~vals.str.lower().isin(("nan", "none", "na", "-")))]
     if kind != "compounds":
         vals = vals.str.upper()
     else:
         vals = vals.str.casefold()
-    return list(dict.fromkeys(vals.tolist()))
+    values = list(dict.fromkeys(vals.tolist()))
+    return (values, str(col)) if return_column else values
 
 
 def ours_values(run_dir: str | Path, kind: str = "shared_targets") -> List[str]:
@@ -146,6 +156,38 @@ def parse_ref_spec(spec: str) -> Tuple[str, str]:
     return p.stem, spec
 
 
+
+def _sha256_file(path: Path) -> str:
+    """流式计算源文件 SHA-256，避免将大型参考表整体读入内存。"""
+    h = hashlib.sha256()
+    with path.open("rb") as fh:
+        for chunk in iter(lambda: fh.read(1024 * 1024), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def _run_context(run_dir: Path) -> Dict:
+    """提取灵素运行上下文，不把完整大型 manifest 原样复制进 benchmark。"""
+    manifest_path = run_dir / "run_manifest.json"
+    if not manifest_path.exists():
+        return {"manifest_available": False, "manifest_sha256": ""}
+    try:
+        data = json.loads(manifest_path.read_text("utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return {"manifest_available": False, "manifest_sha256": _sha256_file(manifest_path),
+                "manifest_parse_error": True}
+    return {
+        "manifest_available": True,
+        "manifest_sha256": _sha256_file(manifest_path),
+        "tool": data.get("tool"),
+        "version": data.get("version"),
+        "generated_at": data.get("generated_at"),
+        "params": data.get("params") or {},
+        "data_sources": data.get("data_sources") or [],
+        "counts": data.get("counts") or {},
+    }
+
+
 def run_benchmark(
     run_dir: str | Path,
     refs: Sequence[str],
@@ -162,12 +204,26 @@ def run_benchmark(
 
     rows: List[Dict] = []
     details: List[Dict] = []
+    reference_inputs: List[Dict] = []
     for spec in refs:
         name, path = parse_ref_spec(spec)
-        ref = extract_values(path, kind=kind, explicit_col=ref_col)
+        ref_path = Path(path).resolve()
+        ref, selected_column = extract_values(
+            ref_path, kind=kind, explicit_col=ref_col, return_column=True
+        )
         cmp = compare_sets(ours, ref)
+        reference_inputs.append({
+            "name": name,
+            "path": str(ref_path),
+            "sha256": _sha256_file(ref_path),
+            "size_bytes": int(ref_path.stat().st_size),
+            "n_values_after_normalization": len(ref),
+            "selected_column": selected_column,
+        })
         row = {
-            "reference": name, "reference_file": str(Path(path).resolve()),
+            "reference": name, "reference_file": str(ref_path),
+            "reference_sha256": _sha256_file(ref_path),
+            "reference_n_values": len(ref),
             "kind": kind, "n_ours": cmp["n_ours"], "n_ref": cmp["n_ref"],
             "n_intersection": cmp["n_intersection"], "n_only_ours": cmp["n_only_ours"],
             "n_only_ref": cmp["n_only_ref"], "jaccard": cmp["jaccard"],
@@ -192,7 +248,7 @@ def run_benchmark(
         f"- 灵素结果目录：`{Path(run_dir).resolve()}`",
         f"- 比较口径（kind）：`{kind}`；灵素集合 {len(ours)} 个",
         "",
-        "> 说明：参考集由用户提供并被视为参考标准；precision/recall/F1 仅在“参考集=金标准”的假设下成立。"
+        "> 说明：参考集默认仅作为对照集合，不自动视为金标准。Precision / Recall / F1 在此默认表示集合一致性描述；只有当参考集经独立专家或公认标准验证并被明确指定为金标准时，才可解释为预测性能指标。"
         "不同平台的数据版本、OB/DL 筛选口径、靶点预测算法与疾病靶点来源不同，差异需要逐项解释，不能简单判定谁对谁错。",
         "",
         "## 汇总", "",
@@ -213,16 +269,38 @@ def run_benchmark(
         "", "## 结果解读提醒", "",
         "1. 先核对参考平台的数据版本与筛选阈值（如 TCMSP 年份、OB≥30 / DL≥0.18、靶点预测库版本），再解释差异；",
         "2. 用 `tables/evidence_summary.csv` 查看灵素各证据等级占比，避免把数据库关联当作实验证据；",
-        "3. 本报告只做集合层面比较，不评价平台优劣；如需逐项对照，可按成分/靶点/通路分别输出参考集后重复此命令。",
+        "3. 默认参考集不是金标准；Precision / Recall / F1 仅为集合一致性描述，不能直接宣称为准确率或模型性能；",
+        "4. 本报告只做集合层面比较，不评价平台优劣；如需逐项对照，可按成分/靶点/通路分别输出参考集后重复此命令。",
     ]
     report_path = out_p / "benchmark_report.md"
     report_path.write_text("\n".join(lines), "utf-8")
 
+    run_path = Path(run_dir).resolve()
+    table_name = {
+        "shared_targets": "shared_targets.csv",
+        "disease_targets": "disease_targets.csv",
+        "ppi_nodes": "ppi_nodes.csv",
+        "hub_genes": "hub_genes.csv",
+        "compounds": "compounds.csv",
+    }[kind]
+    ours_path = (run_path / "tables" if (run_path / "tables").exists() else run_path) / table_name
     manifest = {
+        "schema_version": "1.1",
         "tool": f"{APP_NAME} ({APP_CN})", "version": VERSION,
         "generated_at": datetime.now().astimezone().isoformat(timespec="seconds"),
-        "run_dir": str(Path(run_dir).resolve()), "kind": kind,
-        "references": [{"name": n, "path": str(Path(p).resolve())} for n, p in (parse_ref_spec(x) for x in refs)],
+        "run_dir": str(run_path), "kind": kind,
+        "ours_input": {
+            "path": str(ours_path.resolve()),
+            "sha256": _sha256_file(ours_path),
+            "n_values_after_normalization": len(ours),
+        },
+        "source_run": _run_context(run_path),
+        "reference_role": "comparison_set_not_gold_standard",
+        "metric_interpretation": (
+            "Precision/recall/F1 are set-agreement descriptors by default. "
+            "They are predictive-performance metrics only when the reference is independently validated as a gold standard."
+        ),
+        "reference_inputs": reference_inputs,
         "summary": rows,
     }
     manifest_path = out_p / "benchmark_manifest.json"
