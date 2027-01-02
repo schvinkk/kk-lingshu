@@ -132,7 +132,17 @@ def compound_target_pairs(
         acts = molecule_targets(mol["chembl_id"], pchembl_cutoff=pchembl_cutoff)
         if acts.empty:
             continue
-        acts = acts.head(max_targets_per_compound)
+        # 限额针对不同靶点，而不是 activity 行数；选中靶点后保留其全部合格测量记录。
+        if max_targets_per_compound <= 0:
+            continue
+        target_priority = (
+            acts.dropna(subset=["target_chembl_id"])
+            .groupby("target_chembl_id", sort=False)["pchembl_value"]
+            .max()
+            .sort_values(ascending=False, kind="mergesort")
+        )
+        selected_targets = set(target_priority.head(max_targets_per_compound).index)
+        acts = acts[acts["target_chembl_id"].isin(selected_targets)]
         for _, a in acts.iterrows():
             for gene in target_genes(a["target_chembl_id"]):
                 rows.append(
@@ -142,6 +152,7 @@ def compound_target_pairs(
                         "source": "ChEMBL",
                         "evidence": f"pChEMBL={a['pchembl_value']:.2f} {a.get('standard_type') or ''}".strip(),
                         "score": a["pchembl_value"],
+                        "pchembl_value": a["pchembl_value"],
                         "chembl_molecule": mol["chembl_id"],
                         "chembl_activity_id": a.get("activity_id"),
                         "chembl_document_id": a.get("document_chembl_id"),
